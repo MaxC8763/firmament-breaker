@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { SUPER_A, ticks } from '../data/tuning';
-import { addMp, canDie, multiHit, newAttack, newTarget, strike, type AttackSpec, type Target } from './attack';
+import { SOUND, SUPER_A, ticks } from '../data/tuning';
+import { addMp, canDie, hitSoundDue, multiHit, newAttack, newTarget, strike, type AttackSpec, type Target } from './attack';
 
 const SLASH: AttackSpec = { maxHits: 1, intervalTicks: Infinity, damage: 40, mp: 5 };
 const WAVE: AttackSpec = { maxHits: 5, intervalTicks: 3, damage: 10, mp: 1 };
@@ -127,5 +127,15 @@ describe('長條劍氣', () => {
     };
     expect(count(ticks(SUPER_A.beam.lifeMs))).toEqual({ hits: 14, hp: 10_000 - 14 * SUPER_A.beam.damage });
     expect(count(600).hits).toBe(SUPER_A.beam.maxHits);
+  });
+});
+
+describe('命中音效', () => {
+  test('同一個攻擊實例至少隔 80 ms（5 tick）才再播；不同的攻擊實例各算各的', () => {
+    const gap = ticks(SOUND.hitGapMs);
+    expect(gap).toBe(5);
+    const a = newAttack(WAVE);
+    expect([0, 3, 5, 6, 10, 14, 15].filter((t) => hitSoundDue(a, t, gap))).toEqual([0, 5, 10, 15]);
+    expect(hitSoundDue(newAttack(WAVE), 3, gap)).toBe(true);
   });
 });

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { DASH, ENEMIES } from '../src/data/tuning';
 import { shotPath } from './env';
 import hitboxes from '../src/data/hitboxes.json' with { type: 'json' };
-import { pressOnce, ready, rec, resumeGame, state, until, untilRec, walkRightUntil, watch } from './helpers';
+import { CLOSE_ENOUGH, pressOnce, ready, rec, resumeGame, state, until, untilRec, walkRightUntil, watch, xxx } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 60_000 });
@@ -215,4 +215,28 @@ test('畫面內有敵人時按 S：飛劍刺完畫面內的敵人，再飛回手
   expect(r.stabbed).toBe(r.inView);
   expect(r.returning).toBe(true);
   expect(r.done.alive).toBe(r.total - r.inView);
+});
+
+test('XXX 打小兵：斬擊命中音效有播；劍氣的多段命中音效，相鄰兩次至少隔 5 tick', async ({ page }) => {
+  await pressOnce(page, '3', 's.hero.invincible');
+  await walkRightUntil(page, 's.enemies.some((e) => e.x - s.hero.x < 400)');
+  await xxx(page, CLOSE_ENOUGH);
+  await until(page, 's.wavesSpawned > 0 && s.waves.length === 0');
+  const hits = (await state(page)).sounds.hit ?? [];
+  expect(hits.length).toBeGreaterThanOrEqual(1);
+
+  // 劍氣每 50 ms 接觸一次，比音效的間隔短：讓它穿過不會被擊退的重甲兵，接觸好幾次。
+  // 主角站在重甲兵左邊 400 px 出 XXX，X2、X3 往前之後，劍氣生成在重甲兵身上
+  await game(page, `enter(2, 1000, 0)`);
+  await until(page, 's.map === 2');
+  await pressOnce(page, '3', 's.hero.invincible');
+  const heavyX = (await state(page)).enemies.find((e: any) => e.kind === 'heavy').x;
+  await game(page, `placeHero(${heavyX - 400})`);
+  await until(page, `s.hero.state === 'Idle' && Math.abs(s.hero.x - ${heavyX - 400}) < 1`);
+  await xxx(page);
+  await until(page, 's.wavesSpawned > 0 && s.waves.length === 0');
+  const multi: number[] = (await state(page)).sounds.multi_hit ?? [];
+  console.log(`斬擊命中 ${hits.length} 次；劍氣穿過重甲兵時多段命中音效在 tick ${multi.join('、')}`);
+  expect(multi.length).toBeGreaterThanOrEqual(2);
+  expect(multi.slice(1).every((t, i) => t - multi[i] >= 5)).toBe(true);
 });

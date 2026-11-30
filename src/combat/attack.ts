@@ -24,6 +24,8 @@ export interface AttackInstance {
   spec: AttackSpec;
   contacts: Map<Target, { count: number; last: number }>;
   ended: boolean;
+  /** 上次播命中音效的 tick */
+  lastSound?: number;
 }
 
 /** damage＝造成傷害；hit＝命中但已達段數上限（播受擊反應，不扣血、不回 MP）；none＝還在判定間隔內 */
@@ -56,6 +58,13 @@ export function strike(a: AttackInstance, target: Target, tick: number): { resul
   target.hp = Math.max(0, target.hp - a.spec.damage);
   if (target.hp === 0) target.dying = true;
   return { result: 'damage', mp: a.spec.mp };
+}
+
+/** 命中音效：同一個攻擊實例距上次播放滿 gapTicks 才再播；要播就記下這個 tick */
+export function hitSoundDue(a: AttackInstance, tick: number, gapTicks: number): boolean {
+  if (a.lastSound !== undefined && tick - a.lastSound < gapTicks) return false;
+  a.lastSound = tick;
+  return true;
 }
 
 /** 回 MP；超過上限的部分捨去 */

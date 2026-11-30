@@ -137,6 +137,9 @@ export const SLASH = {
   hitstopMs: 60,
 };
 
+/** 音效：同一個攻擊實例的命中音效至少隔這麼久才再播 */
+export const SOUND = { hitGapMs: 80 };
+
 /** 地圖上的道具：碰到就吃掉，超過上限的部分捨去 */
 export const ITEM = { hp: 300, mp: 100 };
 

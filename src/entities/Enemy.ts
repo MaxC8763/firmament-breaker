@@ -4,6 +4,7 @@ import { toWorld } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { ENEMY, GRAVITY, GROUND_Y, ticks, type EnemyKind } from '../data/tuning';
+import type { Stage } from '../scenes/Stage';
 import { attackFrame, EnemyState, holdTicks, newEnemy, tickEnemy, type EnemyLogic } from './enemyLogic';
 
 /** 各狀態播哪個動作：動畫鍵是 enemies/<種類>/<動作> */
@@ -89,8 +90,9 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     else this.clearTint();
   }
 
-  /** 破甲（recover＝false）：灰色碎片往外飛散；回復（true）：金色光環擴散 */
+  /** 破甲（recover＝false）：灰色碎片往外飛散；回復（true）：金色光環擴散。各有音效 */
   private burst(recover: boolean) {
+    (this.scene as Stage).sfx(recover ? 'armor_recover' : 'armor_break');
     const g = this.scene.add.graphics({ x: this.x, y: this.y - 110 }).setDepth(this.depth + 1);
     if (recover) g.lineStyle(10, 0xffd84d, 0.9).strokeCircle(0, 0, 90);
     else

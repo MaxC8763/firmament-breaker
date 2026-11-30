@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { addMp, multiHit, newAttack, singleHit, strike, type AttackInstance, type AttackSpec, type HitResult } from '../combat/attack';
+import { addMp, hitSoundDue, multiHit, newAttack, singleHit, strike, type AttackInstance, type AttackSpec, type HitResult } from '../combat/attack';
 import { resolveDash } from '../combat/dash';
 import { stepProjectile, type Projectile } from '../combat/projectile';
 import { newSword, stepSword, type Sword } from '../combat/sword';
@@ -7,7 +7,7 @@ import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, t
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { DOOR, doorOpen, LEVEL_START, MAPS, nextEntry, PLATFORM_THICKNESS, type Entry, type MapData } from '../data/maps';
-import { DASH, ENEMIES, ENEMY, GROUND_Y, HERO, SLASH, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WAVE, WORLD_WIDTH, ticks } from '../data/tuning';
+import { DASH, ENEMIES, ENEMY, GROUND_Y, HERO, SLASH, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WAVE, WORLD_WIDTH, ticks } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
 import { enemyHarmful, EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
@@ -84,6 +84,11 @@ export interface FlyingSword {
 
 /** 命中時發給開發模式的事件：(雜兵, 結果, 這一段的傷害, 攻擊實例) */
 export const HIT_EVENT = 'hit';
+/** 播音效時發給開發模式的事件：(音效的鍵) */
+export const SOUND_EVENT = 'sound';
+
+/** 音效（assets/sfx/ 的檔名）：斬擊命中、多段命中（劍氣、暴風圈、長條劍氣共用）、技能與事件 */
+export type Sfx = 'hit' | 'multi_hit' | 'dash' | 'super' | 'armor_break' | 'armor_recover' | 'gunner_shot' | 'reflect' | 'pickup' | 'door';
 
 const TICK_MS = 1000 / TICK_HZ;
 /** 卡頓後最多補多少時間，避免一次補跑太多 tick */
@@ -301,7 +306,10 @@ export class Stage extends Phaser.Scene {
     this.drawHud();
     this.drawCutin();
     const open = this.isDoorOpen();
-    if (open !== this.doorShown) this.drawDoor(open);
+    if (open !== this.doorShown) {
+      if (open && this.doorShown === false) this.sfx('door');
+      this.drawDoor(open);
+    }
   }
 
   /** 一個邏輯 tick：決策 → 物理一步 → 發射物 → 命中 */
@@ -312,7 +320,11 @@ export class Stage extends Phaser.Scene {
       swordHome: this.sword === null,
     });
     if (out.dropThrough) this.dropY = this.hero.body.bottom;
-    if (out.superFlash) this.cameras.main.flash(SUPER.flashMs, 255, 255, 255, true);
+    if (out.superFlash) {
+      this.cameras.main.flash(SUPER.flashMs, 255, 255, 255, true);
+      this.sfx('super');
+    }
+    if (this.hero.logic.attack?.move === 'c_dash' && this.hero.logic.attack.t === 0) this.sfx('dash');
     // 必殺技施放中：敵人的邏輯、動畫與敵方發射物都停住
     this.frozen = casting(this.hero.logic);
     const heroBox = this.heroHurtbox();
@@ -400,6 +412,7 @@ export class Stage extends Phaser.Scene {
     const box = this.heroHurtbox();
     this.items = this.items.filter(({ kind, sprite }) => {
       if (!overlaps(box, toWorld(ITEM_BOX, sprite.x, sprite.y, 1)) || !eatItem(this.hero.logic, kind)) return true;
+      this.sfx('pickup');
       sprite.destroy();
       return false;
     });
@@ -576,10 +589,20 @@ export class Stage extends Phaser.Scene {
     return this.enemies.filter((e) => e.logic.state !== EnemyState.Death && e.logic.state !== EnemyState.Gone);
   }
 
-  /** 攻擊實例接觸一隻雜兵：段數上限與判定間隔內才造成傷害、回 MP；dir 是擊退方向 */
+  /** 播音效（開發模式記下播了什麼、在哪個 tick） */
+  sfx(key: Sfx) {
+    this.sound.play(key);
+    this.events.emit(SOUND_EVENT, key);
+  }
+
+  /**
+   * 攻擊實例接觸一隻雜兵：段數上限與判定間隔內才造成傷害、回 MP；dir 是擊退方向。
+   * 命中（含超過段數上限的接觸）播命中音效，同一個攻擊實例至少隔 80 ms
+   */
   private strikeEnemy(attack: AttackInstance, e: Enemy, dir: number): HitResult {
     const { result, mp } = strike(attack, e.logic, this.hero.logic.tick);
     if (result === 'none') return result;
+    if (hitSoundDue(attack, this.hero.logic.tick, ticks(SOUND.hitGapMs))) this.sfx(attack.spec.maxHits > 1 ? 'multi_hit' : 'hit');
     this.hero.logic.mp = addMp(this.hero.logic.mp, mp);
     hurtEnemy(e.logic, dir, result === 'damage');
     e.flash();
@@ -660,6 +683,7 @@ export class Stage extends Phaser.Scene {
     const dir = e.logic.facing;
     const p: Projectile = { x: e.x + dir * muzzleX, y: e.y - muzzleY, vx: (dir * bulletSpeed) / TICK_HZ, damage: ENEMIES.gunner.bulletDamage };
     this.bullets.push({ p, sprite: this.add.sprite(p.x, p.y, 'art').play('enemies/gunner/bullet') });
+    this.sfx('gunner_shot');
   }
 
   /**
@@ -681,7 +705,10 @@ export class Stage extends Phaser.Scene {
     const bounds = { left: WALL, right: WORLD_WIDTH - WALL };
     this.bullets = this.bullets.filter(({ p, sprite }) => {
       const result = stepProjectile(p, hitboxes.enemies.gunner.bullet, bounds, heroBox, cuts, this.frozen, mirrors);
-      if (result === 'reflect') sprite.setFlipX(p.vx < 0).setTint(REFLECTED_TINT);
+      if (result === 'reflect') {
+        sprite.setFlipX(p.vx < 0).setTint(REFLECTED_TINT);
+        this.sfx('reflect');
+      }
       const hit = p.attack ? this.targets().find((e) => overlaps(this.bulletBox(p), e.hurtbox())) : undefined;
       if (hit) this.strikeEnemy(p.attack!, hit, Math.sign(p.vx));
       const gone = hit || result === 'wall' || result === 'cut' || (result === 'hero' && hurtHero(this.hero.logic, p.damage, Math.sign(p.vx)));

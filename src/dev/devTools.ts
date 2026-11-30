@@ -7,7 +7,7 @@ import type { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { cutinProgress, heroView, HeroState } from '../entities/heroLogic';
 import { CREDITS_KEY } from '../scenes/Pause';
-import { HIT_EVENT, onKey, type Stage } from '../scenes/Stage';
+import { HIT_EVENT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
 const COLOR = { hurtbox: 0x2f7bff, attack: 0xff3040, wave: 0xff9a1f, enemyAttack: 0x9b30ff, cross: 0xe0218a };
@@ -70,6 +70,8 @@ export interface GameState {
   paused: boolean;
   /** 暫停選單的 Credits 開著時顯示的每一行；沒開是 null */
   credits: string[] | null;
+  /** 這一局播過的音效：鍵 → 每次播放時的 tick */
+  sounds: Record<string, number[]>;
 }
 
 declare global {
@@ -152,12 +154,16 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
       .setDepth(1001);
     scene.tweens.add({ targets: text, y: text.y - 60, alpha: 0, duration: 700, onComplete: () => text.destroy() });
   };
+  const sounds: Record<string, number[]> = {};
+  const onSound = (key: string) => (sounds[key] ??= []).push(hero.logic.tick);
   scene.events.on(Phaser.Scenes.Events.POST_UPDATE, draw);
   scene.events.on(HIT_EVENT, onHit);
+  scene.events.on(SOUND_EVENT, onSound);
   // 場景的事件監聽在重來時不會自動移除
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
     scene.events.off(Phaser.Scenes.Events.POST_UPDATE, draw);
     scene.events.off(HIT_EVENT, onHit);
+    scene.events.off(SOUND_EVENT, onSound);
   });
 
   // 作弊鍵：1＝MP 全滿、2＝HP 全滿、3＝無敵切換、4＝這張地圖的敵人 HP 全部歸零（開門用）、`＝切換上面的顯示。
@@ -224,6 +230,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         complete: scene.complete,
         paused: scene.scene.isPaused(),
         credits: scene.registry.get(CREDITS_KEY) ?? null,
+        sounds,
       };
     },
     // 除錯函式都不回傳值：Playwright 會把 evaluate 的回傳值序列化傳回測試，ScenePlugin 這種大物件要花好幾秒，期間遊戲照跑
