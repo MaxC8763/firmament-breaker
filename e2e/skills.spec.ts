@@ -38,3 +38,31 @@ test('C 穿過重甲兵，停在它後方；路上打中它 1 段', async ({ pag
   expect(after.heroX + hitboxes.body.x).toBeGreaterThanOrEqual(heavyRight);
   expect(before.hp - after.hp).toBe(DASH.damage);
 });
+
+test('D 施放中敵人與飛行中的彈丸都停住，施放完才繼續動', async ({ page }) => {
+  // 第 2 張：主角（無敵）站在 1700，左邊的砲手在射程內朝主角射、旁邊的小兵追過來。彈丸飛到離主角 450 px 以外時按 D：
+  // 斬擊搆不到彈丸，施放中（招式是 d_slash）每幀比對所有敵人與彈丸的位置
+  await game(page, 'enter(1, 1000, 300)');
+  await until(page, 's.map === 1');
+  await pressOnce(page, '3', 's.hero.invincible');
+  await game(page, 'placeHero(1700)');
+  await watch(page, `
+    const press = ${PRESS};
+    const pos = JSON.stringify([s.enemies.map((e) => e.x), s.bullets.map((b) => b.x)]);
+    if (!r.pressed && s.hero.state === 'Idle' && s.bullets.some((b) => s.hero.x - b.x > 450)) {
+      r.pressed = true;
+      return press('d', 'KeyD', 68);
+    }
+    if (s.hero.move === 'd_slash') {
+      if (!r.cast) r.cast = { pos, frames: 0, bullets: s.bullets.length };
+      r.cast.frames++;
+      if (pos !== r.cast.pos) r.moved = pos;
+    } else if (r.cast && pos !== r.cast.pos) r.resumed = true;
+  `);
+  await untilRec(page, 'r.resumed');
+  const r = await rec(page);
+  console.log(`施放中取樣 ${r.cast.frames} 幀，場上 ${r.cast.bullets} 發彈丸`);
+  expect(r.cast.bullets).toBeGreaterThan(0);
+  expect(r.cast.frames).toBeGreaterThan(1);
+  expect(r.moved).toBeUndefined();
+});

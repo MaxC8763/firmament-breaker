@@ -15,10 +15,11 @@ export type ProjectileResult = 'fly' | 'wall' | 'cut' | 'hero';
 
 /**
  * 一個 tick：往前移動，再依序看撞牆、被主角的攻擊（斬擊判定格、劍氣）碰到、碰到主角。
- * 被消除不是打中敵人：不經過攻擊實例，不回 MP、不停頓。碰到主角時要不要消失由呼叫端決定（主角無敵就穿過去）
+ * 被消除不是打中敵人：不經過攻擊實例，不回 MP、不停頓。碰到主角時要不要消失由呼叫端決定（主角無敵就穿過去）。
+ * frozen＝必殺技的靜止中：不移動，主角的攻擊照樣消除得掉
  */
-export function stepProjectile(p: Projectile, shape: Omit<Rect, 'type'>, bounds: { left: number; right: number }, hero: Box, attacks: Area[]): ProjectileResult {
-  p.x += p.vx;
+export function stepProjectile(p: Projectile, shape: Omit<Rect, 'type'>, bounds: { left: number; right: number }, hero: Box, attacks: Area[], frozen = false): ProjectileResult {
+  if (!frozen) p.x += p.vx;
   const box = toWorld(shape, p.x, p.y, Math.sign(p.vx) || 1);
   if (box.left <= bounds.left || box.right >= bounds.right) return 'wall';
   if (attacks.some((a) => touches(a, box))) return 'cut';

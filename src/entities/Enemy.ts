@@ -44,10 +44,10 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.wasArmored = armored(this.logic.armor);
   }
 
-  /** 跑一個邏輯 tick，把速度交給物理；回傳邏輯的結果，讓場景生成彈丸。heroInReach＝主角在揮擊範圍內 */
-  step(heroX: number, heroInReach: boolean) {
+  /** 跑一個邏輯 tick，把速度交給物理；回傳邏輯的結果，讓場景生成彈丸。heroInReach＝主角在揮擊範圍內，frozen＝必殺技的靜止中 */
+  step(heroX: number, heroInReach: boolean, frozen: boolean) {
     this.logic.x = this.x;
-    const out = tickEnemy(this.logic, heroX, heroInReach);
+    const out = tickEnemy(this.logic, heroX, heroInReach, frozen);
     this.body.setVelocityX(out.vx);
     if (this.flashTicks > 0) this.flashTicks--;
     return out;
@@ -73,13 +73,18 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     if (now !== this.wasArmored) this.burst(now);
     this.wasArmored = now;
     this.setFlipX(this.logic.facing < 0);
-    // 出招的格由邏輯指定，其他動作循環播放
-    const key = `enemies/${this.logic.kind}/${ACTION[this.logic.state]}`;
-    const frame = attackFrame(this.logic);
-    if (frame) {
-      this.anims.stop();
-      this.setFrame(`${key}/${frame.file}`);
-    } else this.play(key, true);
+    // 靜止中動畫停在目前這一格
+    if (this.logic.frozen) this.anims.pause();
+    else {
+      this.anims.resume();
+      // 出招的格由邏輯指定，其他動作循環播放
+      const key = `enemies/${this.logic.kind}/${ACTION[this.logic.state]}`;
+      const frame = attackFrame(this.logic);
+      if (frame) {
+        this.anims.stop();
+        this.setFrame(`${key}/${frame.file}`);
+      } else this.play(key, true);
+    }
     if (this.flashTicks > 0) this.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     else this.clearTint();
   }

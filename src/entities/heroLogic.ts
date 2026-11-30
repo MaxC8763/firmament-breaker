@@ -1,7 +1,7 @@
 // 主角的決策：不 import phaser。每個 tick 收輸入與著地狀態，決定狀態、要交給物理的速度、要顯示哪一格
 import { addMp } from '../combat/attack';
 import type { ArtFrame, ArtGroup } from '../data/manifest';
-import { DASH, GRAVITY, HERO, ITEM, TICK_HZ, ticks } from '../data/tuning';
+import { DASH, GRAVITY, HERO, ITEM, SUPER_D, TICK_HZ, ticks } from '../data/tuning';
 import {
   anyButton,
   bufferPresses,
@@ -37,14 +37,23 @@ const GROUNDED = new Set([HeroState.Idle, HeroState.Walk, HeroState.Run, HeroSta
 
 /** X 連段的三招；X3 沒有下一招 */
 export type XMove = 'x1' | 'x2' | 'x3';
-/** 出招的動作（manifest 的 hero/<動作>）：X 連段與 C 裂空刃 */
-export type Move = XMove | 'c_dash';
+/** 出招的動作（manifest 的 hero/<動作>）：X 連段、C 裂空刃、D 旋風刀 */
+export type Move = XMove | 'c_dash' | 'd_slash';
 const NEXT: Partial<Record<Move, XMove>> = { x1: 'x2', x2: 'x3' };
 const isX = (m: Move): m is XMove => m === 'x1' || m === 'x2' || m === 'x3';
 
-/** 技能鍵：C 裂空刃 */
-export type Skill = 'dash';
-const SKILLS: Skill[] = ['dash'];
+/** 技能鍵：C 裂空刃、必殺技 D 旋風刀 */
+export type Skill = 'dash' | 'superD';
+const SKILLS: Skill[] = ['dash', 'superD'];
+/** 技能出的招與 MP 消耗 */
+const SKILL_MOVE: Record<Skill, { move: Move; cost: number }> = {
+  dash: { move: 'c_dash', cost: DASH.cost },
+  superD: { move: 'd_slash', cost: SUPER_D.cost },
+};
+/** 收招可以被哪些技能取消：X 被 C 與必殺技，D 被 C 與其他必殺技 */
+const CANCEL: Partial<Record<Move, Skill[]>> = { x1: SKILLS, x2: SKILLS, x3: SKILLS, d_slash: ['dash'] };
+/** 必殺技：施放期間主角無敵、敵人與敵方發射物靜止、在空中就滯空 */
+const SUPERS = new Set<Move>(['d_slash']);
 
 /** 正在出的招 */
 export interface Attack {
@@ -55,7 +64,7 @@ export interface Attack {
   t: number;
   /** 已經按了 X，判定結束就接下一招 */
   queued: boolean;
-  /** X 的預備或判定中按的技能鍵：進入收招就取消 */
+  /** X、D 的預備或判定中按的技能鍵：進入收招就取消 */
   queuedSkill: Skill | null;
   /** 裂空刃判定期間的速度（沿著面向，px/s）：判定開始時照落點算 */
   dashV?: number;
@@ -148,6 +157,8 @@ export interface HeroOutput {
   spawnWave?: boolean;
   /** ↓＋Z：穿過腳下的單向平台往下掉 */
   dropThrough?: boolean;
+  /** 必殺技發動的那個 tick：全畫面白閃 */
+  superFlash?: boolean;
 }
 
 /**
@@ -237,9 +248,12 @@ const phaseOf = (h: HeroLogic) => (h.attack ? frameAt(h.moves[`hero/${h.attack.m
 /** 裂空刃的突刺（判定期間）無敵 */
 const dashing = (h: HeroLogic) => h.attack?.move === 'c_dash' && phaseOf(h) === 'active';
 
+/** 必殺技施放中：主角無敵，敵人與敵方發射物靜止 */
+export const casting = (h: HeroLogic) => h.attack !== null && SUPERS.has(h.attack.move);
+
 /** 被打：無敵中不受傷；否則扣血、打斷出招、硬直並往 dir 擊退，之後無敵；HP 歸零就死亡。回傳有沒有受傷 */
 export function hurtHero(h: HeroLogic, damage: number, dir: number): boolean {
-  if (h.invincible || h.invulnTicks > 0 || h.state === HeroState.Dead || dashing(h)) return false;
+  if (h.invincible || h.invulnTicks > 0 || h.state === HeroState.Dead || dashing(h) || casting(h)) return false;
   h.hp = Math.max(0, h.hp - damage);
   h.attack = null;
   h.slideV = 0;
@@ -384,24 +398,26 @@ function startAttack(h: HeroLogic, move: Move, air: boolean, input: HeroInput): 
   return attackOutput(h, input);
 }
 
-/** 從預先輸入取出一個技能鍵 */
-const takeSkill = (h: HeroLogic): Skill | null => SKILLS.find((s) => takeBuffered(h.buffer, s, h.tick)) ?? null;
+/** 從預先輸入取出一個技能鍵（只看 allowed 裡的） */
+const takeSkill = (h: HeroLogic, allowed: Skill[] = SKILLS): Skill | null => allowed.find((s) => takeBuffered(h.buffer, s, h.tick)) ?? null;
 
 /**
  * 發動技能：MP 不夠就不發動、不扣 MP，MP 條閃一下；空中 C 每次離地 1 次。按著方向就轉向那邊。
- * 發動不了回傳 null（按鍵已經用掉）
+ * 必殺技發動時要求全畫面白閃。發動不了回傳 null（按鍵已經用掉）
  */
-function startSkill(h: HeroLogic, _skill: Skill, input: HeroInput, dir: number, air: boolean): HeroOutput | null {
-  if (air && h.airDashUsed) return null;
-  if (h.mp < DASH.cost) {
+function startSkill(h: HeroLogic, skill: Skill, input: HeroInput, dir: number, air: boolean): HeroOutput | null {
+  const { move, cost } = SKILL_MOVE[skill];
+  if (skill === 'dash' && air && h.airDashUsed) return null;
+  if (h.mp < cost) {
     h.mpFlash = ticks(HERO.mpFlashMs);
     return null;
   }
-  h.mp -= DASH.cost;
+  h.mp -= cost;
   if (dir) h.facing = dir > 0 ? 1 : -1;
-  if (air) h.airDashUsed = true;
+  if (skill === 'dash' && air) h.airDashUsed = true;
   h.slideV = 0;
-  return startAttack(h, 'c_dash', air, input);
+  const out = startAttack(h, move, air, input);
+  return SUPERS.has(move) ? { ...out, superFlash: true } : out;
 }
 
 /** 出招中的一個 tick；招式結束時回傳 null，讓這個 tick 照一般狀態處理 */
@@ -417,9 +433,10 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
   const frame = frameAt(h.moves[`hero/${a.move}`], a.t);
   const recovering = !frame || frame.phase === 'recovery';
   const inAir = a.air && !a.landed && !input.onGround;
-  if (isX(a.move)) {
-    // X 的預備、判定中按的技能記下來，進入收招就取消；收招中按的馬上取消。MP 不夠就照常做完 X
-    a.queuedSkill ??= takeSkill(h);
+  const cancels = CANCEL[a.move];
+  if (cancels) {
+    // X、D 的預備、判定中按的技能記下來，進入收招就取消；收招中按的馬上取消。MP 不夠就照常做完
+    a.queuedSkill ??= takeSkill(h, cancels);
     if (recovering && a.queuedSkill) {
       const out = startSkill(h, a.queuedSkill, input, dir, inAir);
       a.queuedSkill = null;
@@ -457,6 +474,8 @@ function attackOutput(h: HeroLogic, input: HeroInput): HeroOutput {
   const g = h.moves[`hero/${a.move}`];
   const frame = frameAt(g, a.t);
   if (a.move === 'c_dash') return dashOutput(h, input, g, frame);
+  // 其餘是必殺技：原地施放；在空中就滯空，施放完才下落
+  if (!isX(a.move)) return a.air && !a.landed ? { vx: 0, vy: 0, gravity: false } : { vx: 0, vy: null, gravity: true };
   const spawnWave = a.move === 'x3' && frame?.phase === 'active' && frameAt(h.moves['hero/x3'], a.t - 1)?.phase !== 'active';
   // X2、X3 在揮砍期間（預備＋判定）均勻往前，距離照格數換成速度
   const swinging = frame !== undefined && frame.phase !== 'recovery';

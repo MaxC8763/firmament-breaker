@@ -77,6 +77,12 @@ export const DASH = {
   hitstopMs: 60,
 };
 
+/** 必殺技共通：發動時全畫面白閃 */
+export const SUPER = { flashMs: 100 };
+
+/** D 旋風刀：上揮的斬擊，範圍是正面到上方的 3/4 圓 */
+export const SUPER_D = { cost: 100, damage: 40, mp: 5, hitstopMs: 60 };
+
 /** 真空切劍氣：X3 判定開始時在主角前方生成，往前飛 */
 export const WAVE = {
   distance: 480,

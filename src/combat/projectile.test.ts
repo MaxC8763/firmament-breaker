@@ -34,3 +34,16 @@ describe('敵方彈丸', () => {
     expect(stepProjectile(p, SHAPE, BOUNDS, box(950, 1000), [box(960, 1100)])).toBe('cut');
   });
 });
+
+describe('必殺技的靜止', () => {
+  test('靜止中的彈丸不動；主角的攻擊照樣消除得掉；解除後接著飛', () => {
+    const p = bullet(1000, -10);
+    for (let i = 0; i < 60; i++) expect(stepProjectile(p, SHAPE, BOUNDS, FAR, [], true)).toBe('fly');
+    expect(p.x).toBe(1000);
+    expect(stepProjectile(p, SHAPE, BOUNDS, FAR, [box(990, 1100)], true)).toBe('cut');
+    const q = bullet(1000, -10);
+    stepProjectile(q, SHAPE, BOUNDS, FAR, [], true);
+    expect(stepProjectile(q, SHAPE, BOUNDS, FAR, [])).toBe('fly');
+    expect(q.x).toBe(990);
+  });
+});
