@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { addMp, canDie, newAttack, newTarget, strike, type AttackSpec, type Target } from './attack';
+import { SUPER_A, ticks } from '../data/tuning';
+import { addMp, canDie, multiHit, newAttack, newTarget, strike, type AttackSpec, type Target } from './attack';
 
 const SLASH: AttackSpec = { maxHits: 1, intervalTicks: Infinity, damage: 40, mp: 5 };
 const WAVE: AttackSpec = { maxHits: 5, intervalTicks: 3, damage: 10, mp: 1 };
@@ -110,5 +111,21 @@ describe('MP', () => {
     expect(results.slice(5).every((r) => r === 'hit')).toBe(true);
     expect(mp).toBe(5);
     expect(t.hp).toBe(950);
+  });
+});
+
+describe('長條劍氣', () => {
+  test('每 60 ms（4 tick）一段、對同一個敵人最多 15 段；持續 900 ms 時打得到 14 段', () => {
+    const spec = multiHit(SUPER_A.beam);
+    expect(spec.intervalTicks).toBe(4);
+    const count = (n: number) => {
+      const a = newAttack(spec);
+      const target = newTarget(10_000);
+      let hits = 0;
+      for (let t = 0; t < n; t++) if (strike(a, target, t).result === 'damage') hits++;
+      return { hits, hp: target.hp };
+    };
+    expect(count(ticks(SUPER_A.beam.lifeMs))).toEqual({ hits: 14, hp: 10_000 - 14 * SUPER_A.beam.damage });
+    expect(count(600).hits).toBe(SUPER_A.beam.maxHits);
   });
 });

@@ -5,7 +5,7 @@ import type { Manifest } from '../data/manifest';
 import { GROUND_Y, HERO, TICK_HZ } from '../data/tuning';
 import type { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
-import { heroView, HeroState } from '../entities/heroLogic';
+import { cutinProgress, heroView, HeroState } from '../entities/heroLogic';
 import { HIT_EVENT, onKey, type Stage } from '../scenes/Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
@@ -33,6 +33,8 @@ export interface GameState {
     mp: number;
     /** 作弊鍵 3 的無敵 */
     invincible: boolean;
+    /** A 的 cut-in 進行到哪（0～1）；不在 cut-in 是 null */
+    cutin: number | null;
   };
   enemies: { kind: string; x: number; y: number; state: string; facing: number; hp: number; armor: { left: number; max: number; broken: number } }[];
   /** 地圖上還沒被吃掉的道具 */
@@ -43,6 +45,8 @@ export interface GameState {
   bullets: { x: number; y: number; reflected: boolean }[];
   /** 旋風刀的暴風圈（中心）；hits＝它對同一個敵人最多造成了幾段傷害 */
   storms: { x: number; y: number; hits: number }[];
+  /** 爆破疾風斬的長條劍氣（發動時的腳底 x）；enemies＝它打中過幾隻敵人 */
+  beams: { x: number; enemies: number }[];
   /** 飛行中的劍氣，x 是世界座標，fromX 是生成時的 x */
   waves: { x: number; y: number; fromX: number }[];
   /** 這一局生成過幾道劍氣 */
@@ -113,6 +117,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     if (attack) area(attack, COLOR.attack, true);
     for (const w of scene.waves) rect(scene.waveBox(w), COLOR.wave, true);
     for (const s of scene.storms) area(scene.stormArea(s), COLOR.wave, true);
+    for (const b of scene.beams) rect(scene.beamBox(b), COLOR.wave, true);
     for (const b of scene.bullets) rect(scene.bulletBox(b.p), b.p.attack ? COLOR.wave : COLOR.enemyAttack, true);
     for (const e of scene.enemies) if (swingActive(e.logic)) rect(e.attackBox()!, COLOR.enemyAttack, true);
     // 有霸體的雜兵頭上顯示「霸體 n／段數」，破甲時顯示剩幾秒
@@ -185,6 +190,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
           hp: hero.logic.hp,
           mp: hero.logic.mp,
           invincible: hero.logic.invincible,
+          cutin: cutinProgress(hero.logic),
         },
         enemies: scene.enemies.map((e) => ({
           kind: e.logic.kind,
@@ -199,6 +205,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         mpFromHits,
         bullets: scene.bullets.map((b) => ({ x: b.p.x, y: b.p.y, reflected: b.p.attack !== undefined })),
         storms: scene.storms.map((s) => ({ x: s.sprite.x, y: s.sprite.y, hits: Math.max(0, ...[...s.attack.contacts.values()].map((c) => c.count)) })),
+        beams: scene.beams.map((b) => ({ x: b.x, enemies: [...b.attack.contacts.values()].filter((c) => c.count > 0).length })),
         waves: scene.waves.map((w) => ({ x: w.sprite.x, y: w.sprite.y, fromX: w.fromX })),
         wavesSpawned: scene.wavesSpawned,
         devShown: shown,

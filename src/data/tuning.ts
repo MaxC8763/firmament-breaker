@@ -80,6 +80,17 @@ export const DASH = {
 /** 必殺技共通：發動時全畫面白閃 */
 export const SUPER = { flashMs: 100 };
 
+/** A 爆破疾風斬：閃光 → cut-in → 斬擊；斬擊判定開始時生成長條劍氣，固定在發動的位置，劍氣消失＝施放結束 */
+export const SUPER_A = {
+  cost: 300,
+  cutinMs: 600,
+  damage: 40,
+  mp: 5,
+  hitstopMs: 60,
+  /** 長條劍氣：持續 lifeMs，對同一個敵人最多 maxHits 段、每段間隔 intervalMs；多段攻擊不停頓 */
+  beam: { lifeMs: 900, maxHits: 15, intervalMs: 60, damage: 30, mp: 2 },
+};
+
 /** D 旋風刀：上揮的斬擊，範圍是正面到上方的 3/4 圓；斬擊的判定結束時在扇形的圓心生成暴風圈 */
 export const SUPER_D = {
   cost: 100,

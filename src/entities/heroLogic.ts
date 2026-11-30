@@ -1,7 +1,7 @@
 // 主角的決策：不 import phaser。每個 tick 收輸入與著地狀態，決定狀態、要交給物理的速度、要顯示哪一格
 import { addMp } from '../combat/attack';
 import type { ArtFrame, ArtGroup } from '../data/manifest';
-import { DASH, GRAVITY, HERO, ITEM, SUPER_D, TICK_HZ, ticks } from '../data/tuning';
+import { DASH, GRAVITY, HERO, ITEM, SUPER, SUPER_A, SUPER_D, TICK_HZ, ticks } from '../data/tuning';
 import {
   anyButton,
   bufferPresses,
@@ -37,23 +37,26 @@ const GROUNDED = new Set([HeroState.Idle, HeroState.Walk, HeroState.Run, HeroSta
 
 /** X 連段的三招；X3 沒有下一招 */
 export type XMove = 'x1' | 'x2' | 'x3';
-/** 出招的動作（manifest 的 hero/<動作>）：X 連段、C 裂空刃、D 旋風刀 */
-export type Move = XMove | 'c_dash' | 'd_slash';
+/** 出招的動作（manifest 的 hero/<動作>）：X 連段、C 裂空刃、A 爆破疾風斬、D 旋風刀 */
+export type Move = XMove | 'c_dash' | 'a_slash' | 'd_slash';
 const NEXT: Partial<Record<Move, XMove>> = { x1: 'x2', x2: 'x3' };
 const isX = (m: Move): m is XMove => m === 'x1' || m === 'x2' || m === 'x3';
 
-/** 技能鍵：C 裂空刃、必殺技 D 旋風刀 */
-export type Skill = 'dash' | 'superD';
-const SKILLS: Skill[] = ['dash', 'superD'];
+/** 技能鍵：C 裂空刃、必殺技 A 爆破疾風斬、D 旋風刀 */
+export type Skill = 'dash' | 'superA' | 'superD';
+const SKILLS: Skill[] = ['dash', 'superA', 'superD'];
 /** 技能出的招與 MP 消耗 */
 const SKILL_MOVE: Record<Skill, { move: Move; cost: number }> = {
   dash: { move: 'c_dash', cost: DASH.cost },
+  superA: { move: 'a_slash', cost: SUPER_A.cost },
   superD: { move: 'd_slash', cost: SUPER_D.cost },
 };
-/** 收招可以被哪些技能取消：X 被 C 與必殺技，D 被 C 與其他必殺技 */
-const CANCEL: Partial<Record<Move, Skill[]>> = { x1: SKILLS, x2: SKILLS, x3: SKILLS, d_slash: ['dash'] };
+/** 收招可以被哪些技能取消：X 被 C 與必殺技，D 被 C 與其他必殺技；A 整段施放不能取消 */
+const CANCEL: Partial<Record<Move, Skill[]>> = { x1: SKILLS, x2: SKILLS, x3: SKILLS, d_slash: ['dash', 'superA'] };
 /** 必殺技：施放期間主角無敵、敵人與敵方發射物靜止、在空中就滯空 */
-const SUPERS = new Set<Move>(['d_slash']);
+const SUPERS = new Set<Move>(['a_slash', 'd_slash']);
+/** A 的閃光與 cut-in：這段期間主角停在斬擊的第一格 */
+const A_PRE = ticks(SUPER.flashMs) + ticks(SUPER_A.cutinMs);
 
 /** 正在出的招 */
 export interface Attack {
@@ -161,6 +164,8 @@ export interface HeroOutput {
   superFlash?: boolean;
   /** 旋風刀的斬擊判定結束的那個 tick（被取消也算）：在扇形的圓心生成暴風圈 */
   spawnStorm?: boolean;
+  /** 爆破疾風斬的斬擊判定開始的那個 tick：生成長條劍氣 */
+  spawnBeam?: boolean;
 }
 
 /**
@@ -244,8 +249,30 @@ export const newHero = (moves: HeroMoves): HeroLogic => ({
 /** 擊退速度：硬直期間等速退完擊退距離 */
 const KNOCK_SPEED = HERO.knockback / (HERO.hurtMs / 1000);
 
+/**
+ * 招式在出招後第 t tick 的格：照 meta 的 hold 推進；播完是 undefined。
+ * A 的閃光與 cut-in 期間停在第一格，斬擊做完後收招格停到長條劍氣消失
+ */
+function moveFrame(h: HeroLogic, move: Move, t: number): ArtFrame | undefined {
+  const g = h.moves[`hero/${move}`];
+  if (move !== 'a_slash') return frameAt(g, t);
+  if (t < A_PRE) return g.frames?.[0];
+  return frameAt(g, t - A_PRE) ?? (t < A_PRE + phaseTicks(g, ['startup']) + ticks(SUPER_A.beam.lifeMs) ? g.frames?.at(-1) : undefined);
+}
+
+/** 這個 tick 是判定的第一格 */
+const activeStarts = (h: HeroLogic, a: Attack) => moveFrame(h, a.move, a.t)?.phase === 'active' && moveFrame(h, a.move, a.t - 1)?.phase !== 'active';
+
+/** A 的 cut-in 進行到哪（0～1）；不在 cut-in 期間是 null */
+export function cutinProgress(h: HeroLogic): number | null {
+  const a = h.attack;
+  const flash = ticks(SUPER.flashMs);
+  if (a?.move !== 'a_slash' || a.t < flash || a.t >= A_PRE) return null;
+  return (a.t - flash) / (A_PRE - flash);
+}
+
 /** 現在的格是哪一段（預備／判定／收招）；不在出招是 undefined */
-const phaseOf = (h: HeroLogic) => (h.attack ? frameAt(h.moves[`hero/${h.attack.move}`], h.attack.t)?.phase : undefined);
+const phaseOf = (h: HeroLogic) => (h.attack ? moveFrame(h, h.attack.move, h.attack.t)?.phase : undefined);
 
 /** 裂空刃的突刺（判定期間）無敵 */
 const dashing = (h: HeroLogic) => h.attack?.move === 'c_dash' && phaseOf(h) === 'active';
@@ -434,7 +461,7 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
     h.carryVx = 0;
     touchDown(h);
   }
-  const frame = frameAt(h.moves[`hero/${a.move}`], a.t);
+  const frame = moveFrame(h, a.move, a.t);
   const recovering = !frame || frame.phase === 'recovery';
   const inAir = a.air && !a.landed && !input.onGround;
   const cancels = CANCEL[a.move];
@@ -476,11 +503,14 @@ const swingTicks = (g: ArtGroup) => phaseTicks(g, ['startup', 'active']);
 function attackOutput(h: HeroLogic, input: HeroInput): HeroOutput {
   const a = h.attack!;
   const g = h.moves[`hero/${a.move}`];
-  const frame = frameAt(g, a.t);
+  const frame = moveFrame(h, a.move, a.t);
   if (a.move === 'c_dash') return dashOutput(h, input, g, frame);
   // 其餘是必殺技：原地施放；在空中就滯空，施放完才下落
-  if (!isX(a.move)) return a.air && !a.landed ? { vx: 0, vy: 0, gravity: false } : { vx: 0, vy: null, gravity: true };
-  const spawnWave = a.move === 'x3' && frame?.phase === 'active' && frameAt(h.moves['hero/x3'], a.t - 1)?.phase !== 'active';
+  if (!isX(a.move)) {
+    const spawnBeam = a.move === 'a_slash' && activeStarts(h, a);
+    return a.air && !a.landed ? { vx: 0, vy: 0, gravity: false, spawnBeam } : { vx: 0, vy: null, gravity: true, spawnBeam };
+  }
+  const spawnWave = a.move === 'x3' && activeStarts(h, a);
   // X2、X3 在揮砍期間（預備＋判定）均勻往前，距離照格數換成速度
   const swinging = frame !== undefined && frame.phase !== 'recovery';
   const lunge = swinging ? (HERO.lunge[a.move] / swingTicks(g)) * TICK_HZ : 0;
@@ -511,7 +541,7 @@ function dashOutput(h: HeroLogic, input: HeroInput, g: ArtGroup, frame: ArtFrame
 export function activeFrame(h: HeroLogic): { move: Move; air: boolean; file: string } | null {
   const a = h.attack;
   if (!a) return null;
-  const frame = frameAt(h.moves[`hero/${a.move}`], a.t);
+  const frame = moveFrame(h, a.move, a.t);
   return frame?.phase === 'active' ? { move: a.move, air: a.air && !a.landed, file: frame.file } : null;
 }
 
@@ -598,7 +628,7 @@ export function heroView(h: HeroLogic): HeroView {
     }
     case HeroState.Attack: {
       const a = h.attack!;
-      const frame = frameAt(h.moves[`hero/${a.move}`], a.t);
+      const frame = moveFrame(h, a.move, a.t);
       if (a.landed && frame?.phase === 'recovery') return jump('land');
       return { anim: `hero/${a.move}`, frame: frame?.file };
     }

@@ -1,34 +1,34 @@
 import Phaser from 'phaser';
-import { addMp, newAttack, strike, type AttackInstance, type AttackSpec, type HitResult } from '../combat/attack';
+import { addMp, multiHit, newAttack, singleHit, strike, type AttackInstance, type AttackSpec, type HitResult } from '../combat/attack';
 import { resolveDash } from '../combat/dash';
 import { stepProjectile, type Projectile } from '../combat/projectile';
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { DOOR, doorOpen, LEVEL_START, MAPS, nextEntry, PLATFORM_THICKNESS, type Entry, type MapData } from '../data/maps';
-import { DASH, ENEMIES, ENEMY, GROUND_Y, HERO, SLASH, SUPER, SUPER_D, TICK_HZ, WAVE, WORLD_WIDTH, ticks } from '../data/tuning';
+import { DASH, ENEMIES, ENEMY, GROUND_Y, HERO, SLASH, SUPER, SUPER_A, SUPER_D, TICK_HZ, WAVE, WORLD_WIDTH, ticks } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
 import { enemyHarmful, EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { Hero } from '../entities/Hero';
-import { activeFrame, casting, eatItem, HeroState, hurtHero, type Attack, type Move } from '../entities/heroLogic';
+import { activeFrame, casting, cutinProgress, eatItem, HeroState, hurtHero, type Attack, type Move } from '../entities/heroLogic';
 import { noButtons, type Button, type InputFrame } from '../input/input';
 
 const HITBOXES = hitboxes as unknown as HitboxData;
-const WAVE_SPEC: AttackSpec = { maxHits: WAVE.maxHits, intervalTicks: ticks(WAVE.intervalMs), damage: WAVE.damage, mp: WAVE.mp };
 const { storm } = SUPER_D;
-const STORM_SPEC: AttackSpec = { maxHits: storm.maxHits, intervalTicks: ticks(storm.intervalMs), damage: storm.damage, mp: storm.mp };
+const { beam } = SUPER_A;
 /** 被反射的彈丸染成主角陣營的顏色 */
 const REFLECTED_TINT = 0xffe14d;
 
-/** 單段攻擊：每個敵人 1 段 */
-const single = (n: { damage: number; mp: number; hitstopMs: number }) => ({ spec: { maxHits: 1, intervalTicks: Infinity, damage: n.damage, mp: n.mp }, hitstopMs: n.hitstopMs });
+/** 單段攻擊與造成傷害時的停頓 */
+const single = (n: { damage: number; mp: number; hitstopMs: number }) => ({ spec: singleHit(n), hitstopMs: n.hitstopMs });
 /** 各招的攻擊實例與造成傷害時的停頓 */
 const MOVE_HIT: Record<Move, { spec: AttackSpec; hitstopMs: number }> = {
   x1: single(SLASH),
   x2: single(SLASH),
   x3: single(SLASH),
   c_dash: single(DASH),
+  a_slash: single(SUPER_A),
   d_slash: single(SUPER_D),
 };
 
@@ -42,6 +42,16 @@ const HUD = { x: 48, hpY: 40, hpWidth: 480, mpY: 84, mpWidth: 360 };
 export interface Storm {
   sprite: Phaser.GameObjects.Sprite;
   /** 發動時的面向：擊退的方向 */
+  dir: 1 | -1;
+  age: number;
+  attack: AttackInstance;
+}
+
+/** 爆破疾風斬的長條劍氣：固定在發動的位置（腳底 x、y 與面向） */
+export interface Beam {
+  view: Phaser.GameObjects.Container;
+  x: number;
+  y: number;
   dir: 1 | -1;
   age: number;
   attack: AttackInstance;
@@ -108,6 +118,7 @@ export class Stage extends Phaser.Scene {
   /** 飛行中的彈丸：敵方的，和被主角反射的 */
   bullets: { p: Projectile; sprite: Phaser.GameObjects.Sprite }[];
   storms: Storm[];
+  beams: Beam[];
   /** 正在出的招和它的攻擊實例；換招時舊的實例結束。stopped＝這一招已經因為造成傷害停頓過 */
   private slash: { move: Attack; attack: AttackInstance; stopped: boolean } | null;
   /** 命中停頓還剩幾個 tick：期間邏輯與物理都不前進 */
@@ -123,6 +134,9 @@ export class Stage extends Phaser.Scene {
   /** 門上次畫成開著還是關著；沒變就不重畫 */
   private doorShown: boolean | null;
   private hud: Phaser.GameObjects.Graphics;
+  /** A 的 cut-in：暗帶與速度線、立繪（畫面座標） */
+  private cutinLines: Phaser.GameObjects.Graphics;
+  private cutinImage: Phaser.GameObjects.Image;
   private mpText: Phaser.GameObjects.Text;
   /** HUD 上次畫的 HP、MP；沒變就不重畫 */
   private hudShown: string;
@@ -147,6 +161,7 @@ export class Stage extends Phaser.Scene {
     this.wavesSpawned = 0;
     this.bullets = [];
     this.storms = [];
+    this.beams = [];
     this.slash = null;
     this.hitstop = 0;
     this.restarting = false;
@@ -195,6 +210,9 @@ export class Stage extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(900);
     this.drawHud();
+    // A 的 cut-in 畫在畫面座標、蓋在 HUD 上面，平常藏起來
+    this.cutinLines = this.add.graphics().setScrollFactor(0).setDepth(960).setVisible(false);
+    this.cutinImage = this.add.image(0, this.scale.height / 2, 'art', 'cutin/cutin_00').setScrollFactor(0).setDepth(961).setVisible(false);
 
     // 鏡頭只水平跟隨
     this.cameras.main.setBounds(0, 0, WORLD_WIDTH, this.scale.height);
@@ -254,6 +272,7 @@ export class Stage extends Phaser.Scene {
       else b.sprite.anims.resume();
     }
     this.drawHud();
+    this.drawCutin();
     const open = this.isDoorOpen();
     if (open !== this.doorShown) this.drawDoor(open);
   }
@@ -275,10 +294,12 @@ export class Stage extends Phaser.Scene {
     if (this.dropY !== null && this.hero.body.bottom > this.dropY + PLATFORM_THICKNESS) this.dropY = null;
     if (out.spawnWave) this.spawnWave();
     if (out.spawnStorm) this.spawnStorm();
+    if (out.spawnBeam) this.spawnBeam();
     for (const e of shooters) this.spawnBullet(e);
     this.moveWaves();
     this.resolveHits();
     this.tickStorms();
+    this.tickBeams();
     this.moveBullets();
     this.contactDamage();
     this.swingHits();
@@ -394,6 +415,25 @@ export class Stage extends Phaser.Scene {
     this.mpText.setText(`${mp} / ${HERO.mpMax}`);
   }
 
+  /** A 的 cut-in：立繪在前四分之一的時間從右邊滑到畫面中央，後面的暗帶上速度線往左掃 */
+  private drawCutin() {
+    const p = cutinProgress(this.hero.logic);
+    this.cutinLines.setVisible(p !== null);
+    this.cutinImage.setVisible(p !== null);
+    if (p === null) return;
+    const { width, height } = this.scale;
+    const slide = Math.min(1, p / 0.25);
+    this.cutinImage.setX(width / 2 + (1 - slide) * width);
+    const top = height / 2 - 260;
+    const g = this.cutinLines.clear().fillStyle(0x10131c, 0.6).fillRect(0, top, width, 520).lineStyle(4, 0xffffff, 0.7);
+    for (let i = 0; i < 24; i++) {
+      const y = top + 20 + ((i * 211) % 480);
+      const len = 200 + ((i * 97) % 300);
+      const x = width - ((p * 4000 + i * 157) % (width + len));
+      g.lineBetween(x, y, x + len, y);
+    }
+  }
+
   /** 斬擊在判定格打雜兵；劍氣整段飛行都會打 */
   private resolveHits() {
     const hero = this.hero;
@@ -429,6 +469,10 @@ export class Stage extends Phaser.Scene {
     return toWorld(hitboxes.projectiles.x3_wave, w.sprite.x, w.sprite.y, w.dir);
   }
 
+  beamBox(b: Beam): Box {
+    return toWorld(hitboxes.attacks.a_beam, b.x, b.y, b.dir);
+  }
+
   stormArea(s: Storm): Area {
     return areaOf(hitboxes.projectiles.d_storm as Circle, s.sprite.x, s.sprite.y, s.dir);
   }
@@ -461,7 +505,38 @@ export class Stage extends Phaser.Scene {
     const dir = this.hero.logic.facing;
     const c = hitboxes.attacks.d_slash;
     const sprite = this.add.sprite(this.hero.x + dir * c.cx, this.hero.y + c.cy, 'art').play('effects/d_storm');
-    this.storms.push({ sprite, dir, age: 0, attack: newAttack(STORM_SPEC) });
+    this.storms.push({ sprite, dir, age: 0, attack: newAttack(multiHit(storm)) });
+  }
+
+  /**
+   * 爆破疾風斬的斬擊判定開始：在發動的位置生成長條劍氣。圖是頭、重複的中段、尾接起來，
+   * 整條拉到判定框的長度（約 2880 px），面向左時左右鏡射
+   */
+  private spawnBeam() {
+    const { x, y } = this.hero;
+    const dir = this.hero.logic.facing;
+    const box = hitboxes.attacks.a_beam;
+    const parts = ['start', ...Array<string>(10).fill('mid'), 'end'];
+    const view = this.add.container(x + dir * box.x, y + box.y + box.h / 2);
+    let left = 0;
+    for (const part of parts) {
+      const image = this.add.image(left, 0, 'art', `effects/a_beam/a_beam_${part}`).setOrigin(0, 0.5);
+      view.add(image);
+      left += image.frame.realWidth;
+    }
+    view.setScale((dir * box.w) / left, 1);
+    this.beams.push({ view, x, y, dir, age: 0, attack: newAttack(multiHit(beam)) });
+  }
+
+  /** 長條劍氣：每個 tick 打碰到的雜兵（多段、不停頓），lifeMs 後消失 */
+  private tickBeams() {
+    for (const b of this.beams) {
+      this.hitAll(b.attack, this.beamBox(b), b.dir);
+      if (++b.age < ticks(beam.lifeMs)) continue;
+      b.view.destroy();
+      b.attack.ended = true;
+    }
+    this.beams = this.beams.filter((b) => !b.attack.ended);
   }
 
   /** 暴風圈：每個 tick 打碰到的雜兵（多段、不停頓、不傷主角），時間到就消失 */
@@ -481,7 +556,7 @@ export class Stage extends Phaser.Scene {
       .sprite(this.hero.x + dir * WAVE.spawnX, this.hero.y + WAVE.spawnY, 'art')
       .setFlipX(dir < 0)
       .play('effects/x3_wave');
-    this.waves.push({ sprite, fromX: sprite.x, dir, age: 0, attack: newAttack(WAVE_SPEC) });
+    this.waves.push({ sprite, fromX: sprite.x, dir, age: 0, attack: newAttack(multiHit(WAVE)) });
     this.wavesSpawned++;
   }
 
@@ -502,7 +577,7 @@ export class Stage extends Phaser.Scene {
     const heroBox = this.heroHurtbox();
     const slash = this.heroAttackArea();
     const dSlash = slash !== null && this.hero.logic.attack?.move === 'd_slash';
-    const cuts: Area[] = [...(slash && !dSlash ? [slash] : []), ...this.waves.map((w) => this.waveBox(w))];
+    const cuts: Area[] = [...(slash && !dSlash ? [slash] : []), ...this.waves.map((w) => this.waveBox(w)), ...this.beams.map((b) => this.beamBox(b))];
     const mirrors: Area[] = [...(slash && dSlash ? [slash] : []), ...this.storms.map((s) => this.stormArea(s))];
     const bounds = { left: WALL, right: WORLD_WIDTH - WALL };
     this.bullets = this.bullets.filter(({ p, sprite }) => {

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { DASH, ENEMIES } from '../src/data/tuning';
 import { shotPath } from './env';
 import hitboxes from '../src/data/hitboxes.json' with { type: 'json' };
-import { pressOnce, ready, rec, resumeGame, until, untilRec, walkRightUntil, watch } from './helpers';
+import { pressOnce, ready, rec, resumeGame, state, until, untilRec, walkRightUntil, watch } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 60_000 });
@@ -110,4 +110,58 @@ test('暴風圈對同一隻小兵造成多段傷害', async ({ page }) => {
   await until(page, 's.paused');
   await page.screenshot({ path: shotPath('skills-storm') });
   await resumeGame(page);
+});
+
+test('MP 不足時按 A：不發動，MP 沒有變少', async ({ page }) => {
+  const before = await state(page);
+  expect(before.hero.mp).toBeLessThan(300);
+  await watch(page, `if (s.hero.move === 'a_slash') r.cast = true;`);
+  await page.keyboard.press('a');
+  await until(page, `s.tick > ${before.tick + 30}`);
+  expect((await rec(page)).cast).toBeUndefined();
+  expect((await state(page)).hero.mp).toBeGreaterThanOrEqual(before.hero.mp);
+});
+
+test('作弊鍵 1 補滿後按 A：cut-in 之後長條劍氣打中畫面上的多隻敵人', async ({ page }) => {
+  // 第 1 張：主角（無敵）站在 1500，鏡頭跟過去後畫面裡有 1600、2400 兩隻小兵
+  await pressOnce(page, '3', 's.hero.invincible');
+  await pressOnce(page, 'Backquote', '!s.devShown');
+  await game(page, 'placeHero(1500)');
+  await until(page, 's.cameraX > 500');
+  await pressOnce(page, '1', 's.hero.mp === 300');
+  // cut-in 過半、長條劍氣出來 10 tick 各定格截一張；記下劍氣打中過幾隻
+  await watch(page, `
+    const press = ${PRESS};
+    if (!r.pressed) {
+      r.pressed = true;
+      r.inView = s.enemies.filter((e) => e.x > s.cameraX && e.x < s.cameraX + 1920).length;
+      return press('a', 'KeyA', 65);
+    }
+    if (!r.cutin && s.hero.cutin !== null && s.hero.cutin > 0.5) {
+      r.cutin = true;
+      return window.__game.pause();
+    }
+    if (s.beams.length) {
+      r.beamEnemies = Math.max(r.beamEnemies ?? 0, s.beams[0].enemies);
+      r.beamTick ??= s.tick;
+      if (!r.beam && s.tick - r.beamTick >= 10) {
+        r.beam = true;
+        return window.__game.pause();
+      }
+    }
+    if (r.beam && s.hero.move === null) r.done = true;
+  `);
+  await untilRec(page, 'r.cutin');
+  await until(page, 's.paused');
+  await page.screenshot({ path: shotPath('skills-a-cutin') });
+  await resumeGame(page);
+  await untilRec(page, 'r.beam');
+  await until(page, 's.paused');
+  await page.screenshot({ path: shotPath('skills-a-beam') });
+  await resumeGame(page);
+  await untilRec(page, 'r.done');
+  const r = await rec(page);
+  console.log(`發動時畫面裡有 ${r.inView} 隻，長條劍氣打中 ${r.beamEnemies} 隻`);
+  expect(r.inView).toBeGreaterThanOrEqual(2);
+  expect(r.beamEnemies).toBeGreaterThanOrEqual(2);
 });
