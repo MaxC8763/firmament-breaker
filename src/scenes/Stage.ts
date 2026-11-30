@@ -1,18 +1,19 @@
 import Phaser from 'phaser';
-import { addMp, hitSoundDue, multiHit, newAttack, singleHit, strike, type AttackInstance, type AttackSpec, type HitResult } from '../combat/attack';
+import { addMp, hitSoundDue, multiHit, newAttack, strike, type AttackInstance, type HitResult } from '../combat/attack';
 import { resolveDash } from '../combat/dash';
+import { MOVE_HIT } from '../combat/moves';
 import { stepProjectile, type Projectile } from '../combat/projectile';
 import { newSword, stepSword, type Sword } from '../combat/sword';
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { DOOR, doorOpen, LEVEL_START, MAPS, nextEntry, PLATFORM_THICKNESS, type Entry, type MapData } from '../data/maps';
-import { DASH, ENEMIES, ENEMY, GROUND_Y, HERO, SLASH, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WAVE, WORLD_WIDTH, ticks } from '../data/tuning';
+import { DASH, ENEMIES, ENEMY, GROUND_Y, HERO, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WAVE, WORLD_WIDTH, ticks } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
 import { enemyHarmful, EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { Hero } from '../entities/Hero';
-import { activeFrame, casting, cutinProgress, eatItem, HeroState, hurtHero, type Attack, type Move } from '../entities/heroLogic';
+import { activeFrame, casting, cutinProgress, eatItem, HeroState, hurtHero, type Attack } from '../entities/heroLogic';
 import { noButtons, type Button, type InputFrame } from '../input/input';
 
 const HITBOXES = hitboxes as unknown as HitboxData;
@@ -20,21 +21,6 @@ const { storm } = SUPER_D;
 const { beam } = SUPER_A;
 /** 被反射的彈丸染成主角陣營的顏色 */
 const REFLECTED_TINT = 0xffe14d;
-
-/** 單段攻擊與造成傷害時的停頓 */
-const single = (n: { damage: number; mp: number; hitstopMs: number }) => ({ spec: singleHit(n), hitstopMs: n.hitstopMs });
-/** 各招的攻擊實例與造成傷害時的停頓 */
-const MOVE_HIT: Record<Move, { spec: AttackSpec; hitstopMs: number }> = {
-  x1: single(SLASH),
-  x2: single(SLASH),
-  x3: single(SLASH),
-  c_dash: single(DASH),
-  a_slash: single(SUPER_A),
-  s_throw: single(SUPER_S),
-  s_control: single(SUPER_S),
-  s_catch: single(SUPER_S),
-  d_slash: single(SUPER_D),
-};
 
 /** 道具被吃到的範圍（相對腳底）：和藥瓶的圖差不多大 */
 const ITEM_BOX = { x: -32, y: -88, w: 64, h: 88 };
@@ -575,7 +561,7 @@ export class Stage extends Phaser.Scene {
     if (s.x !== fromX || s.y !== fromY) sprite.setRotation(Math.atan2(s.y - fromY, s.x - fromX));
     sprite.setPosition(s.x, s.y);
     if (event === 'stab' && this.strikeEnemy(attack, [...s.stabbed].at(-1)!.e, Math.sign(s.x - fromX) || this.hero.logic.facing) === 'damage') {
-      this.hitstop = ticks(SUPER_S.hitstopMs);
+      this.hitstop = ticks(MOVE_HIT.s_control.hitstopMs);
     }
   }
 
