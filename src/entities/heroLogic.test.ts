@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { ArtGroup } from '../data/manifest';
-import { DASH, GRAVITY, HERO, SUPER, SUPER_A, SUPER_D, TICK_HZ, ticks } from '../data/tuning';
+import { DASH, GRAVITY, HERO, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, ticks } from '../data/tuning';
 import { frameOf, type Button } from '../input/input';
 import { activeFrame, casting, cutinProgress, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, tickHero, type HeroLogic, type HeroMoves } from './heroLogic';
 
@@ -54,6 +54,17 @@ const MOVES: HeroMoves = {
     { file: 'a_slash_03', hold: 1, phase: 'active' },
     { file: 'a_slash_04', hold: 2, phase: 'recovery' },
   ]),
+  // 御劍術：擲劍 25 tick、操控姿勢循環、接劍 15 tick
+  'hero/s_throw': group([
+    { file: 's_throw_00', hold: 2 },
+    { file: 's_throw_01', hold: 1 },
+    { file: 's_throw_02', hold: 2 },
+  ]),
+  'hero/s_control': { ...group([{ file: 's_control_00', hold: 3 }, { file: 's_control_01', hold: 3 }]), loop: true },
+  'hero/s_catch': group([
+    { file: 's_catch_00', hold: 1 },
+    { file: 's_catch_01', hold: 2 },
+  ]),
   // 預備 1 格、判定 2 格、收招 2 格：5／10／10 tick
   'hero/d_slash': group([
     { file: 'd_slash_00', hold: 1, phase: 'startup' },
@@ -90,6 +101,7 @@ const X3 = { startup: 10, active: 10, recovery: 20 };
 const C = { startup: 5, active: 10, recovery: 10 };
 const D = { startup: 5, active: 10, recovery: 10 };
 const A = { startup: 10, active: 10, recovery: 10 };
+const S = { throw: 25, catch: 15 };
 
 /** 照 Arcade 的順序模擬物理：邏輯先決定速度，再「先加重力、再移動」一步；地面在 y＝0，往上是負的 */
 class World {
@@ -109,12 +121,25 @@ class World {
   blocked = { left: false, right: false };
   /** 腳下能站的高度：0＝地面，負的＝單向平台；改回 0 就是平台到了盡頭 */
   floorY = 0;
+  /** 畫面內有敵人（御劍術才能發動） */
+  enemyInView = true;
+  /** 御劍術的飛劍不在場上 */
+  swordHome = false;
 
   step(held: Button[] = [], pressed: Button[] = []) {
     const onPlatform = this.onGround && this.floorY < 0;
     // 裂空刃只會被牆擋住（測試裡沒有敵人）
     const dashReach = (dir: number) => Math.max(0, Math.min(DASH.distance, dir > 0 ? this.wallRight - this.x : this.x - this.wallLeft));
-    const out = tickHero(this.h, { frame: frameOf(held, pressed), onGround: this.onGround, onPlatform, vy: this.vy, blocked: this.blocked, dashReach });
+    const out = tickHero(this.h, {
+      frame: frameOf(held, pressed),
+      onGround: this.onGround,
+      onPlatform,
+      vy: this.vy,
+      blocked: this.blocked,
+      dashReach,
+      enemyInView: this.enemyInView,
+      swordHome: this.swordHome,
+    });
     if (out.dropThrough) this.floorY = 0;
     if (out.vy !== null) this.vy = out.vy;
     if (out.gravity) this.vy += HERO.gravity / TICK_HZ;
@@ -1299,5 +1324,86 @@ describe('A 爆破疾風斬', () => {
     const dMoves = trace(d, [], { [dAt]: ['superA'] });
     expect(dMoves[dAt - 1]).toBe('d_slash');
     expect(dMoves[dAt]).toBe('a_slash');
+  });
+});
+
+describe('S 御劍術', () => {
+  test('畫面內沒有敵人時按 S：不發動、不扣 MP', () => {
+    const w = new World();
+    w.h.mp = 300;
+    w.enemyInView = false;
+    w.step([], ['superS']);
+    expect(w.h.state).toBe(HeroState.Idle);
+    expect(w.h.mp).toBe(300);
+    expect(w.h.mpFlash).toBe(0);
+  });
+
+  test('MP 不夠時按 S：不發動、不扣 MP，MP 條閃一下', () => {
+    const w = new World();
+    w.h.mp = SUPER_S.cost - 1;
+    w.step([], ['superS']);
+    expect(w.h.state).toBe(HeroState.Idle);
+    expect(w.h.mp).toBe(SUPER_S.cost - 1);
+    expect(w.h.mpFlash).toBeGreaterThan(0);
+  });
+
+  test('擲劍做完放出飛劍；操控姿勢一直到飛劍回到手上才接劍，接劍做完才結束；整段無敵', () => {
+    const w = new World();
+    w.h.mp = 300;
+    const first = w.step([], ['superS']);
+    expect(first.superFlash).toBe(true);
+    expect(w.h.mp).toBe(300 - SUPER_S.cost);
+    const throws: number[] = [];
+    for (let i = 1; i <= S.throw + 100; i++) {
+      expect(hurtHero(w.h, 50, -1)).toBe(false);
+      if (w.step().throwSword) throws.push(i);
+    }
+    expect(throws).toEqual([S.throw]);
+    // 飛劍還在飛：一直是操控姿勢（循環播放）
+    expect(move(w)).toBe('s_control');
+    expect(heroView(w.h).anim).toBe('hero/s_control');
+    w.swordHome = true;
+    w.step();
+    expect(move(w)).toBe('s_catch');
+    let n = 1;
+    while (casting(w.h)) n += (w.step(), 1);
+    expect(n).toBe(S.catch + 1);
+    expect(w.h.state).toBe(HeroState.Idle);
+    expect(hurtHero(w.h, 50, -1)).toBe(true);
+  });
+
+  test('空中 S：施放期間滯空', () => {
+    const w = new World();
+    w.h.mp = 300;
+    w.step(['jump'], ['jump']);
+    for (let i = 0; i < 8; i++) w.step(['jump']);
+    w.step(['jump'], ['superS']);
+    const y = w.y;
+    for (let i = 0; i < S.throw + 30; i++) {
+      w.step();
+      expect(w.y).toBe(y);
+    }
+    w.swordHome = true;
+    while (casting(w.h)) w.step();
+    expect(w.h.state).toBe(HeroState.Air);
+    expect(w.y).toBeGreaterThan(y);
+  });
+
+  test('X 的收招、D 的收招都可被 S 取消', () => {
+    const x = new World();
+    x.h.mp = 300;
+    x.step([], ['attack']);
+    const at = X1.startup + X1.active + 2;
+    const moves = trace(x, [], { [at]: ['superS'] });
+    expect(moves[at - 1]).toBe('x1');
+    expect(moves[at]).toBe('s_throw');
+
+    const d = new World();
+    d.h.mp = 300;
+    d.step([], ['superD']);
+    const dAt = D.startup + D.active + 2;
+    const dMoves = trace(d, [], { [dAt]: ['superS'] });
+    expect(dMoves[dAt - 1]).toBe('d_slash');
+    expect(dMoves[dAt]).toBe('s_throw');
   });
 });

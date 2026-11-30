@@ -91,6 +91,20 @@ export const SUPER_A = {
   beam: { lifeMs: 900, maxHits: 15, intervalMs: 60, damage: 30, mp: 2 },
 };
 
+/** S 御劍術：畫面內至少 1 個敵人才能發動；飛劍從手上出發，依序刺畫面內的敵人，全部刺完以同樣的速度飛回手上 */
+export const SUPER_S = {
+  cost: 200,
+  damage: 200,
+  mp: 10,
+  hitstopMs: 100,
+  /** 飛劍的速度（px/s）；總時間超過 maxMs 就中止，劍瞬間回到手上 */
+  speed: 1800,
+  maxMs: 3000,
+  /** 手的位置：腳底前方、上方 */
+  handX: 60,
+  handY: 140,
+};
+
 /** D 旋風刀：上揮的斬擊，範圍是正面到上方的 3/4 圓；斬擊的判定結束時在扇形的圓心生成暴風圈 */
 export const SUPER_D = {
   cost: 100,

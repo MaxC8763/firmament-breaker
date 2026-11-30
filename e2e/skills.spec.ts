@@ -165,3 +165,54 @@ test('作弊鍵 1 補滿後按 A：cut-in 之後長條劍氣打中畫面上的�
   expect(r.inView).toBeGreaterThanOrEqual(2);
   expect(r.beamEnemies).toBeGreaterThanOrEqual(2);
 });
+
+test('畫面內沒有敵人時按 S：不發動、不扣 MP', async ({ page }) => {
+  // 作弊鍵 4 讓這張的敵人 HP 全部歸零：待死亡的不算畫面內的敵人
+  await pressOnce(page, '1', 's.hero.mp === 300');
+  await pressOnce(page, '4', 's.doorOpen');
+  await watch(page, `if (s.hero.move === 's_throw') r.cast = true;`);
+  const { tick } = await state(page);
+  await page.keyboard.press('s');
+  await until(page, `s.tick > ${tick + 30}`);
+  expect((await rec(page)).cast).toBeUndefined();
+  expect((await state(page)).hero.mp).toBe(300);
+});
+
+test('畫面內有敵人時按 S：飛劍刺完畫面內的敵人，再飛回手上', async ({ page }) => {
+  // 第 1 張：主角（無敵）站在 2000，鏡頭跟過去後畫面裡有 1600、2400 兩隻小兵
+  await pressOnce(page, '3', 's.hero.invincible');
+  await pressOnce(page, 'Backquote', '!s.devShown');
+  await game(page, 'placeHero(2000)');
+  await until(page, 's.cameraX > 1000');
+  await pressOnce(page, '1', 's.hero.mp === 300');
+  await watch(page, `
+    const press = ${PRESS};
+    if (!r.pressed) {
+      r.pressed = true;
+      r.inView = s.enemies.filter((e) => e.x > s.cameraX && e.x < s.cameraX + 1920).length;
+      r.total = s.enemies.length;
+      return press('s', 'KeyS', 83);
+    }
+    if (s.sword) {
+      r.thrown = true;
+      r.stabbed = Math.max(r.stabbed ?? 0, s.sword.stabbed);
+      if (s.sword.returning) r.returning = true;
+      if (!r.shot && s.sword.stabbed === 0 && Math.abs(s.sword.x - s.hero.x) > 200) {
+        r.shot = true;
+        return window.__game.pause();
+      }
+    }
+    if (r.thrown && !s.sword && s.hero.move === null && !r.done) r.done = { alive: s.enemies.filter((e) => e.hp > 0).length };
+  `);
+  await untilRec(page, 'r.shot');
+  await until(page, 's.paused');
+  await page.screenshot({ path: shotPath('skills-sword') });
+  await resumeGame(page);
+  await untilRec(page, 'r.done');
+  const r = await rec(page);
+  console.log(`畫面裡 ${r.inView} 隻，飛劍刺中 ${r.stabbed} 隻`);
+  expect(r.inView).toBeGreaterThanOrEqual(2);
+  expect(r.stabbed).toBe(r.inView);
+  expect(r.returning).toBe(true);
+  expect(r.done.alive).toBe(r.total - r.inView);
+});

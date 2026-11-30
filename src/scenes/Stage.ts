@@ -2,11 +2,12 @@ import Phaser from 'phaser';
 import { addMp, multiHit, newAttack, singleHit, strike, type AttackInstance, type AttackSpec, type HitResult } from '../combat/attack';
 import { resolveDash } from '../combat/dash';
 import { stepProjectile, type Projectile } from '../combat/projectile';
+import { newSword, stepSword, type Sword } from '../combat/sword';
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { DOOR, doorOpen, LEVEL_START, MAPS, nextEntry, PLATFORM_THICKNESS, type Entry, type MapData } from '../data/maps';
-import { DASH, ENEMIES, ENEMY, GROUND_Y, HERO, SLASH, SUPER, SUPER_A, SUPER_D, TICK_HZ, WAVE, WORLD_WIDTH, ticks } from '../data/tuning';
+import { DASH, ENEMIES, ENEMY, GROUND_Y, HERO, SLASH, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WAVE, WORLD_WIDTH, ticks } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
 import { enemyHarmful, EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
@@ -29,6 +30,9 @@ const MOVE_HIT: Record<Move, { spec: AttackSpec; hitstopMs: number }> = {
   x3: single(SLASH),
   c_dash: single(DASH),
   a_slash: single(SUPER_A),
+  s_throw: single(SUPER_S),
+  s_control: single(SUPER_S),
+  s_catch: single(SUPER_S),
   d_slash: single(SUPER_D),
 };
 
@@ -54,6 +58,21 @@ export interface Beam {
   y: number;
   dir: 1 | -1;
   age: number;
+  attack: AttackInstance;
+}
+
+/** 飛劍追擊的對象：刺 hurtbox 的中心 */
+interface SwordFoe {
+  e: Enemy;
+  readonly x: number;
+  readonly y: number;
+  readonly dying: boolean;
+}
+
+/** 御劍術的飛劍：只打目前的目標，刺完飛回手上 */
+export interface FlyingSword {
+  s: Sword<SwordFoe>;
+  sprite: Phaser.GameObjects.Sprite;
   attack: AttackInstance;
 }
 
@@ -119,6 +138,7 @@ export class Stage extends Phaser.Scene {
   bullets: { p: Projectile; sprite: Phaser.GameObjects.Sprite }[];
   storms: Storm[];
   beams: Beam[];
+  sword: FlyingSword | null;
   /** 正在出的招和它的攻擊實例；換招時舊的實例結束。stopped＝這一招已經因為造成傷害停頓過 */
   private slash: { move: Attack; attack: AttackInstance; stopped: boolean } | null;
   /** 命中停頓還剩幾個 tick：期間邏輯與物理都不前進 */
@@ -162,6 +182,7 @@ export class Stage extends Phaser.Scene {
     this.bullets = [];
     this.storms = [];
     this.beams = [];
+    this.sword = null;
     this.slash = null;
     this.hitstop = 0;
     this.restarting = false;
@@ -279,7 +300,11 @@ export class Stage extends Phaser.Scene {
 
   /** 一個邏輯 tick：決策 → 物理一步 → 發射物 → 命中 */
   private tick(frame: InputFrame) {
-    const out = this.hero.step(frame, (dir) => this.dashReach(dir));
+    const out = this.hero.step(frame, {
+      dashReach: (dir) => this.dashReach(dir),
+      enemyInView: this.enemiesInView().length > 0,
+      swordHome: this.sword === null,
+    });
     if (out.dropThrough) this.dropY = this.hero.body.bottom;
     if (out.superFlash) this.cameras.main.flash(SUPER.flashMs, 255, 255, 255, true);
     // 必殺技施放中：敵人的邏輯、動畫與敵方發射物都停住
@@ -295,11 +320,13 @@ export class Stage extends Phaser.Scene {
     if (out.spawnWave) this.spawnWave();
     if (out.spawnStorm) this.spawnStorm();
     if (out.spawnBeam) this.spawnBeam();
+    if (out.throwSword) this.throwSword();
     for (const e of shooters) this.spawnBullet(e);
     this.moveWaves();
     this.resolveHits();
     this.tickStorms();
     this.tickBeams();
+    this.tickSword();
     this.moveBullets();
     this.contactDamage();
     this.swingHits();
@@ -477,6 +504,67 @@ export class Stage extends Phaser.Scene {
     return areaOf(hitboxes.projectiles.d_storm as Circle, s.sprite.x, s.sprite.y, s.dir);
   }
 
+  /** 畫面內（鏡頭看得到）不是待死亡的雜兵：御劍術的追擊名單 */
+  private enemiesInView() {
+    const v = this.cameras.main.worldView;
+    const view = { left: v.x, right: v.x + v.width, top: v.y, bottom: v.y + v.height };
+    return this.targets().filter((e) => !e.logic.dying && overlaps(view, e.hurtbox()));
+  }
+
+  /** 手的位置：飛劍從這裡出發、飛回這裡 */
+  private hand() {
+    return { x: this.hero.x + this.hero.logic.facing * SUPER_S.handX, y: this.hero.y - SUPER_S.handY };
+  }
+
+  /** 擲劍做完：飛劍從手上出發，追擊名單是現在畫面內的雜兵（施放中敵人靜止，和發動瞬間一樣） */
+  private throwSword() {
+    const hand = this.hand();
+    const list = this.enemiesInView().map((e): SwordFoe => {
+      const box = hitboxes.enemies[e.logic.kind].hurtbox;
+      return {
+        e,
+        get x() {
+          return e.x;
+        },
+        get y() {
+          return e.y + box.y + box.h / 2;
+        },
+        get dying() {
+          return e.logic.dying;
+        },
+      };
+    });
+    const sprite = this.add.sprite(hand.x, hand.y, 'art', 'effects/s_sword/s_sword_00').setRotation(this.hero.logic.facing > 0 ? 0 : Math.PI);
+    this.sword = { s: newSword(hand.x, hand.y, list), sprite, attack: newAttack(MOVE_HIT.s_control.spec) };
+  }
+
+  /**
+   * 飛劍一個 tick：直線飛向目前的目標、劍尖朝飛行方向；刺中只打這個目標（停頓 100 ms），全部刺完以同樣的速度飛回手上。
+   * 找不到目標或超過時間上限就中止，劍瞬間回到手上
+   */
+  private tickSword() {
+    if (!this.sword) return;
+    const { s, sprite, attack } = this.sword;
+    const [fromX, fromY] = [s.x, s.y];
+    const event = stepSword(s, this.hand(), SUPER_S.speed / TICK_HZ, ticks(SUPER_S.maxMs));
+    if (event === 'home' || event === 'abort') {
+      sprite.destroy();
+      attack.ended = true;
+      this.sword = null;
+      return;
+    }
+    if (s.x !== fromX || s.y !== fromY) sprite.setRotation(Math.atan2(s.y - fromY, s.x - fromX));
+    sprite.setPosition(s.x, s.y);
+    if (event === 'stab' && this.strikeEnemy(attack, [...s.stabbed].at(-1)!.e, Math.sign(s.x - fromX) || this.hero.logic.facing) === 'damage') {
+      this.hitstop = ticks(SUPER_S.hitstopMs);
+    }
+  }
+
+  /** 飛劍碰到敵方彈丸的範圍：照劍水平時的框，不跟著角度轉 */
+  swordBox(sword: FlyingSword): Box {
+    return toWorld(hitboxes.projectiles.s_sword, sword.s.x, sword.s.y, Math.cos(sword.sprite.rotation) < 0 ? -1 : 1);
+  }
+
   /** 打得到的雜兵（死亡動畫中、已移除的不算；待死亡的照樣打得到） */
   private targets() {
     return this.enemies.filter((e) => e.logic.state !== EnemyState.Death && e.logic.state !== EnemyState.Gone);
@@ -577,7 +665,12 @@ export class Stage extends Phaser.Scene {
     const heroBox = this.heroHurtbox();
     const slash = this.heroAttackArea();
     const dSlash = slash !== null && this.hero.logic.attack?.move === 'd_slash';
-    const cuts: Area[] = [...(slash && !dSlash ? [slash] : []), ...this.waves.map((w) => this.waveBox(w)), ...this.beams.map((b) => this.beamBox(b))];
+    const cuts: Area[] = [
+      ...(slash && !dSlash ? [slash] : []),
+      ...this.waves.map((w) => this.waveBox(w)),
+      ...this.beams.map((b) => this.beamBox(b)),
+      ...(this.sword ? [this.swordBox(this.sword)] : []),
+    ];
     const mirrors: Area[] = [...(slash && dSlash ? [slash] : []), ...this.storms.map((s) => this.stormArea(s))];
     const bounds = { left: WALL, right: WORLD_WIDTH - WALL };
     this.bullets = this.bullets.filter(({ p, sprite }) => {

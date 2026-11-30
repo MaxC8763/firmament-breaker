@@ -1,7 +1,7 @@
 // 主角的決策：不 import phaser。每個 tick 收輸入與著地狀態，決定狀態、要交給物理的速度、要顯示哪一格
 import { addMp } from '../combat/attack';
 import type { ArtFrame, ArtGroup } from '../data/manifest';
-import { DASH, GRAVITY, HERO, ITEM, SUPER, SUPER_A, SUPER_D, TICK_HZ, ticks } from '../data/tuning';
+import { DASH, GRAVITY, HERO, ITEM, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, ticks } from '../data/tuning';
 import {
   anyButton,
   bufferPresses,
@@ -37,24 +37,25 @@ const GROUNDED = new Set([HeroState.Idle, HeroState.Walk, HeroState.Run, HeroSta
 
 /** X 連段的三招；X3 沒有下一招 */
 export type XMove = 'x1' | 'x2' | 'x3';
-/** 出招的動作（manifest 的 hero/<動作>）：X 連段、C 裂空刃、A 爆破疾風斬、D 旋風刀 */
-export type Move = XMove | 'c_dash' | 'a_slash' | 'd_slash';
+/** 出招的動作（manifest 的 hero/<動作>）：X 連段、C 裂空刃、A 爆破疾風斬、S 御劍術（擲劍、操控、接劍）、D 旋風刀 */
+export type Move = XMove | 'c_dash' | 'a_slash' | 's_throw' | 's_control' | 's_catch' | 'd_slash';
 const NEXT: Partial<Record<Move, XMove>> = { x1: 'x2', x2: 'x3' };
 const isX = (m: Move): m is XMove => m === 'x1' || m === 'x2' || m === 'x3';
 
-/** 技能鍵：C 裂空刃、必殺技 A 爆破疾風斬、D 旋風刀 */
-export type Skill = 'dash' | 'superA' | 'superD';
-const SKILLS: Skill[] = ['dash', 'superA', 'superD'];
+/** 技能鍵：C 裂空刃、必殺技 A 爆破疾風斬、S 御劍術、D 旋風刀 */
+export type Skill = 'dash' | 'superA' | 'superS' | 'superD';
+const SKILLS: Skill[] = ['dash', 'superA', 'superS', 'superD'];
 /** 技能出的招與 MP 消耗 */
 const SKILL_MOVE: Record<Skill, { move: Move; cost: number }> = {
   dash: { move: 'c_dash', cost: DASH.cost },
   superA: { move: 'a_slash', cost: SUPER_A.cost },
+  superS: { move: 's_throw', cost: SUPER_S.cost },
   superD: { move: 'd_slash', cost: SUPER_D.cost },
 };
-/** 收招可以被哪些技能取消：X 被 C 與必殺技，D 被 C 與其他必殺技；A 整段施放不能取消 */
-const CANCEL: Partial<Record<Move, Skill[]>> = { x1: SKILLS, x2: SKILLS, x3: SKILLS, d_slash: ['dash', 'superA'] };
+/** 收招可以被哪些技能取消：X 被 C 與必殺技，D 被 C 與其他必殺技；A、S 整段施放不能取消 */
+const CANCEL: Partial<Record<Move, Skill[]>> = { x1: SKILLS, x2: SKILLS, x3: SKILLS, d_slash: ['dash', 'superA', 'superS'] };
 /** 必殺技：施放期間主角無敵、敵人與敵方發射物靜止、在空中就滯空 */
-const SUPERS = new Set<Move>(['a_slash', 'd_slash']);
+const SUPERS = new Set<Move>(['a_slash', 's_throw', 's_control', 's_catch', 'd_slash']);
 /** A 的閃光與 cut-in：這段期間主角停在斬擊的第一格 */
 const A_PRE = ticks(SUPER.flashMs) + ticks(SUPER_A.cutinMs);
 
@@ -149,6 +150,10 @@ export interface HeroInput {
   blocked: { left: boolean; right: boolean };
   /** 從目前的位置往 dir 出裂空刃，實際能突進多遠（場景照牆與敵人算） */
   dashReach: (dir: 1 | -1) => number;
+  /** 畫面內（鏡頭看得到）有不是待死亡的敵人：御劍術才能發動 */
+  enemyInView: boolean;
+  /** 御劍術的飛劍不在場上（刺完飛回、或中止瞬間回到手上）：操控姿勢結束、接劍 */
+  swordHome: boolean;
 }
 
 /** 交給物理的結果：vy 是 null 時保留物理自己的垂直速度 */
@@ -166,6 +171,8 @@ export interface HeroOutput {
   spawnStorm?: boolean;
   /** 爆破疾風斬的斬擊判定開始的那個 tick：生成長條劍氣 */
   spawnBeam?: boolean;
+  /** 御劍術的擲劍做完的那個 tick：從手上放出飛劍 */
+  throwSword?: boolean;
 }
 
 /**
@@ -255,6 +262,8 @@ const KNOCK_SPEED = HERO.knockback / (HERO.hurtMs / 1000);
  */
 function moveFrame(h: HeroLogic, move: Move, t: number): ArtFrame | undefined {
   const g = h.moves[`hero/${move}`];
+  // 御劍術的操控姿勢一直循環，直到飛劍回到手上
+  if (move === 's_control') return frameAt(g, t % lengthOf(g));
   if (move !== 'a_slash') return frameAt(g, t);
   if (t < A_PRE) return g.frames?.[0];
   return frameAt(g, t - A_PRE) ?? (t < A_PRE + phaseTicks(g, ['startup']) + ticks(SUPER_A.beam.lifeMs) ? g.frames?.at(-1) : undefined);
@@ -439,6 +448,8 @@ const takeSkill = (h: HeroLogic, allowed: Skill[] = SKILLS): Skill | null => all
 function startSkill(h: HeroLogic, skill: Skill, input: HeroInput, dir: number, air: boolean): HeroOutput | null {
   const { move, cost } = SKILL_MOVE[skill];
   if (skill === 'dash' && air && h.airDashUsed) return null;
+  // 御劍術：畫面內沒有敵人就不發動、不扣 MP
+  if (skill === 'superS' && !input.enemyInView) return null;
   if (h.mp < cost) {
     h.mpFlash = ticks(HERO.mpFlashMs);
     return null;
@@ -483,6 +494,9 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
     h.airVy = Math.min(HERO.maxFallSpeed, h.airVy + (GRAVITY * HERO.airSlashGravity) / TICK_HZ);
   }
   if (next && a.queued && recovering) return startAttack(h, next, inAir, input);
+  // 御劍術：擲劍做完就放出飛劍、換成操控姿勢；飛劍回到手上才接劍
+  if (a.move === 's_throw' && !frame) return { ...switchMove(h, 's_control', input), throwSword: true };
+  if (a.move === 's_control' && input.swordHome) return switchMove(h, 's_catch', input);
   if (frame) return attackOutput(h, input);
 
   h.attack = null;
@@ -492,6 +506,12 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
     h.state = HeroState.Air;
   } else h.state = h.slideV > 0 ? HeroState.Slide : HeroState.Idle; // 招式結束時還在滑，就回到滑行
   return null;
+}
+
+/** 同一次施放換到下一個動作（御劍術的擲劍 → 操控 → 接劍） */
+function switchMove(h: HeroLogic, move: Move, input: HeroInput): HeroOutput {
+  h.attack = { ...h.attack!, move, t: 0 };
+  return attackOutput(h, input);
 }
 
 /** 某幾段（預備、判定、收招）合計的 tick 數 */
