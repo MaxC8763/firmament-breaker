@@ -1,5 +1,5 @@
 // 攻擊實例、MP、待死亡：不 import phaser，時間一律用 tick
-import { HERO } from '../data/tuning';
+import { HERO, ticks } from '../data/tuning';
 
 export interface AttackSpec {
   /** 對同一個敵人最多造成幾段傷害 */
@@ -24,12 +24,25 @@ export interface AttackInstance {
   spec: AttackSpec;
   contacts: Map<Target, { count: number; last: number }>;
   ended: boolean;
+  /** 上次播命中音效的 tick */
+  lastSound?: number;
 }
 
 /** damage＝造成傷害；hit＝命中但已達段數上限（播受擊反應，不扣血、不回 MP）；none＝還在判定間隔內 */
 export type HitResult = 'damage' | 'hit' | 'none';
 
 export const newAttack = (spec: AttackSpec): AttackInstance => ({ spec, contacts: new Map(), ended: false });
+
+/** 單段攻擊：每個敵人只接觸一次 */
+export const singleHit = (n: { damage: number; mp: number }): AttackSpec => ({ maxHits: 1, intervalTicks: Infinity, damage: n.damage, mp: n.mp });
+
+/** 多段攻擊（劍氣、暴風圈、長條劍氣）：段數上限與判定間隔照 tuning 的數值 */
+export const multiHit = (n: { maxHits: number; intervalMs: number; damage: number; mp: number }): AttackSpec => ({
+  maxHits: n.maxHits,
+  intervalTicks: ticks(n.intervalMs),
+  damage: n.damage,
+  mp: n.mp,
+});
 export const newTarget = (hp: number): Target => ({ hp, dying: false, hitBy: new Set() });
 
 /** 接觸一次：段數上限內、距上次接觸滿判定間隔才造成傷害；只有造成傷害的段回 MP */
@@ -45,6 +58,13 @@ export function strike(a: AttackInstance, target: Target, tick: number): { resul
   target.hp = Math.max(0, target.hp - a.spec.damage);
   if (target.hp === 0) target.dying = true;
   return { result: 'damage', mp: a.spec.mp };
+}
+
+/** 命中音效：同一個攻擊實例距上次播放滿 gapTicks 才再播；要播就記下這個 tick */
+export function hitSoundDue(a: AttackInstance, tick: number, gapTicks: number): boolean {
+  if (a.lastSound !== undefined && tick - a.lastSound < gapTicks) return false;
+  a.lastSound = tick;
+  return true;
 }
 
 /** 回 MP；超過上限的部分捨去 */

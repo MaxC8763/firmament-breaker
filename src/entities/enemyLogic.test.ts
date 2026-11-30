@@ -225,3 +225,67 @@ describe('重甲兵', () => {
     }
   });
 });
+
+describe('必殺技的靜止', () => {
+  test('靜止中邏輯不前進：不移動、砲手的射擊計時不走；解除後照常', () => {
+    const g = newEnemy('grunt', 1000, DEATH_TICKS);
+    expect(tickEnemy(g, 1100, false, true).vx).toBe(0);
+    expect(g.state).toBe(EnemyState.Idle);
+    expect(tickEnemy(g, 1100).vx).toBe(ENEMIES.grunt.speed);
+
+    const gun = gunner();
+    for (let t = 0; t < 60; t++) tickEnemy(gun, 1500);
+    const timer = gun.timer;
+    for (let t = 0; t < 600; t++) expect(tickEnemy(gun, 1500, false, true).shoot).toBeUndefined();
+    expect(gun.timer).toBe(timer);
+    // 解除後從停下的地方接著數：再過 2 秒減掉已經數過的時間就出招
+    const at = shots(gun, 1500, 300);
+    expect(at[0]).toBe(ticks(ENEMIES.gunner.intervalMs) - timer + 20);
+  });
+
+  test('靜止中被打：照算傷害、姿勢不變；解除後才硬直與擊退，被打幾次都只硬直一次', () => {
+    const g = newEnemy('grunt', 1000, DEATH_TICKS);
+    tickEnemy(g, 2000, false, true);
+    const wave = newAttack({ maxHits: 5, intervalTicks: 1, damage: 10, mp: 1 });
+    for (let t = 0; t < 3; t++) {
+      expect(strike(wave, g, t * 2)).toEqual({ result: 'damage', mp: 1 });
+      hurtEnemy(g, 1);
+      tickEnemy(g, 2000, false, true);
+    }
+    expect(g.hp).toBe(ENEMIES.grunt.hp - 30);
+    expect(g.state).toBe(EnemyState.Idle);
+    let moved = 0;
+    let n = 0;
+    do {
+      moved += tickEnemy(g, 2000).vx / TICK_HZ;
+      n++;
+    } while (g.state === EnemyState.Hurt);
+    expect(n).toBe(ticks(ENEMY.hurtMs));
+    expect(moved).toBeCloseTo(ENEMY.knockback, 0);
+  });
+
+  test('靜止中 HP 歸零：解除後才開始死亡流程', () => {
+    const g = newEnemy('grunt', 1000, DEATH_TICKS);
+    tickEnemy(g, 2000, false, true);
+    const a = newAttack({ maxHits: 1, intervalTicks: Infinity, damage: ENEMIES.grunt.hp, mp: 5 });
+    strike(a, g, 0);
+    hurtEnemy(g, 1);
+    a.ended = true;
+    for (let t = 0; t < 100; t++) tickEnemy(g, 2000, false, true);
+    expect(g.hp).toBe(0);
+    expect(g.state).toBe(EnemyState.Idle);
+    tickEnemy(g, 2000);
+    expect(g.state).toBe(EnemyState.Death);
+  });
+
+  test('靜止期間破甲時間不減少，解除靜止後才繼續倒數', () => {
+    const h = newEnemy('heavy', 1000, DEATH_TICKS);
+    for (let i = 0; i < ENEMIES.heavy.armorHits; i++) hurtEnemy(h, 1);
+    const breakTicks = ticks(ENEMIES.heavy.breakMs);
+    expect(h.armor.broken).toBe(breakTicks);
+    for (let t = 0; t < 300; t++) tickEnemy(h, 3000, false, true);
+    expect(h.armor.broken).toBe(breakTicks);
+    tickEnemy(h, 3000);
+    expect(h.armor.broken).toBe(breakTicks - 1);
+  });
+});

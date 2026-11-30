@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { newTarget, strike } from './attack';
 import type { Box } from './hitbox';
 import { stepProjectile, type Projectile } from './projectile';
 
@@ -6,7 +7,7 @@ const SHAPE = { x: -16, y: -16, w: 32, h: 32 };
 const BOUNDS = { left: 24, right: 3816 };
 const FAR: Box = { left: 0, right: 1, top: 0, bottom: 1 };
 const box = (left: number, right: number): Box => ({ left, right, top: 700, bottom: 900 });
-const bullet = (x: number, vx: number): Projectile => ({ x, y: 800, vx });
+const bullet = (x: number, vx: number): Projectile => ({ x, y: 800, vx, damage: 60 });
 
 describe('敵方彈丸', () => {
   test('每個 tick 水平等速移動，不受重力', () => {
@@ -32,5 +33,50 @@ describe('敵方彈丸', () => {
     const p = bullet(1000, -10);
     // 攻擊框和主角的 hurtbox 同時碰到：先算被消除
     expect(stepProjectile(p, SHAPE, BOUNDS, box(950, 1000), [box(960, 1100)])).toBe('cut');
+  });
+});
+
+describe('必殺技的靜止', () => {
+  test('靜止中的彈丸不動；主角的攻擊照樣消除得掉；解除後接著飛', () => {
+    const p = bullet(1000, -10);
+    for (let i = 0; i < 60; i++) expect(stepProjectile(p, SHAPE, BOUNDS, FAR, [], true)).toBe('fly');
+    expect(p.x).toBe(1000);
+    expect(stepProjectile(p, SHAPE, BOUNDS, FAR, [box(990, 1100)], true)).toBe('cut');
+    const q = bullet(1000, -10);
+    stepProjectile(q, SHAPE, BOUNDS, FAR, [], true);
+    expect(stepProjectile(q, SHAPE, BOUNDS, FAR, [])).toBe('fly');
+    expect(q.x).toBe(990);
+  });
+});
+
+describe('反射', () => {
+  test('旋風刀的斬擊或暴風圈碰到敵方彈丸：速度反向、改成主角陣營、用新的攻擊實例，傷害照原本、不回 MP', () => {
+    const p = bullet(1000, -10);
+    expect(stepProjectile(p, SHAPE, BOUNDS, FAR, [], false, [box(900, 1000)])).toBe('reflect');
+    expect(p.vx).toBe(10);
+    expect(p.attack).toBeDefined();
+    const enemy = newTarget(120);
+    expect(strike(p.attack!, enemy, 0)).toEqual({ result: 'damage', mp: 0 });
+    expect(enemy.hp).toBe(60);
+    // 每一顆被反射的彈丸各自是新的攻擊實例
+    const q = bullet(1000, -10);
+    stepProjectile(q, SHAPE, BOUNDS, FAR, [], false, [box(900, 1000)]);
+    expect(q.attack).not.toBe(p.attack);
+  });
+
+  test('同時碰到反射與消除的攻擊：反射', () => {
+    const p = bullet(1000, -10);
+    expect(stepProjectile(p, SHAPE, BOUNDS, FAR, [box(900, 1000)], false, [box(900, 1000)])).toBe('reflect');
+  });
+
+  test('被反射的彈丸：不再被反射或消除、碰不到主角；靜止中照樣飛；撞牆就消失', () => {
+    const p = bullet(1000, -10);
+    stepProjectile(p, SHAPE, BOUNDS, FAR, [], false, [box(900, 1000)]);
+    const everything = [box(0, 4000)];
+    expect(stepProjectile(p, SHAPE, BOUNDS, box(0, 4000), everything, true, everything)).toBe('fly');
+    expect(p.x).toBe(1000);
+    expect(p.vx).toBe(10);
+    p.x = 3790;
+    expect(stepProjectile(p, SHAPE, BOUNDS, FAR, [])).toBe('wall');
   });
 });

@@ -43,6 +43,10 @@ export interface EnemyLogic extends Target {
   armor: Armor;
   /** 這次揮擊打中主角了沒：一次揮擊只打中一次 */
   swingHit: boolean;
+  /** 必殺技的靜止中：邏輯不前進（移動、計時、破甲時間都停），被打的硬直等解除才生效 */
+  frozen: boolean;
+  /** 靜止中被打：解除時往這個方向硬直、擊退；沒有是 null */
+  pendingHurt: number | null;
 }
 
 /** 一個 tick 的結果：水平速度；shoot＝砲手這個 tick 到了發射格，該生成彈丸 */
@@ -65,6 +69,8 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   timer: 0,
   armor: newArmor(ENEMIES[kind].armorHits),
   swingHit: false,
+  frozen: false,
+  pendingHurt: null,
 });
 
 /** 擊退速度：硬直期間等速退完擊退距離 */
@@ -72,7 +78,8 @@ const KNOCK_SPEED = ENEMY.knockback / (ENEMY.hurtMs / 1000);
 
 /**
  * 被打中（damaged＝這一段有造成傷害；命中但不計段是 false）：硬直、往 dir 擊退，正在做的攻擊中斷、砲手的計時重來；
- * HP 已歸零就進入待死亡。霸體中只扣血：不硬直、不被擊退、出招照常；造成傷害的段才計入霸體段數，打破霸體的那一擊照正常受擊
+ * HP 已歸零就進入待死亡。霸體中只扣血：不硬直、不被擊退、出招照常；造成傷害的段才計入霸體段數，打破霸體的那一擊照正常受擊。
+ * 靜止中：傷害照算（呼叫前已經扣了）、姿勢不變，解除靜止才硬直，被打幾次都只硬直一次
  */
 export function hurtEnemy(e: EnemyLogic, dir: number, damaged = true): void {
   if (e.state === EnemyState.Death || e.state === EnemyState.Gone) return;
@@ -80,6 +87,11 @@ export function hurtEnemy(e: EnemyLogic, dir: number, damaged = true): void {
     if (damaged) armorDamage(e.armor, ticks(ENEMIES[e.kind].breakMs));
     if (armored(e.armor)) return;
   }
+  if (e.frozen) e.pendingHurt = dir;
+  else stagger(e, dir);
+}
+
+function stagger(e: EnemyLogic, dir: number) {
   e.state = e.dying ? EnemyState.Dying : EnemyState.Hurt;
   e.ticks = ticks(ENEMY.hurtMs);
   e.knockDir = dir;
@@ -96,8 +108,17 @@ export const attackFrame = (e: EnemyLogic): ArtFrame | undefined =>
 /** 重甲兵揮擊的判定格 */
 export const swingActive = (e: EnemyLogic) => e.kind === 'heavy' && attackFrame(e)?.phase === 'active';
 
-/** heroInReach＝主角在揮擊範圍內（重甲兵的揮擊框碰到主角的 hurtbox），由場景算好傳進來 */
-export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false): EnemyOutput {
+/**
+ * heroInReach＝主角在揮擊範圍內（重甲兵的揮擊框碰到主角的 hurtbox），由場景算好傳進來。
+ * frozen＝必殺技的靜止中：什麼都不前進；解除後的第一個 tick 才套用靜止中被打的硬直
+ */
+export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false, frozen = false): EnemyOutput {
+  e.frozen = frozen;
+  if (frozen) return { vx: 0 };
+  if (e.pendingHurt !== null) {
+    stagger(e, e.pendingHurt);
+    e.pendingHurt = null;
+  }
   tickArmor(e.armor);
   if (e.kind === 'heavy' && e.timer > 0) e.timer--;
   switch (e.state) {

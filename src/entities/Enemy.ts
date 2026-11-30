@@ -4,6 +4,7 @@ import { toWorld } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { ENEMY, GRAVITY, GROUND_Y, ticks, type EnemyKind } from '../data/tuning';
+import type { Stage } from '../scenes/Stage';
 import { attackFrame, EnemyState, holdTicks, newEnemy, tickEnemy, type EnemyLogic } from './enemyLogic';
 
 /** 各狀態播哪個動作：動畫鍵是 enemies/<種類>/<動作> */
@@ -44,10 +45,10 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.wasArmored = armored(this.logic.armor);
   }
 
-  /** 跑一個邏輯 tick，把速度交給物理；回傳邏輯的結果，讓場景生成彈丸。heroInReach＝主角在揮擊範圍內 */
-  step(heroX: number, heroInReach: boolean) {
+  /** 跑一個邏輯 tick，把速度交給物理；回傳邏輯的結果，讓場景生成彈丸。heroInReach＝主角在揮擊範圍內，frozen＝必殺技的靜止中 */
+  step(heroX: number, heroInReach: boolean, frozen: boolean) {
     this.logic.x = this.x;
-    const out = tickEnemy(this.logic, heroX, heroInReach);
+    const out = tickEnemy(this.logic, heroX, heroInReach, frozen);
     this.body.setVelocityX(out.vx);
     if (this.flashTicks > 0) this.flashTicks--;
     return out;
@@ -73,19 +74,25 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     if (now !== this.wasArmored) this.burst(now);
     this.wasArmored = now;
     this.setFlipX(this.logic.facing < 0);
-    // 出招的格由邏輯指定，其他動作循環播放
-    const key = `enemies/${this.logic.kind}/${ACTION[this.logic.state]}`;
-    const frame = attackFrame(this.logic);
-    if (frame) {
-      this.anims.stop();
-      this.setFrame(`${key}/${frame.file}`);
-    } else this.play(key, true);
+    // 靜止中動畫停在目前這一格
+    if (this.logic.frozen) this.anims.pause();
+    else {
+      this.anims.resume();
+      // 出招的格由邏輯指定，其他動作循環播放
+      const key = `enemies/${this.logic.kind}/${ACTION[this.logic.state]}`;
+      const frame = attackFrame(this.logic);
+      if (frame) {
+        this.anims.stop();
+        this.setFrame(`${key}/${frame.file}`);
+      } else this.play(key, true);
+    }
     if (this.flashTicks > 0) this.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     else this.clearTint();
   }
 
-  /** 破甲（recover＝false）：灰色碎片往外飛散；回復（true）：金色光環擴散 */
+  /** 破甲（recover＝false）：灰色碎片往外飛散；回復（true）：金色光環擴散。各有音效 */
   private burst(recover: boolean) {
+    (this.scene as Stage).sfx(recover ? 'armor_recover' : 'armor_break');
     const g = this.scene.add.graphics({ x: this.x, y: this.y - 110 }).setDepth(this.depth + 1);
     if (recover) g.lineStyle(10, 0xffd84d, 0.9).strokeCircle(0, 0, 90);
     else

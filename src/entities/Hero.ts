@@ -3,7 +3,7 @@ import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { GROUND_Y, HERO, TICK_HZ, ticks } from '../data/tuning';
 import type { InputFrame } from '../input/input';
-import { HeroState, heroView, newHero, tickHero, type HeroMoves } from './heroLogic';
+import { HeroState, heroView, newHero, tickHero, type HeroInput, type HeroMoves } from './heroLogic';
 
 // 主角的薄殼：物理 body、動畫、翻面；決策都在 heroLogic
 export class Hero extends Phaser.Physics.Arcade.Sprite {
@@ -33,8 +33,8 @@ export class Hero extends Phaser.Physics.Arcade.Sprite {
       .setOrigin(0, 1);
   }
 
-  /** 跑一個邏輯 tick，把結果交給物理；回傳邏輯的結果，讓場景處理生成劍氣這類事件 */
-  step(frame: InputFrame) {
+  /** 跑一個邏輯 tick，把結果交給物理；回傳邏輯的結果，讓場景處理生成劍氣這類事件。stage：場景才知道的事（裂空刃的落點、畫面內的敵人、飛劍） */
+  step(frame: InputFrame, stage: Pick<HeroInput, 'dashReach' | 'enemyInView' | 'swordHome'>) {
     const { blocked, velocity } = this.body;
     const out = tickHero(this.logic, {
       frame,
@@ -43,6 +43,7 @@ export class Hero extends Phaser.Physics.Arcade.Sprite {
       onPlatform: blocked.down && this.body.bottom < GROUND_Y - 1,
       vy: velocity.y,
       blocked: { left: blocked.left, right: blocked.right },
+      ...stage,
     });
     this.body.setVelocityX(out.vx);
     if (out.vy !== null) this.body.setVelocityY(out.vy);

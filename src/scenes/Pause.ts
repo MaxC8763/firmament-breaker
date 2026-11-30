@@ -1,14 +1,24 @@
 import Phaser from 'phaser';
+import licenses from '../../assets/LICENSES.csv?raw';
+import { creditLine, parseCsv } from '../data/credits';
 import { LEVEL_START } from '../data/maps';
 import { onKey } from './Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
-const OPTIONS = ['繼續', '從關卡開頭重來'];
+const OPTIONS = ['繼續', '從關卡開頭重來', 'Credits'];
+/** Credits：外部素材授權清單的每一列（建置時就讀進來）。開著時也記在 registry，開發模式讀得到 */
+const CREDITS = parseCsv(licenses).map(creditLine);
+export const CREDITS_KEY = 'credits';
 
 // 暫停選單：疊在關卡場景上面；關卡場景停住，邏輯、物理、動畫都不前進
 export class Pause extends Phaser.Scene {
   private selected: number;
   private options: Phaser.GameObjects.Text[];
+  /** 選單（標題與選項）與 Credits 畫面：同時只顯示一個 */
+  private menu: Phaser.GameObjects.Text[];
+  private credits: Phaser.GameObjects.Text;
+  /** Credits 的字比較小：底下再加深一層，比較好讀 */
+  private creditsShade: Phaser.GameObjects.Graphics;
 
   constructor() {
     super('Pause');
@@ -25,15 +35,35 @@ export class Pause extends Phaser.Scene {
         .text(width / 2, y, s, { fontFamily: 'sans-serif', fontSize: `${size}px`, color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 8 })
         .setOrigin(0.5);
     this.add.graphics().fillStyle(0x000000, 0.55).fillRect(0, 0, width, height);
-    text(height / 2 - 170, '暫停', 96);
-    this.options = OPTIONS.map((s, i) => text(height / 2 + i * 90, s, 48));
+    const title = text(height / 2 - 220, '暫停', 96);
+    this.options = OPTIONS.map((s, i) => text(height / 2 - 60 + i * 90, s, 48));
+    this.menu = [title, ...this.options];
+    this.creditsShade = this.add.graphics().fillStyle(0x000000, 0.6).fillRect(0, 0, width, height);
+    this.credits = this.add
+      .text(width / 2, 90, ['Credits', '', ...CREDITS, '', 'Esc 或 Z 回到選單'].join('\n'), {
+        fontFamily: 'sans-serif',
+        fontSize: '22px',
+        color: '#ffffff',
+        align: 'center',
+        lineSpacing: 6,
+      })
+      .setOrigin(0.5, 0);
+    this.showCredits(false);
     this.highlight();
 
-    onKey(this, KEY.UP, () => this.move(-1));
-    onKey(this, KEY.DOWN, () => this.move(1));
-    onKey(this, KEY.Z, () => this.choose());
-    onKey(this, KEY.ENTER, () => this.choose());
-    onKey(this, KEY.ESC, () => this.resumeStage());
+    // Credits 開著時：Esc、Z、Enter 都是回到選單，↑↓ 沒有作用
+    onKey(this, KEY.UP, () => this.credits.visible || this.move(-1));
+    onKey(this, KEY.DOWN, () => this.credits.visible || this.move(1));
+    onKey(this, KEY.Z, () => (this.credits.visible ? this.showCredits(false) : this.choose()));
+    onKey(this, KEY.ENTER, () => (this.credits.visible ? this.showCredits(false) : this.choose()));
+    onKey(this, KEY.ESC, () => (this.credits.visible ? this.showCredits(false) : this.resumeStage()));
+  }
+
+  private showCredits(on: boolean) {
+    this.credits.setVisible(on);
+    this.creditsShade.setVisible(on);
+    for (const t of this.menu) t.setVisible(!on);
+    this.registry.set(CREDITS_KEY, on ? CREDITS : null);
   }
 
   private move(d: number) {
@@ -47,6 +77,7 @@ export class Pause extends Phaser.Scene {
 
   private choose() {
     if (this.selected === 0) this.resumeStage();
+    else if (this.selected === 2) this.showCredits(true);
     // 從關卡開頭重來：關掉選單、重開關卡場景（第 1 張、HP 全滿、MP 0）
     else this.scene.start('Stage', { ...LEVEL_START });
   }

@@ -1,12 +1,13 @@
 import Phaser from 'phaser';
 import type { AttackInstance, HitResult } from '../combat/attack';
-import type { Box } from '../combat/hitbox';
+import type { Area, Box } from '../combat/hitbox';
 import type { Manifest } from '../data/manifest';
 import { GROUND_Y, HERO, TICK_HZ } from '../data/tuning';
 import type { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
-import { heroView, HeroState } from '../entities/heroLogic';
-import { HIT_EVENT, onKey, type Stage } from '../scenes/Stage';
+import { cutinProgress, heroView, HeroState } from '../entities/heroLogic';
+import { CREDITS_KEY } from '../scenes/Pause';
+import { HIT_EVENT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
 const COLOR = { hurtbox: 0x2f7bff, attack: 0xff3040, wave: 0xff9a1f, enemyAttack: 0x9b30ff, cross: 0xe0218a };
@@ -33,14 +34,22 @@ export interface GameState {
     mp: number;
     /** 作弊鍵 3 的無敵 */
     invincible: boolean;
+    /** A 的 cut-in 進行到哪（0～1）；不在 cut-in 是 null */
+    cutin: number | null;
   };
   enemies: { kind: string; x: number; y: number; state: string; facing: number; hp: number; armor: { left: number; max: number; broken: number } }[];
   /** 地圖上還沒被吃掉的道具 */
   items: { kind: string; x: number; y: number }[];
   /** 這張地圖打中敵人回了多少 MP（不含自然回復與道具；超過上限捨去的也算） */
   mpFromHits: number;
-  /** 飛行中的敵方彈丸（中心） */
-  bullets: { x: number; y: number }[];
+  /** 飛行中的彈丸（中心）；reflected＝被主角反射、改成主角陣營 */
+  bullets: { x: number; y: number; reflected: boolean }[];
+  /** 旋風刀的暴風圈（中心）；hits＝它對同一個敵人最多造成了幾段傷害 */
+  storms: { x: number; y: number; hits: number }[];
+  /** 爆破疾風斬的長條劍氣（發動時的腳底 x）；enemies＝它打中過幾隻敵人 */
+  beams: { x: number; enemies: number }[];
+  /** 御劍術的飛劍；returning＝刺完了、正在飛回手上；stabbed＝刺中了幾隻 */
+  sword: { x: number; y: number; returning: boolean; stabbed: number } | null;
   /** 飛行中的劍氣，x 是世界座標，fromX 是生成時的 x */
   waves: { x: number; y: number; fromX: number }[];
   /** 這一局生成過幾道劍氣 */
@@ -59,6 +68,10 @@ export interface GameState {
   complete: boolean;
   /** 暫停選單開著，關卡停住 */
   paused: boolean;
+  /** 暫停選單的 Credits 開著時顯示的每一行；沒開是 null */
+  credits: string[] | null;
+  /** 這一局播過的音效：鍵 → 每次播放時的 tick */
+  sounds: Record<string, number[]>;
 }
 
 declare global {
@@ -98,12 +111,22 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
       boxes.lineStyle(2, color).strokeRect(b.left, b.top, b.right - b.left, b.bottom - b.top);
       if (fill) boxes.fillStyle(color, 0.25).fillRect(b.left, b.top, b.right - b.left, b.bottom - b.top);
     };
+    // 圓與扇形照判定用的多邊形畫：畫出來的就是實際打得到的範圍
+    const area = (a: Area, color: number, fill = false) => {
+      if ('left' in a) return rect(a, color, fill);
+      const points = [[a.cx, a.cy], ...a.rim].map(([x, y]) => new Phaser.Math.Vector2(x, y));
+      boxes.lineStyle(2, color).strokePoints(points, true);
+      if (fill) boxes.fillStyle(color, 0.25).fillPoints(points, true);
+    };
     rect(scene.heroHurtbox(), COLOR.hurtbox);
     for (const e of scene.enemies) rect(e.hurtbox(), COLOR.hurtbox);
-    const attack = scene.heroAttackBox();
-    if (attack) rect(attack, COLOR.attack, true);
+    const attack = scene.heroAttackArea();
+    if (attack) area(attack, COLOR.attack, true);
     for (const w of scene.waves) rect(scene.waveBox(w), COLOR.wave, true);
-    for (const b of scene.bullets) rect(scene.bulletBox(b.p), COLOR.enemyAttack, true);
+    for (const s of scene.storms) area(scene.stormArea(s), COLOR.wave, true);
+    for (const b of scene.beams) rect(scene.beamBox(b), COLOR.wave, true);
+    if (scene.sword) rect(scene.swordBox(scene.sword), COLOR.wave, true);
+    for (const b of scene.bullets) rect(scene.bulletBox(b.p), b.p.attack ? COLOR.wave : COLOR.enemyAttack, true);
     for (const e of scene.enemies) if (swingActive(e.logic)) rect(e.attackBox()!, COLOR.enemyAttack, true);
     // 有霸體的雜兵頭上顯示「霸體 n／段數」，破甲時顯示剩幾秒
     for (const [e, t] of armorTexts) if (!scene.enemies.includes(e)) (t.destroy(), armorTexts.delete(e));
@@ -131,12 +154,16 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
       .setDepth(1001);
     scene.tweens.add({ targets: text, y: text.y - 60, alpha: 0, duration: 700, onComplete: () => text.destroy() });
   };
+  const sounds: Record<string, number[]> = {};
+  const onSound = (key: string) => (sounds[key] ??= []).push(hero.logic.tick);
   scene.events.on(Phaser.Scenes.Events.POST_UPDATE, draw);
   scene.events.on(HIT_EVENT, onHit);
+  scene.events.on(SOUND_EVENT, onSound);
   // 場景的事件監聽在重來時不會自動移除
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
     scene.events.off(Phaser.Scenes.Events.POST_UPDATE, draw);
     scene.events.off(HIT_EVENT, onHit);
+    scene.events.off(SOUND_EVENT, onSound);
   });
 
   // 作弊鍵：1＝MP 全滿、2＝HP 全滿、3＝無敵切換、4＝這張地圖的敵人 HP 全部歸零（開門用）、`＝切換上面的顯示。
@@ -175,6 +202,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
           hp: hero.logic.hp,
           mp: hero.logic.mp,
           invincible: hero.logic.invincible,
+          cutin: cutinProgress(hero.logic),
         },
         enemies: scene.enemies.map((e) => ({
           kind: e.logic.kind,
@@ -187,7 +215,10 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         })),
         items: scene.items.map((i) => ({ kind: i.kind, x: i.sprite.x, y: i.sprite.y })),
         mpFromHits,
-        bullets: scene.bullets.map((b) => ({ x: b.p.x, y: b.p.y })),
+        bullets: scene.bullets.map((b) => ({ x: b.p.x, y: b.p.y, reflected: b.p.attack !== undefined })),
+        storms: scene.storms.map((s) => ({ x: s.sprite.x, y: s.sprite.y, hits: Math.max(0, ...[...s.attack.contacts.values()].map((c) => c.count)) })),
+        beams: scene.beams.map((b) => ({ x: b.x, enemies: [...b.attack.contacts.values()].filter((c) => c.count > 0).length })),
+        sword: scene.sword && { x: scene.sword.s.x, y: scene.sword.s.y, returning: scene.sword.s.returning, stabbed: scene.sword.s.stabbed.size },
         waves: scene.waves.map((w) => ({ x: w.sprite.x, y: w.sprite.y, fromX: w.fromX })),
         wavesSpawned: scene.wavesSpawned,
         devShown: shown,
@@ -198,6 +229,8 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         doorOpen: scene.isDoorOpen(),
         complete: scene.complete,
         paused: scene.scene.isPaused(),
+        credits: scene.registry.get(CREDITS_KEY) ?? null,
+        sounds,
       };
     },
     // 除錯函式都不回傳值：Playwright 會把 evaluate 的回傳值序列化傳回測試，ScenePlugin 這種大物件要花好幾秒，期間遊戲照跑
