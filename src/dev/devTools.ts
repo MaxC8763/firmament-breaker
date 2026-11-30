@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import type { AttackInstance, HitResult } from '../combat/attack';
-import type { Box } from '../combat/hitbox';
+import type { Area, Box } from '../combat/hitbox';
 import type { Manifest } from '../data/manifest';
 import { GROUND_Y, HERO, TICK_HZ } from '../data/tuning';
 import type { Enemy } from '../entities/Enemy';
@@ -98,10 +98,17 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
       boxes.lineStyle(2, color).strokeRect(b.left, b.top, b.right - b.left, b.bottom - b.top);
       if (fill) boxes.fillStyle(color, 0.25).fillRect(b.left, b.top, b.right - b.left, b.bottom - b.top);
     };
+    // 圓與扇形照判定用的多邊形畫：畫出來的就是實際打得到的範圍
+    const area = (a: Area, color: number, fill = false) => {
+      if ('left' in a) return rect(a, color, fill);
+      const points = [[a.cx, a.cy], ...a.rim].map(([x, y]) => new Phaser.Math.Vector2(x, y));
+      boxes.lineStyle(2, color).strokePoints(points, true);
+      if (fill) boxes.fillStyle(color, 0.25).fillPoints(points, true);
+    };
     rect(scene.heroHurtbox(), COLOR.hurtbox);
     for (const e of scene.enemies) rect(e.hurtbox(), COLOR.hurtbox);
-    const attack = scene.heroAttackBox();
-    if (attack) rect(attack, COLOR.attack, true);
+    const attack = scene.heroAttackArea();
+    if (attack) area(attack, COLOR.attack, true);
     for (const w of scene.waves) rect(scene.waveBox(w), COLOR.wave, true);
     for (const b of scene.bullets) rect(scene.bulletBox(b.p), COLOR.enemyAttack, true);
     for (const e of scene.enemies) if (swingActive(e.logic)) rect(e.attackBox()!, COLOR.enemyAttack, true);

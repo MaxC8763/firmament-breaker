@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { addMp, newAttack, strike, type AttackInstance, type AttackSpec, type HitResult } from '../combat/attack';
 import { stepProjectile, type Projectile } from '../combat/projectile';
-import { attackShape, overlaps, toWorld, type Box, type HitboxData } from '../combat/hitbox';
+import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type HitboxData } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { DOOR, doorOpen, LEVEL_START, MAPS, nextEntry, PLATFORM_THICKNESS, type Entry, type MapData } from '../data/maps';
@@ -352,17 +352,17 @@ export class Stage extends Phaser.Scene {
     }
     if (move && !this.slash) this.slash = { move, attack: newAttack(SLASH_SPEC) };
 
-    const box = this.heroAttackBox();
-    if (this.slash && box) this.hitAll(this.slash.attack, box, hero.logic.facing, true);
+    const area = this.heroAttackArea();
+    if (this.slash && area) this.hitAll(this.slash.attack, area, hero.logic.facing, true);
     for (const w of this.waves) this.hitAll(w.attack, this.waveBox(w), w.dir, false);
   }
 
-  /** 主角在判定格的攻擊框（世界座標）；不在判定期間是 null */
-  heroAttackBox(): Box | null {
+  /** 主角在判定格的攻擊範圍（世界座標，矩形或扇形）；不在判定期間是 null */
+  heroAttackArea(): Area | null {
     const hero = this.hero;
     const active = activeFrame(hero.logic);
     const shape = active && attackShape(HITBOXES, active.move, active.air, active.file);
-    return shape?.type === 'rect' ? toWorld(shape, hero.x, hero.y, hero.logic.facing) : null;
+    return shape ? areaOf(shape, hero.x, hero.y, hero.logic.facing) : null;
   }
 
   heroHurtbox(): Box {
@@ -373,11 +373,11 @@ export class Stage extends Phaser.Scene {
     return toWorld(hitboxes.projectiles.x3_wave, w.sprite.x, w.sprite.y, w.dir);
   }
 
-  /** 攻擊框碰到的每隻雜兵各接觸一次；dir 是擊退方向，single＝單段斬擊（造成傷害時命中停頓） */
-  private hitAll(attack: AttackInstance, box: Box, dir: number, single: boolean) {
+  /** 攻擊範圍碰到的每隻雜兵各接觸一次；dir 是擊退方向，single＝單段斬擊（造成傷害時命中停頓） */
+  private hitAll(attack: AttackInstance, area: Area, dir: number, single: boolean) {
     for (const e of this.enemies) {
       if (e.logic.state === EnemyState.Death || e.logic.state === EnemyState.Gone) continue;
-      if (!overlaps(box, e.hurtbox())) continue;
+      if (!touches(area, e.hurtbox())) continue;
       const { result, mp } = strike(attack, e.logic, this.hero.logic.tick);
       if (result === 'none') continue;
       this.hero.logic.mp = addMp(this.hero.logic.mp, mp);
@@ -412,8 +412,8 @@ export class Stage extends Phaser.Scene {
    */
   private moveBullets() {
     const heroBox = this.heroHurtbox();
-    const slash = this.heroAttackBox();
-    const attacks = [...(slash ? [slash] : []), ...this.waves.map((w) => this.waveBox(w))];
+    const slash = this.heroAttackArea();
+    const attacks: Area[] = [...(slash ? [slash] : []), ...this.waves.map((w) => this.waveBox(w))];
     const bounds = { left: WALL, right: WORLD_WIDTH - WALL };
     this.bullets = this.bullets.filter(({ p, sprite }) => {
       const result = stepProjectile(p, hitboxes.enemies.gunner.bullet, bounds, heroBox, attacks);
