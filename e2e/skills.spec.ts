@@ -15,14 +15,14 @@ const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`
 const PRESS = `(key, code, keyCode) => { for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { key, code, keyCode })); }`;
 
 test('C 穿過重甲兵，停在它後方；路上打中它 1 段', async ({ page }) => {
-  // 第 3 張右端有一隻重甲兵。開無敵，主角站到它左邊 150 px：突進 240 px 的終點會壓在它身上，要移到它後方
+  // 第 3 張右端有一隻重甲兵。開無敵，主角站到它左邊（突進距離－20）px：終點會壓在它身上，要移到它後方
   await game(page, `enter(2, 1000, ${ENEMIES.heavy.hp})`);
   await until(page, 's.map === 2');
   await pressOnce(page, '3', 's.hero.invincible');
   await watch(page, `
     const press = ${PRESS};
     const h = s.enemies.find((e) => e.kind === 'heavy');
-    if (!r.placed) return void (window.__game.placeHero(h.x - 150), (r.placed = true));
+    if (!r.placed) return void (window.__game.placeHero(h.x - ${DASH.distance - 20}), (r.placed = true));
     if (!r.pressed && s.hero.state === 'Idle') {
       r.pressed = true;
       r.before = { heroX: s.hero.x, heavyX: h.x, hp: h.hp, mp: s.hero.mp };

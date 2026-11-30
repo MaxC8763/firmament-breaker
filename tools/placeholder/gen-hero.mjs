@@ -329,7 +329,7 @@ const ACTIONS = {
   ]),
   c_dash: A([
     F(1, { ...ATK, squash: 0.92, lean: -10, armF: -40, armB: 40, sword: -80, swordBehind: true, legF: 20, legB: -20 }, { phase: S }),
-    F(2, { ...ATK, lean: 28, armF: 90, armB: -70, sword: 90, legF: -25, legB: -55, grounded: false }, { phase: ACT }),
+    F(6, { ...ATK, lean: 28, armF: 90, armB: -70, sword: 90, legF: -25, legB: -55, grounded: false }, { phase: ACT }),
     F(2, { ...ATK, lean: 10, armF: 60, armB: -30, sword: 70, legF: 20, legB: -20, squash: 0.95 }, { phase: REC }),
   ]),
   a_slash: A([

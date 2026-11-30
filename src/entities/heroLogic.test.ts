@@ -40,10 +40,10 @@ const MOVES: HeroMoves = {
     { file: 'x3_03', hold: 2, phase: 'recovery' },
     { file: 'x3_04', hold: 2, phase: 'recovery' },
   ]),
-  // 預備 1 格、判定 2 格、收招 2 格：5／10／10 tick
+  // 預備 1 格、判定 6 格、收招 2 格：5／30／10 tick
   'hero/c_dash': group([
     { file: 'c_dash_00', hold: 1, phase: 'startup' },
-    { file: 'c_dash_01', hold: 2, phase: 'active' },
+    { file: 'c_dash_01', hold: 6, phase: 'active' },
     { file: 'c_dash_02', hold: 2, phase: 'recovery' },
   ]),
   // 預備 2 格、判定 2 格、收招 2 格：10／10／10 tick
@@ -98,7 +98,7 @@ const MOVES: HeroMoves = {
 const WAKE = 10;
 const X1 = { startup: 5, active: 10, recovery: 10 };
 const X3 = { startup: 10, active: 10, recovery: 20 };
-const C = { startup: 5, active: 10, recovery: 10 };
+const C = { startup: 5, active: 30, recovery: 10 };
 const D = { startup: 5, active: 10, recovery: 10 };
 const A = { startup: 10, active: 10, recovery: 10 };
 const S = { throw: 25, catch: 15 };
