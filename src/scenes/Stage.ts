@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
 import { addMp, newAttack, strike, type AttackInstance, type AttackSpec, type HitResult } from '../combat/attack';
+import { resolveDash } from '../combat/dash';
 import { stepProjectile, type Projectile } from '../combat/projectile';
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type HitboxData } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { DOOR, doorOpen, LEVEL_START, MAPS, nextEntry, PLATFORM_THICKNESS, type Entry, type MapData } from '../data/maps';
-import { ENEMIES, ENEMY, GROUND_Y, HERO, SLASH, TICK_HZ, WAVE, WORLD_WIDTH, ticks } from '../data/tuning';
+import { DASH, ENEMIES, ENEMY, GROUND_Y, HERO, SLASH, TICK_HZ, WAVE, WORLD_WIDTH, ticks } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
 import { enemyHarmful, EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
@@ -16,6 +17,7 @@ import { noButtons, type Button, type InputFrame } from '../input/input';
 const HITBOXES = hitboxes as unknown as HitboxData;
 const SLASH_SPEC: AttackSpec = { maxHits: 1, intervalTicks: Infinity, damage: SLASH.damage, mp: SLASH.mp };
 const WAVE_SPEC: AttackSpec = { maxHits: WAVE.maxHits, intervalTicks: ticks(WAVE.intervalMs), damage: WAVE.damage, mp: WAVE.mp };
+const DASH_SPEC: AttackSpec = { maxHits: 1, intervalTicks: Infinity, damage: DASH.damage, mp: DASH.mp };
 
 /** 道具被吃到的範圍（相對腳底）：和藥瓶的圖差不多大 */
 const ITEM_BOX = { x: -32, y: -88, w: 64, h: 88 };
@@ -49,6 +51,7 @@ const KEYS: Record<Button, number> = {
   down: Phaser.Input.Keyboard.KeyCodes.DOWN,
   jump: Phaser.Input.Keyboard.KeyCodes.Z,
   attack: Phaser.Input.Keyboard.KeyCodes.X,
+  dash: Phaser.Input.Keyboard.KeyCodes.C,
 };
 
 /**
@@ -79,8 +82,8 @@ export class Stage extends Phaser.Scene {
   wavesSpawned: number;
   /** 飛行中的敵方彈丸 */
   bullets: { p: Projectile; sprite: Phaser.GameObjects.Sprite }[];
-  /** 正在出的招和它的攻擊實例；換招時舊的實例結束 */
-  private slash: { move: Attack; attack: AttackInstance } | null;
+  /** 正在出的招和它的攻擊實例；換招時舊的實例結束。stopped＝這一招已經因為造成傷害停頓過 */
+  private slash: { move: Attack; attack: AttackInstance; stopped: boolean } | null;
   /** 命中停頓還剩幾個 tick：期間邏輯與物理都不前進 */
   private hitstop: number;
   /** 已經要求重來，這一幀剩下的 tick 不再跑 */
@@ -222,7 +225,7 @@ export class Stage extends Phaser.Scene {
 
   /** 一個邏輯 tick：決策 → 物理一步 → 發射物 → 命中 */
   private tick(frame: InputFrame) {
-    const out = this.hero.step(frame);
+    const out = this.hero.step(frame, (dir) => this.dashReach(dir));
     if (out.dropThrough) this.dropY = this.hero.body.bottom;
     const heroBox = this.heroHurtbox();
     const shooters = this.enemies.filter((e) => {
@@ -252,6 +255,14 @@ export class Stage extends Phaser.Scene {
     }
     // 死亡動畫播完：從這張的入口重來，HP、MP 回到進入這張時的值，敵人也重置
     if (hero.logic.wantsRestart) this.leave(nextEntry('death', this.entry, hero.logic)!);
+  }
+
+  /** 裂空刃從目前的位置往 dir 能突進多遠：不能穿牆、可以穿過敵人，終點不壓在敵人的 body 上 */
+  private dashReach(dir: 1 | -1) {
+    const x = this.hero.x;
+    const bodies = this.enemies.filter((e) => e.logic.state !== EnemyState.Death).map((e) => ({ left: e.body.left, right: e.body.right }));
+    const end = resolveDash({ x, dir, distance: DASH.distance, body: hitboxes.body }, bodies, { left: WALL, right: WORLD_WIDTH - WALL }, DASH.gap);
+    return Math.abs(end - x);
   }
 
   /** 用 entry 的值重開關卡場景；這一幀剩下的 tick 不再跑 */
@@ -320,10 +331,11 @@ export class Stage extends Phaser.Scene {
     }
   }
 
-  /** 左上角的 HP 條（不顯示數字）與 MP 條（數字＋每 100 一條刻度） */
+  /** 左上角的 HP 條（不顯示數字）與 MP 條（數字＋每 100 一條刻度）；MP 不夠時按技能，MP 條閃白兩下 */
   private drawHud() {
-    const { hp, mp } = this.hero.logic;
-    const key = `${hp}/${mp}`;
+    const { hp, mp, mpFlash } = this.hero.logic;
+    const flash = mpFlash % 9 >= 5;
+    const key = `${hp}/${mp}/${flash}`;
     if (key === this.hudShown) return;
     this.hudShown = key;
     const g = this.hud.clear();
@@ -333,7 +345,7 @@ export class Stage extends Phaser.Scene {
       g.fillStyle(color).fillRect(HUD.x, y, w * ratio, h);
     };
     bar(HUD.hpY, HUD.hpWidth, 26, hp / HERO.hpMax, 0xe0464e);
-    bar(HUD.mpY, HUD.mpWidth, 18, mp / HERO.mpMax, 0x3e8ef0);
+    bar(HUD.mpY, HUD.mpWidth, 18, flash ? 1 : mp / HERO.mpMax, flash ? 0xffffff : 0x3e8ef0);
     g.lineStyle(3, 0x1b1b1b);
     for (let v = 100; v < HERO.mpMax; v += 100) {
       const x = HUD.x + (HUD.mpWidth * v) / HERO.mpMax;
@@ -350,11 +362,16 @@ export class Stage extends Phaser.Scene {
       this.slash.attack.ended = true;
       this.slash = null;
     }
-    if (move && !this.slash) this.slash = { move, attack: newAttack(SLASH_SPEC) };
+    const dash = move?.move === 'c_dash';
+    if (move && !this.slash) this.slash = { move, attack: newAttack(dash ? DASH_SPEC : SLASH_SPEC), stopped: false };
 
+    // 單段斬擊造成傷害時停頓；裂空刃路徑上的敵人各 1 段，同一次只在第一次造成傷害時停
     const area = this.heroAttackArea();
-    if (this.slash && area) this.hitAll(this.slash.attack, area, hero.logic.facing, true);
-    for (const w of this.waves) this.hitAll(w.attack, this.waveBox(w), w.dir, false);
+    if (this.slash && area && this.hitAll(this.slash.attack, area, hero.logic.facing) && !(dash && this.slash.stopped)) {
+      this.hitstop = ticks(dash ? DASH.hitstopMs : SLASH.hitstopMs);
+      this.slash.stopped = true;
+    }
+    for (const w of this.waves) this.hitAll(w.attack, this.waveBox(w), w.dir);
   }
 
   /** 主角在判定格的攻擊範圍（世界座標，矩形或扇形）；不在判定期間是 null */
@@ -373,8 +390,9 @@ export class Stage extends Phaser.Scene {
     return toWorld(hitboxes.projectiles.x3_wave, w.sprite.x, w.sprite.y, w.dir);
   }
 
-  /** 攻擊範圍碰到的每隻雜兵各接觸一次；dir 是擊退方向，single＝單段斬擊（造成傷害時命中停頓） */
-  private hitAll(attack: AttackInstance, area: Area, dir: number, single: boolean) {
+  /** 攻擊範圍碰到的每隻雜兵各接觸一次；dir 是擊退方向。回傳這一次有沒有對誰造成傷害 */
+  private hitAll(attack: AttackInstance, area: Area, dir: number): boolean {
+    let damaged = false;
     for (const e of this.enemies) {
       if (e.logic.state === EnemyState.Death || e.logic.state === EnemyState.Gone) continue;
       if (!touches(area, e.hurtbox())) continue;
@@ -383,9 +401,10 @@ export class Stage extends Phaser.Scene {
       this.hero.logic.mp = addMp(this.hero.logic.mp, mp);
       hurtEnemy(e.logic, dir, result === 'damage');
       e.flash();
-      if (single && result === 'damage') this.hitstop = ticks(SLASH.hitstopMs);
+      damaged ||= result === 'damage';
       this.events.emit(HIT_EVENT, e, result satisfies HitResult, result === 'damage' ? attack.spec.damage : 0, attack);
     }
+    return damaged;
   }
 
   private spawnWave() {

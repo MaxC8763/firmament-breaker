@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { ArtGroup } from '../data/manifest';
-import { GRAVITY, HERO, TICK_HZ, ticks } from '../data/tuning';
+import { DASH, GRAVITY, HERO, TICK_HZ, ticks } from '../data/tuning';
 import { frameOf, type Button } from '../input/input';
 import { activeFrame, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, tickHero, type HeroLogic, type HeroMoves } from './heroLogic';
 
@@ -40,6 +40,12 @@ const MOVES: HeroMoves = {
     { file: 'x3_03', hold: 2, phase: 'recovery' },
     { file: 'x3_04', hold: 2, phase: 'recovery' },
   ]),
+  // 預備 1 格、判定 2 格、收招 2 格：5／10／10 tick
+  'hero/c_dash': group([
+    { file: 'c_dash_00', hold: 1, phase: 'startup' },
+    { file: 'c_dash_01', hold: 2, phase: 'active' },
+    { file: 'c_dash_02', hold: 2, phase: 'recovery' },
+  ]),
   'hero/hurt': group([
     { file: 'hurt_00', hold: 2 },
     { file: 'hurt_01', hold: 2 },
@@ -66,6 +72,7 @@ const MOVES: HeroMoves = {
 const WAKE = 10;
 const X1 = { startup: 5, active: 10, recovery: 10 };
 const X3 = { startup: 10, active: 10, recovery: 20 };
+const C = { startup: 5, active: 10, recovery: 10 };
 
 /** 照 Arcade 的順序模擬物理：邏輯先決定速度，再「先加重力、再移動」一步；地面在 y＝0，往上是負的 */
 class World {
@@ -88,7 +95,9 @@ class World {
 
   step(held: Button[] = [], pressed: Button[] = []) {
     const onPlatform = this.onGround && this.floorY < 0;
-    const out = tickHero(this.h, { frame: frameOf(held, pressed), onGround: this.onGround, onPlatform, vy: this.vy, blocked: this.blocked });
+    // 裂空刃只會被牆擋住（測試裡沒有敵人）
+    const dashReach = (dir: number) => Math.max(0, Math.min(DASH.distance, dir > 0 ? this.wallRight - this.x : this.x - this.wallLeft));
+    const out = tickHero(this.h, { frame: frameOf(held, pressed), onGround: this.onGround, onPlatform, vy: this.vy, blocked: this.blocked, dashReach });
     if (out.dropThrough) this.floorY = 0;
     if (out.vy !== null) this.vy = out.vy;
     if (out.gravity) this.vy += HERO.gravity / TICK_HZ;
@@ -922,5 +931,152 @@ describe('待機與打盹', () => {
     const w = dozing();
     expect(hurtHero(w.h, 50, -1)).toBe(true);
     expect(w.h.state).toBe(HeroState.Hurt);
+  });
+});
+
+describe('C 裂空刃', () => {
+  test('MP 不夠時按 C：不發動、不扣 MP，MP 條閃一下', () => {
+    const w = new World();
+    w.h.mp = DASH.cost - 1;
+    w.step([], ['dash']);
+    expect(w.h.state).toBe(HeroState.Idle);
+    expect(w.h.mp).toBe(DASH.cost - 1);
+    expect(w.h.mpFlash).toBeGreaterThan(0);
+  });
+
+  test('消耗 10 MP；預備不動，判定期間等速往前 240 px，收招不動，做完回到待機', () => {
+    const w = new World();
+    w.h.mp = 100;
+    w.step([], ['dash']);
+    expect(move(w)).toBe('c_dash');
+    expect(w.h.mp).toBe(100 - DASH.cost);
+    const xs = [w.x];
+    while (w.h.state === HeroState.Attack) xs.push((w.step(), w.x));
+    expect(xs.slice(0, C.startup)).toEqual(Array(C.startup).fill(0));
+    expect(xs[C.startup]).toBeCloseTo(DASH.distance / C.active);
+    expect(xs[C.startup + C.active - 1]).toBeCloseTo(DASH.distance);
+    expect(w.x).toBeCloseTo(DASH.distance);
+    expect(xs.length).toBe(C.startup + C.active + C.recovery + 1);
+    expect(w.h.state).toBe(HeroState.Idle);
+  });
+
+  test('面向左時往左突進；按著方向按 C 就轉向那邊', () => {
+    const w = new World();
+    w.h.mp = 100;
+    w.step(['left'], ['dash']);
+    expect(w.h.facing).toBe(-1);
+    while (w.h.state === HeroState.Attack) w.step();
+    expect(w.x).toBeCloseTo(-DASH.distance);
+  });
+
+  test('突刺（判定期間）無敵；預備與收招照常會被打', () => {
+    const startup = new World();
+    startup.h.mp = 100;
+    startup.step([], ['dash']);
+    expect(hurtHero(startup.h, 50, -1)).toBe(true);
+
+    const w = new World();
+    w.h.mp = 100;
+    w.step([], ['dash']);
+    while (!activeFrame(w.h)) w.step();
+    for (let i = 0; i < C.active; i++, w.step()) expect(hurtHero(w.h, 50, -1)).toBe(false);
+    expect(activeFrame(w.h)).toBeNull();
+    expect(hurtHero(w.h, 50, -1)).toBe(true);
+  });
+
+  test('途中撞牆：只突進到牆前', () => {
+    const w = new World();
+    w.wallRight = 100;
+    w.h.mp = 100;
+    w.step([], ['dash']);
+    while (w.h.state === HeroState.Attack) w.step();
+    expect(w.x).toBeCloseTo(100);
+  });
+
+  test('空中 C：預備與突刺期間不受重力、高度不變，收招期間下落；每次離地 1 次，落地後重置', () => {
+    const w = new World();
+    w.h.mp = 100;
+    w.step(['jump'], ['jump']);
+    for (let i = 0; i < 8; i++) w.step(['jump']);
+    w.step(['jump'], ['dash']);
+    expect(w.h.attack).toMatchObject({ move: 'c_dash', air: true });
+    const y = w.y;
+    for (let i = 1; i < C.startup + C.active; i++) {
+      w.step(['jump']);
+      expect(w.y).toBe(y);
+    }
+    w.step();
+    w.step();
+    expect(w.y).toBeGreaterThan(y);
+    while (w.h.state === HeroState.Attack) w.step();
+    expect(w.h.state).toBe(HeroState.Air);
+    // 同一次離地再按 C：沒反應、不扣 MP
+    const mp = w.h.mp;
+    w.step([], ['dash']);
+    expect(w.h.state).toBe(HeroState.Air);
+    expect(w.h.mp).toBe(mp);
+    w.untilLanded();
+    w.step([], ['dash']);
+    expect(move(w)).toBe('c_dash');
+  });
+
+  test('X 的收招可被 C 取消：收招中按 C 馬上發動', () => {
+    const w = new World();
+    w.h.mp = 100;
+    w.step([], ['attack']);
+    const at = X1.startup + X1.active + 2;
+    const moves = trace(w, [], { [at]: ['dash'] });
+    expect(moves[at - 1]).toBe('x1');
+    expect(moves[at]).toBe('c_dash');
+  });
+
+  test('X 的預備或判定中按 C：記下來，進入收招才取消', () => {
+    const w = new World();
+    w.h.mp = 100;
+    w.step([], ['attack']);
+    const moves = trace(w, [], { 1: ['dash'] });
+    // trace 的第 i 步是 X1 的第 i＋1 tick；收招從第 X1.startup＋X1.active tick 開始
+    expect(moves.indexOf('c_dash')).toBe(X1.startup + X1.active - 1);
+  });
+
+  test('XXX 的小硬直（X3 的收招）也能被 C 取消', () => {
+    const w = new World();
+    w.h.mp = 100;
+    toX3(w);
+    const at = X3.startup + X3.active + 3;
+    const moves = trace(w, [], { [at]: ['dash'] });
+    expect(moves[at - 1]).toBe('x3');
+    expect(moves[at]).toBe('c_dash');
+  });
+
+  test('MP 不夠時 X 預備中按的 C 不發動，X 照常做完', () => {
+    const w = new World();
+    w.h.mp = DASH.cost - 1;
+    w.step([], ['attack']);
+    const moves = trace(w, [], { 1: ['dash'] });
+    expect(moves.includes('c_dash')).toBe(false);
+    expect(moves.length).toBe(X1.startup + X1.active + X1.recovery);
+    expect(w.h.mp).toBe(DASH.cost - 1);
+  });
+
+  test('C 的收招不能取消：收招中按 C 或 X，要等收招結束才生效', () => {
+    const w = new World();
+    w.h.mp = 100;
+    w.step([], ['dash']);
+    const at = C.startup + C.active + 2;
+    const ts: number[] = [];
+    for (let i = 0; i < C.startup + C.active + C.recovery - 1; i++) {
+      w.step([], i === at ? ['dash'] : []);
+      ts.push(w.h.attack!.t);
+    }
+    // 出招經過的 tick 沒有重來：沒有被新的 C 取消
+    expect(ts).toEqual(ts.map((_, i) => i + 1));
+
+    const x = new World();
+    x.h.mp = 100;
+    x.step([], ['dash']);
+    const moves = trace(x, [], { [at]: ['attack'] });
+    // 收招結束時預先輸入還沒過期才接 X1
+    expect(moves.indexOf('x1')).toBe(C.startup + C.active + C.recovery - 1);
   });
 });

@@ -62,6 +62,19 @@ export const HERO = {
   /** 待機的呼吸：以腳底為基準上下伸縮的週期與幅度 */
   breathMs: 2000,
   breathScale: 0.02,
+  /** MP 不夠時按技能：MP 條閃白兩下的時間 */
+  mpFlashMs: 300,
+};
+
+/** C 裂空刃：消耗 MP、突進距離；路徑上碰到的敵人各 1 段，同一次只在第一次造成傷害時停頓 */
+export const DASH = {
+  cost: 10,
+  distance: 240,
+  /** 終點壓到敵人時，移到它後方（或前方）再多留的空間 */
+  gap: 8,
+  damage: 40,
+  mp: 5,
+  hitstopMs: 60,
 };
 
 /** 真空切劍氣：X3 判定開始時在主角前方生成，往前飛 */
