@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DASH, ENEMIES } from '../src/data/tuning';
+import { DASH, ENEMIES, SUPER_S } from '../src/data/tuning';
 import { shotPath } from './env';
 import hitboxes from '../src/data/hitboxes.json' with { type: 'json' };
 import { CLOSE_ENOUGH, pressOnce, ready, rec, resumeGame, state, until, untilRec, walkRightUntil, watch, xxx } from './helpers';
@@ -178,7 +178,7 @@ test('畫面內沒有敵人時按 S：不發動、不扣 MP', async ({ page }) =
   expect((await state(page)).hero.mp).toBe(300);
 });
 
-test('畫面內有敵人時按 S：飛劍刺完畫面內的敵人，再飛回手上', async ({ page }) => {
+test('畫面內有敵人時按 S：飛劍在畫面內的敵人之間來回刺到都倒下，再飛回手上', async ({ page }) => {
   // 第 1 張：主角（無敵）站在 2000，鏡頭跟過去後畫面裡有 1600、2400 兩隻小兵
   await pressOnce(page, '3', 's.hero.invincible');
   await pressOnce(page, 'Backquote', '!s.devShown');
@@ -195,9 +195,9 @@ test('畫面內有敵人時按 S：飛劍刺完畫面內的敵人，再飛回手
     }
     if (s.sword) {
       r.thrown = true;
-      r.stabbed = Math.max(r.stabbed ?? 0, s.sword.stabbed);
+      r.hits = Math.max(r.hits ?? 0, s.sword.hits);
       if (s.sword.returning) r.returning = true;
-      if (!r.shot && s.sword.stabbed === 0 && Math.abs(s.sword.x - s.hero.x) > 200) {
+      if (!r.shot && s.sword.hits === 0 && Math.abs(s.sword.x - s.hero.x) > 200) {
         r.shot = true;
         return window.__game.pause();
       }
@@ -210,11 +210,50 @@ test('畫面內有敵人時按 S：飛劍刺完畫面內的敵人，再飛回手
   await resumeGame(page);
   await untilRec(page, 'r.done');
   const r = await rec(page);
-  console.log(`畫面裡 ${r.inView} 隻，飛劍刺中 ${r.stabbed} 隻`);
+  console.log(`畫面裡 ${r.inView} 隻，飛劍刺了 ${r.hits} 下`);
   expect(r.inView).toBeGreaterThanOrEqual(2);
-  expect(r.stabbed).toBe(r.inView);
+  expect(r.hits).toBeGreaterThanOrEqual(r.inView);
   expect(r.returning).toBe(true);
   expect(r.done.alive).toBe(r.total - r.inView);
+});
+
+test('畫面內只有一隻敵人：飛劍刺中後穿過去、折返再刺，來回刺同一隻', async ({ page }) => {
+  // 第 1 張的入口：畫面裡只有 1600 那隻小兵，HP 120、每刺一下 40，要刺 3 下。第 1 下穿過去、轉向閃十字光的那一幀定格截圖
+  await pressOnce(page, 'Backquote', '!s.devShown');
+  await pressOnce(page, '1', 's.hero.mp === 300');
+  await watch(page, `
+    const press = ${PRESS};
+    const inView = s.enemies.filter((e) => e.x > s.cameraX && e.x < s.cameraX + 1920);
+    if (!r.pressed) {
+      r.pressed = true;
+      r.inView = inView.length;
+      r.gx = inView[0].x;
+      return press('s', 'KeyS', 83);
+    }
+    if (s.sword) {
+      r.thrown = true;
+      r.hits = Math.max(r.hits ?? 0, s.sword.hits);
+      // 第 1 下從左邊刺進去、穿到右邊；折返的第 2 下穿到左邊
+      if (s.sword.hits >= 1 && s.sword.x > r.gx + 100) r.right = true;
+      if (r.right && s.sword.hits >= 2 && s.sword.x < r.gx - 100) r.left = true;
+      if (!r.shot && s.sword.hits === 1 && s.sword.x > r.gx + ${SUPER_S.overshoot - 1}) {
+        r.shot = true;
+        return window.__game.pause();
+      }
+    }
+    if (r.thrown && !s.sword && s.hero.move === null) r.done = true;
+  `);
+  await untilRec(page, 'r.shot');
+  await until(page, 's.paused');
+  await page.screenshot({ path: shotPath('skills-sword-turn') });
+  await resumeGame(page);
+  await untilRec(page, 'r.done');
+  const r = await rec(page);
+  console.log(`畫面裡 ${r.inView} 隻，飛劍來回刺了 ${r.hits} 下`);
+  expect(r.inView).toBe(1);
+  expect(r.hits).toBe(3);
+  expect(r.right).toBe(true);
+  expect(r.left).toBe(true);
 });
 
 test('XXX 打小兵：斬擊命中音效有播；劍氣的多段命中音效，相鄰兩次至少隔 5 tick', async ({ page }) => {

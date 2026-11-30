@@ -94,14 +94,20 @@ export const SUPER_A = {
   beam: { lifeMs: 900, maxHits: 15, intervalMs: 60, damage: 30, mp: 2 },
 };
 
-/** S 御劍術：畫面內至少 1 個敵人才能發動；飛劍從手上出發，依序刺畫面內的敵人，全部刺完以同樣的速度飛回手上 */
+/**
+ * S 御劍術：畫面內至少 1 個敵人才能發動；飛劍從手上出發，在畫面內的敵人之間來回連刺：刺中後再穿過 overshoot 才轉向，
+ * 下一個目標是剛刺中的以外最近的敵人（沒死的只剩一個就折返再刺）；刺滿 maxHits 下或敵人都死了，以同樣的速度飛回手上
+ */
 export const SUPER_S = {
   cost: 200,
-  damage: 200,
+  /** 每刺中一下 */
+  damage: 40,
   mp: 10,
-  hitstopMs: 100,
-  /** 飛劍的速度（px/s）；總時間超過 maxMs 就中止，劍瞬間回到手上 */
-  speed: 1800,
+  hitstopMs: 50,
+  maxHits: 10,
+  overshoot: 160,
+  /** 飛劍的速度（px/s，一開始 1800 的 1.5 倍）；總時間超過 maxMs 就中止，劍瞬間回到手上 */
+  speed: 2700,
   maxMs: 3000,
   /** 手的位置：腳底前方、上方 */
   handX: 60,

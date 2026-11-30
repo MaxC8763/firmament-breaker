@@ -539,30 +539,42 @@ export class Stage extends Phaser.Scene {
         },
       };
     });
-    const sprite = this.add.sprite(hand.x, hand.y, 'art', 'effects/s_sword/s_sword_00').setRotation(this.hero.logic.facing > 0 ? 0 : Math.PI);
-    this.sword = { s: newSword(hand.x, hand.y, list), sprite, attack: newAttack(MOVE_HIT.s_control.spec) };
+    const dir = this.hero.logic.facing;
+    const sprite = this.add.sprite(hand.x, hand.y, 'art', 'effects/s_sword/s_sword_00').setRotation(dir > 0 ? 0 : Math.PI);
+    this.sword = { s: newSword(hand.x, hand.y, dir, list), sprite, attack: newAttack(MOVE_HIT.s_control.spec) };
   }
 
   /**
-   * 飛劍一個 tick：直線飛向目前的目標、劍尖朝飛行方向；刺中只打這個目標（停頓 100 ms），全部刺完以同樣的速度飛回手上。
-   * 找不到目標或超過時間上限就中止，劍瞬間回到手上
+   * 飛劍一個 tick：直線飛向目前的目標、劍尖朝飛行方向；刺中只打這個目標（每下停頓一下），穿過去一段後閃十字光、轉向下一個目標。
+   * 刺滿次數或敵人都死了就以同樣的速度飛回手上；超過時間上限就中止，劍瞬間回到手上
    */
   private tickSword() {
     if (!this.sword) return;
     const { s, sprite, attack } = this.sword;
-    const [fromX, fromY] = [s.x, s.y];
-    const event = stepSword(s, this.hand(), SUPER_S.speed / TICK_HZ, ticks(SUPER_S.maxMs));
+    const rule = { speed: SUPER_S.speed / TICK_HZ, overshoot: SUPER_S.overshoot, maxHits: SUPER_S.maxHits, maxTicks: ticks(SUPER_S.maxMs) };
+    const event = stepSword(s, this.hand(), rule);
     if (event === 'home' || event === 'abort') {
       sprite.destroy();
       attack.ended = true;
       this.sword = null;
       return;
     }
-    if (s.x !== fromX || s.y !== fromY) sprite.setRotation(Math.atan2(s.y - fromY, s.x - fromX));
-    sprite.setPosition(s.x, s.y);
-    if (event === 'stab' && this.strikeEnemy(attack, [...s.stabbed].at(-1)!.e, Math.sign(s.x - fromX) || this.hero.logic.facing) === 'damage') {
+    sprite.setPosition(s.x, s.y).setRotation(Math.atan2(s.dy, s.dx));
+    if (event === 'turn') this.crossFlash(s.x, s.y);
+    if (event === 'hit' && this.strikeEnemy(attack, s.last!.e, Math.sign(s.dx) || this.hero.logic.facing) === 'damage') {
       this.hitstop = ticks(MOVE_HIT.s_control.hitstopMs);
     }
+  }
+
+  /** 飛劍轉向時的十字閃光：程式畫的四角星，放大再淡出 */
+  private crossFlash(x: number, y: number) {
+    const v = (px: number, py: number) => new Phaser.Math.Vector2(px, py);
+    const g = this.add.graphics({ x, y }).setDepth(this.sword!.sprite.depth + 1);
+    g.fillStyle(0xffffff, 0.95);
+    g.fillPoints([v(0, -64), v(10, 0), v(0, 64), v(-10, 0)], true);
+    g.fillPoints([v(-64, 0), v(0, -10), v(64, 0), v(0, 10)], true);
+    g.fillStyle(0xbfe8ff).fillCircle(0, 0, 12);
+    this.tweens.add({ targets: g, scale: { from: 0.4, to: 1.3 }, alpha: { from: 1, to: 0 }, duration: 180, onComplete: () => g.destroy() });
   }
 
   /** 飛劍碰到敵方彈丸的範圍：照劍水平時的框，不跟著角度轉 */
