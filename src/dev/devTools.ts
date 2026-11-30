@@ -39,8 +39,10 @@ export interface GameState {
   items: { kind: string; x: number; y: number }[];
   /** 這張地圖打中敵人回了多少 MP（不含自然回復與道具；超過上限捨去的也算） */
   mpFromHits: number;
-  /** 飛行中的敵方彈丸（中心） */
-  bullets: { x: number; y: number }[];
+  /** 飛行中的彈丸（中心）；reflected＝被主角反射、改成主角陣營 */
+  bullets: { x: number; y: number; reflected: boolean }[];
+  /** 旋風刀的暴風圈（中心）；hits＝它對同一個敵人最多造成了幾段傷害 */
+  storms: { x: number; y: number; hits: number }[];
   /** 飛行中的劍氣，x 是世界座標，fromX 是生成時的 x */
   waves: { x: number; y: number; fromX: number }[];
   /** 這一局生成過幾道劍氣 */
@@ -110,7 +112,8 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     const attack = scene.heroAttackArea();
     if (attack) area(attack, COLOR.attack, true);
     for (const w of scene.waves) rect(scene.waveBox(w), COLOR.wave, true);
-    for (const b of scene.bullets) rect(scene.bulletBox(b.p), COLOR.enemyAttack, true);
+    for (const s of scene.storms) area(scene.stormArea(s), COLOR.wave, true);
+    for (const b of scene.bullets) rect(scene.bulletBox(b.p), b.p.attack ? COLOR.wave : COLOR.enemyAttack, true);
     for (const e of scene.enemies) if (swingActive(e.logic)) rect(e.attackBox()!, COLOR.enemyAttack, true);
     // 有霸體的雜兵頭上顯示「霸體 n／段數」，破甲時顯示剩幾秒
     for (const [e, t] of armorTexts) if (!scene.enemies.includes(e)) (t.destroy(), armorTexts.delete(e));
@@ -194,7 +197,8 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         })),
         items: scene.items.map((i) => ({ kind: i.kind, x: i.sprite.x, y: i.sprite.y })),
         mpFromHits,
-        bullets: scene.bullets.map((b) => ({ x: b.p.x, y: b.p.y })),
+        bullets: scene.bullets.map((b) => ({ x: b.p.x, y: b.p.y, reflected: b.p.attack !== undefined })),
+        storms: scene.storms.map((s) => ({ x: s.sprite.x, y: s.sprite.y, hits: Math.max(0, ...[...s.attack.contacts.values()].map((c) => c.count)) })),
         waves: scene.waves.map((w) => ({ x: w.sprite.x, y: w.sprite.y, fromX: w.fromX })),
         wavesSpawned: scene.wavesSpawned,
         devShown: shown,

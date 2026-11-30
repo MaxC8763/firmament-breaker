@@ -80,8 +80,15 @@ export const DASH = {
 /** 必殺技共通：發動時全畫面白閃 */
 export const SUPER = { flashMs: 100 };
 
-/** D 旋風刀：上揮的斬擊，範圍是正面到上方的 3/4 圓 */
-export const SUPER_D = { cost: 100, damage: 40, mp: 5, hitstopMs: 60 };
+/** D 旋風刀：上揮的斬擊，範圍是正面到上方的 3/4 圓；斬擊的判定結束時在扇形的圓心生成暴風圈 */
+export const SUPER_D = {
+  cost: 100,
+  damage: 40,
+  mp: 5,
+  hitstopMs: 60,
+  /** 暴風圈：原地停留 lifeMs，對同一個敵人最多 maxHits 段、每段間隔 intervalMs；不傷主角 */
+  storm: { lifeMs: 2000, maxHits: 10, intervalMs: 200, damage: 10, mp: 1 },
+};
 
 /** 真空切劍氣：X3 判定開始時在主角前方生成，往前飛 */
 export const WAVE = {

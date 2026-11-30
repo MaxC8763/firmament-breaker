@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { addMp, newAttack, strike, type AttackInstance, type AttackSpec, type HitResult } from '../combat/attack';
 import { resolveDash } from '../combat/dash';
 import { stepProjectile, type Projectile } from '../combat/projectile';
-import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type HitboxData } from '../combat/hitbox';
+import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { DOOR, doorOpen, LEVEL_START, MAPS, nextEntry, PLATFORM_THICKNESS, type Entry, type MapData } from '../data/maps';
@@ -16,6 +16,10 @@ import { noButtons, type Button, type InputFrame } from '../input/input';
 
 const HITBOXES = hitboxes as unknown as HitboxData;
 const WAVE_SPEC: AttackSpec = { maxHits: WAVE.maxHits, intervalTicks: ticks(WAVE.intervalMs), damage: WAVE.damage, mp: WAVE.mp };
+const { storm } = SUPER_D;
+const STORM_SPEC: AttackSpec = { maxHits: storm.maxHits, intervalTicks: ticks(storm.intervalMs), damage: storm.damage, mp: storm.mp };
+/** 被反射的彈丸染成主角陣營的顏色 */
+const REFLECTED_TINT = 0xffe14d;
 
 /** 單段攻擊：每個敵人 1 段 */
 const single = (n: { damage: number; mp: number; hitstopMs: number }) => ({ spec: { maxHits: 1, intervalTicks: Infinity, damage: n.damage, mp: n.mp }, hitstopMs: n.hitstopMs });
@@ -33,6 +37,15 @@ const ITEM_BOX = { x: -32, y: -88, w: 64, h: 88 };
 
 /** HUD 的位置與大小（畫面座標） */
 const HUD = { x: 48, hpY: 40, hpWidth: 480, mpY: 84, mpWidth: 360 };
+
+/** 旋風刀的暴風圈：原地停留，對碰到的敵人多段傷害，碰到敵方彈丸就反射 */
+export interface Storm {
+  sprite: Phaser.GameObjects.Sprite;
+  /** 發動時的面向：擊退的方向 */
+  dir: 1 | -1;
+  age: number;
+  attack: AttackInstance;
+}
 
 /** 命中時發給開發模式的事件：(雜兵, 結果, 這一段的傷害, 攻擊實例) */
 export const HIT_EVENT = 'hit';
@@ -92,8 +105,9 @@ export class Stage extends Phaser.Scene {
   waves: Wave[];
   /** 這一局生成過幾道劍氣 */
   wavesSpawned: number;
-  /** 飛行中的敵方彈丸 */
+  /** 飛行中的彈丸：敵方的，和被主角反射的 */
   bullets: { p: Projectile; sprite: Phaser.GameObjects.Sprite }[];
+  storms: Storm[];
   /** 正在出的招和它的攻擊實例；換招時舊的實例結束。stopped＝這一招已經因為造成傷害停頓過 */
   private slash: { move: Attack; attack: AttackInstance; stopped: boolean } | null;
   /** 命中停頓還剩幾個 tick：期間邏輯與物理都不前進 */
@@ -132,6 +146,7 @@ export class Stage extends Phaser.Scene {
     this.waves = [];
     this.wavesSpawned = 0;
     this.bullets = [];
+    this.storms = [];
     this.slash = null;
     this.hitstop = 0;
     this.restarting = false;
@@ -235,7 +250,7 @@ export class Stage extends Phaser.Scene {
     for (const e of this.enemies) e.show();
     // 靜止中敵方彈丸的動畫也停住
     for (const b of this.bullets) {
-      if (this.frozen) b.sprite.anims.pause();
+      if (this.frozen && !b.p.attack) b.sprite.anims.pause();
       else b.sprite.anims.resume();
     }
     this.drawHud();
@@ -259,9 +274,11 @@ export class Stage extends Phaser.Scene {
     // 腳底掉過平台的下緣，那個平台的上緣已經離得夠遠，物理不會再把主角推回上面
     if (this.dropY !== null && this.hero.body.bottom > this.dropY + PLATFORM_THICKNESS) this.dropY = null;
     if (out.spawnWave) this.spawnWave();
+    if (out.spawnStorm) this.spawnStorm();
     for (const e of shooters) this.spawnBullet(e);
     this.moveWaves();
     this.resolveHits();
+    this.tickStorms();
     this.moveBullets();
     this.contactDamage();
     this.swingHits();
@@ -412,21 +429,50 @@ export class Stage extends Phaser.Scene {
     return toWorld(hitboxes.projectiles.x3_wave, w.sprite.x, w.sprite.y, w.dir);
   }
 
+  stormArea(s: Storm): Area {
+    return areaOf(hitboxes.projectiles.d_storm as Circle, s.sprite.x, s.sprite.y, s.dir);
+  }
+
+  /** 打得到的雜兵（死亡動畫中、已移除的不算；待死亡的照樣打得到） */
+  private targets() {
+    return this.enemies.filter((e) => e.logic.state !== EnemyState.Death && e.logic.state !== EnemyState.Gone);
+  }
+
+  /** 攻擊實例接觸一隻雜兵：段數上限與判定間隔內才造成傷害、回 MP；dir 是擊退方向 */
+  private strikeEnemy(attack: AttackInstance, e: Enemy, dir: number): HitResult {
+    const { result, mp } = strike(attack, e.logic, this.hero.logic.tick);
+    if (result === 'none') return result;
+    this.hero.logic.mp = addMp(this.hero.logic.mp, mp);
+    hurtEnemy(e.logic, dir, result === 'damage');
+    e.flash();
+    this.events.emit(HIT_EVENT, e, result, result === 'damage' ? attack.spec.damage : 0, attack);
+    return result;
+  }
+
   /** 攻擊範圍碰到的每隻雜兵各接觸一次；dir 是擊退方向。回傳這一次有沒有對誰造成傷害 */
   private hitAll(attack: AttackInstance, area: Area, dir: number): boolean {
     let damaged = false;
-    for (const e of this.enemies) {
-      if (e.logic.state === EnemyState.Death || e.logic.state === EnemyState.Gone) continue;
-      if (!touches(area, e.hurtbox())) continue;
-      const { result, mp } = strike(attack, e.logic, this.hero.logic.tick);
-      if (result === 'none') continue;
-      this.hero.logic.mp = addMp(this.hero.logic.mp, mp);
-      hurtEnemy(e.logic, dir, result === 'damage');
-      e.flash();
-      damaged ||= result === 'damage';
-      this.events.emit(HIT_EVENT, e, result satisfies HitResult, result === 'damage' ? attack.spec.damage : 0, attack);
-    }
+    for (const e of this.targets()) if (touches(area, e.hurtbox()) && this.strikeEnemy(attack, e, dir) === 'damage') damaged = true;
     return damaged;
+  }
+
+  /** 旋風刀的斬擊判定結束：在扇形的圓心生成暴風圈，原地停留 */
+  private spawnStorm() {
+    const dir = this.hero.logic.facing;
+    const c = hitboxes.attacks.d_slash;
+    const sprite = this.add.sprite(this.hero.x + dir * c.cx, this.hero.y + c.cy, 'art').play('effects/d_storm');
+    this.storms.push({ sprite, dir, age: 0, attack: newAttack(STORM_SPEC) });
+  }
+
+  /** 暴風圈：每個 tick 打碰到的雜兵（多段、不停頓、不傷主角），時間到就消失 */
+  private tickStorms() {
+    for (const s of this.storms) {
+      this.hitAll(s.attack, this.stormArea(s), s.dir);
+      if (++s.age < ticks(storm.lifeMs)) continue;
+      s.sprite.destroy();
+      s.attack.ended = true;
+    }
+    this.storms = this.storms.filter((s) => !s.attack.ended);
   }
 
   private spawnWave() {
@@ -443,25 +489,33 @@ export class Stage extends Phaser.Scene {
   private spawnBullet(e: Enemy) {
     const { muzzleX, muzzleY, bulletSpeed } = ENEMIES.gunner;
     const dir = e.logic.facing;
-    const p: Projectile = { x: e.x + dir * muzzleX, y: e.y - muzzleY, vx: (dir * bulletSpeed) / TICK_HZ };
+    const p: Projectile = { x: e.x + dir * muzzleX, y: e.y - muzzleY, vx: (dir * bulletSpeed) / TICK_HZ, damage: ENEMIES.gunner.bulletDamage };
     this.bullets.push({ p, sprite: this.add.sprite(p.x, p.y, 'art').play('enemies/gunner/bullet') });
   }
 
   /**
-   * 彈丸往前飛：撞到地圖兩端的牆就消失；主角的斬擊（判定格）與劍氣碰到就消除（不回 MP、不停頓，劍氣照樣往前飛）；
-   * 打中主角照一般受擊、彈丸消失，主角無敵中就穿過去
+   * 彈丸往前飛，撞到地圖兩端的牆就消失。敵方的：旋風刀的斬擊（判定格）與暴風圈碰到就反射；主角其他的攻擊（斬擊判定格、劍氣）
+   * 碰到就消除（不回 MP、不停頓，劍氣照樣往前飛）；打中主角照一般受擊、彈丸消失，主角無敵中就穿過去。
+   * 被反射的：打中第一個敵人（1 段、不回 MP、不停頓）就消失，靜止中照樣飛
    */
   private moveBullets() {
     const heroBox = this.heroHurtbox();
     const slash = this.heroAttackArea();
-    const attacks: Area[] = [...(slash ? [slash] : []), ...this.waves.map((w) => this.waveBox(w))];
+    const dSlash = slash !== null && this.hero.logic.attack?.move === 'd_slash';
+    const cuts: Area[] = [...(slash && !dSlash ? [slash] : []), ...this.waves.map((w) => this.waveBox(w))];
+    const mirrors: Area[] = [...(slash && dSlash ? [slash] : []), ...this.storms.map((s) => this.stormArea(s))];
     const bounds = { left: WALL, right: WORLD_WIDTH - WALL };
     this.bullets = this.bullets.filter(({ p, sprite }) => {
-      const result = stepProjectile(p, hitboxes.enemies.gunner.bullet, bounds, heroBox, attacks, this.frozen);
-      if (result === 'fly' || (result === 'hero' && !hurtHero(this.hero.logic, ENEMIES.gunner.bulletDamage, Math.sign(p.vx)))) {
+      const result = stepProjectile(p, hitboxes.enemies.gunner.bullet, bounds, heroBox, cuts, this.frozen, mirrors);
+      if (result === 'reflect') sprite.setFlipX(p.vx < 0).setTint(REFLECTED_TINT);
+      const hit = p.attack ? this.targets().find((e) => overlaps(this.bulletBox(p), e.hurtbox())) : undefined;
+      if (hit) this.strikeEnemy(p.attack!, hit, Math.sign(p.vx));
+      const gone = hit || result === 'wall' || result === 'cut' || (result === 'hero' && hurtHero(this.hero.logic, p.damage, Math.sign(p.vx)));
+      if (!gone) {
         sprite.x = p.x;
         return true;
       }
+      if (p.attack) p.attack.ended = true;
       sprite.destroy();
       return false;
     });

@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DASH, ENEMIES } from '../src/data/tuning';
+import { shotPath } from './env';
 import hitboxes from '../src/data/hitboxes.json' with { type: 'json' };
-import { pressOnce, ready, rec, until, untilRec, watch } from './helpers';
+import { pressOnce, ready, rec, resumeGame, until, untilRec, walkRightUntil, watch } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 60_000 });
@@ -65,4 +66,48 @@ test('D 施放中敵人與飛行中的彈丸都停住，施放完才繼續動', 
   expect(r.cast.bullets).toBeGreaterThan(0);
   expect(r.cast.frames).toBeGreaterThan(1);
   expect(r.moved).toBeUndefined();
+});
+
+test('D 把砲手的彈丸反射回去打中砲手；命中回復的 MP 不增加', async ({ page }) => {
+  // 第 2 張入口前方的砲手朝主角射：主角（無敵）站在入口，彈丸飛到前方 260 px 內就按 D
+  await game(page, 'enter(1, 1000, 300)');
+  await until(page, 's.map === 1');
+  await pressOnce(page, '3', 's.hero.invincible');
+  await watch(page, `
+    const press = ${PRESS};
+    const gunner = s.enemies.find((e) => e.kind === 'gunner' && e.x < 1000);
+    if (!r.pressed && s.bullets.some((b) => !b.reflected && b.x - s.hero.x < 260)) {
+      r.pressed = { mpFromHits: s.mpFromHits };
+      return press('d', 'KeyD', 68);
+    }
+    if (s.bullets.some((b) => b.reflected)) r.reflected = true;
+    if (r.reflected && !r.hit && gunner.hp < ${ENEMIES.gunner.hp}) r.hit = { hp: gunner.hp, mpFromHits: s.mpFromHits };
+  `);
+  await untilRec(page, 'r.hit');
+  const r = await rec(page);
+  expect(r.hit.hp).toBe(ENEMIES.gunner.hp - ENEMIES.gunner.bulletDamage);
+  expect(r.hit.mpFromHits).toBe(r.pressed.mpFromHits);
+});
+
+test('暴風圈對同一隻小兵造成多段傷害', async ({ page }) => {
+  await pressOnce(page, '3', 's.hero.invincible');
+  await pressOnce(page, '1', 's.hero.mp === 300');
+  await pressOnce(page, 'Backquote', '!s.devShown');
+  // 走到第一隻小兵 400 px 內停下，等它追到 150 px 內就按 D；暴風圈打中它 2 段的那一幀定格截圖
+  await walkRightUntil(page, 's.enemies.some((e) => e.x - s.hero.x < 400)');
+  await watch(page, `
+    const press = ${PRESS};
+    if (!r.pressed && s.enemies.some((e) => Math.abs(e.x - s.hero.x) < 150)) {
+      r.pressed = true;
+      return press('d', 'KeyD', 68);
+    }
+    if (!r.shot && s.storms.some((st) => st.hits >= 2)) {
+      r.shot = true;
+      window.__game.pause();
+    }
+  `);
+  await untilRec(page, 'r.shot');
+  await until(page, 's.paused');
+  await page.screenshot({ path: shotPath('skills-storm') });
+  await resumeGame(page);
 });

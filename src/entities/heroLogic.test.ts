@@ -1190,3 +1190,23 @@ describe('必殺技共通與 D 旋風刀', () => {
     expect(ts).toEqual(ts.map((_, i) => i + 1));
   });
 });
+
+describe('D 的暴風圈', () => {
+  test('斬擊判定結束的那個 tick 要求生成暴風圈，只有一次', () => {
+    const w = new World();
+    w.h.mp = 300;
+    const at: number[] = [];
+    for (let i = 0; i < 40; i++) if (w.step([], i === 0 ? ['superD'] : []).spawnStorm) at.push(i);
+    expect(at).toEqual([D.startup + D.active]);
+  });
+
+  test('收招一開始就被 C 取消，暴風圈照樣生成', () => {
+    const w = new World();
+    w.h.mp = 300;
+    w.step([], ['superD']);
+    w.step([], ['dash']);
+    const at: [number, string | undefined][] = [];
+    for (let i = 2; i < 40; i++) if (w.step().spawnStorm) at.push([i, move(w)]);
+    expect(at).toEqual([[D.startup + D.active, 'c_dash']]);
+  });
+});

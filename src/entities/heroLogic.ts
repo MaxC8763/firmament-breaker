@@ -159,6 +159,8 @@ export interface HeroOutput {
   dropThrough?: boolean;
   /** 必殺技發動的那個 tick：全畫面白閃 */
   superFlash?: boolean;
+  /** 旋風刀的斬擊判定結束的那個 tick（被取消也算）：在扇形的圓心生成暴風圈 */
+  spawnStorm?: boolean;
 }
 
 /**
@@ -273,7 +275,9 @@ export function eatItem(h: HeroLogic, kind: 'hp' | 'mp'): boolean {
 }
 
 export function tickHero(h: HeroLogic, input: HeroInput): HeroOutput {
+  const slashing = activeFrame(h)?.move === 'd_slash';
   const out = decide(h, input);
+  if (slashing && activeFrame(h)?.move !== 'd_slash') out.spawnStorm = true;
   h.lastVx = out.vx;
   return out;
 }
