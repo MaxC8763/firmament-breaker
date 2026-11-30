@@ -1,6 +1,10 @@
 import Phaser from 'phaser';
 import type { Manifest } from '../data/manifest';
 
+// 背景與地形的圖不進 atlas：用 Vite 的 ?url 拿到建置後的網址（已經含正式站的子路徑），鍵是檔名（不含副檔名）
+const IMAGES = import.meta.glob<string>(['../../assets/backgrounds/*.png', '../../assets/terrain/*.png'], { query: '?url', import: 'default', eager: true });
+const fileKey = (path: string) => path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.'));
+
 // 載入美術管線產出的 atlas 與 manifest，替每個有格的資料夾建好動畫
 export class Boot extends Phaser.Scene {
   constructor() {
@@ -12,6 +16,9 @@ export class Boot extends Phaser.Scene {
     this.load.setPath(import.meta.env.BASE_URL);
     this.load.atlas('art', 'atlas.png', 'atlas.json');
     this.load.json('manifest', 'manifest.json');
+    // ?url 的網址已經是完整路徑，不再加前綴
+    this.load.setPath('');
+    for (const [path, url] of Object.entries(IMAGES)) this.load.image(fileKey(path), url);
   }
 
   create() {

@@ -6,6 +6,7 @@ import { GROUND_Y, HERO, TICK_HZ } from '../data/tuning';
 import type { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { cutinProgress, heroView, HeroState } from '../entities/heroLogic';
+import { CREDITS_KEY } from '../scenes/Pause';
 import { HIT_EVENT, onKey, type Stage } from '../scenes/Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
@@ -67,6 +68,8 @@ export interface GameState {
   complete: boolean;
   /** 暫停選單開著，關卡停住 */
   paused: boolean;
+  /** 暫停選單的 Credits 開著時顯示的每一行；沒開是 null */
+  credits: string[] | null;
 }
 
 declare global {
@@ -220,6 +223,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         doorOpen: scene.isDoorOpen(),
         complete: scene.complete,
         paused: scene.scene.isPaused(),
+        credits: scene.registry.get(CREDITS_KEY) ?? null,
       };
     },
     // 除錯函式都不回傳值：Playwright 會把 evaluate 的回傳值序列化傳回測試，ScenePlugin 這種大物件要花好幾秒，期間遊戲照跑

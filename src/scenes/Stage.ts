@@ -39,6 +39,12 @@ const MOVE_HIT: Record<Move, { spec: AttackSpec; hitstopMs: number }> = {
 /** 道具被吃到的範圍（相對腳底）：和藥瓶的圖差不多大 */
 const ITEM_BOX = { x: -32, y: -88, w: 64, h: 88 };
 
+/**
+ * 背景與地形的圖放多大：遠景放大到圖裡的地平線落在地面的高度；地面的圖塊放大一些；
+ * platformBoard＝平台圖上半部那塊板子的高度（原圖 px），縮到平台的厚度
+ */
+const BACKDROP = { farScale: 1.45, midScale: 0.7, groundScale: 1.5, platformBoard: 40 };
+
 /** HUD 的位置與大小（畫面座標） */
 const HUD = { x: 48, hpY: 40, hpWidth: 480, mpY: 84, mpWidth: 360 };
 
@@ -705,28 +711,29 @@ export class Stage extends Phaser.Scene {
     this.waves = this.waves.filter((w) => w.age < ticks(WAVE.lifeMs));
   }
 
-  /** 程式畫的背景：每張地圖換顏色；遠山以半速捲動，地面每 240 px 一格，看得出鏡頭在動 */
+  /**
+   * 背景與地形（左右重複的圖）：遠景半速、中景 3/4 速捲動；地面上面一排是地表、下面是土；
+   * 單向平台用平台圖上半部的板子，縮到平台的厚度。兩端的牆照舊程式畫
+   */
   private drawBackground(map: MapData) {
-    const { height } = this.scale;
-    this.cameras.main.setBackgroundColor(map.colors.sky);
-    const far = this.add.graphics().setScrollFactor(0.5);
-    far.fillStyle(map.colors.hills);
-    for (let x = 0; x < WORLD_WIDTH; x += 360) far.fillEllipse(x + 180, GROUND_Y, 520, 360 + ((x / 360) % 3) * 80);
+    const { width, height } = this.scale;
+    const { far, farTint, mid, midTint, ground } = map.theme;
+    // 捲動係數 f 的圖層要涵蓋的寬度：畫面寬，加上鏡頭捲到底時這一層跟著移動的距離
+    const span = (f: number) => width + (WORLD_WIDTH - width) * f;
+    const imageHeight = (key: string) => this.textures.get(key).getSourceImage().height;
+    const back = this.add.tileSprite(0, 0, span(0.5), GROUND_Y, far).setOrigin(0).setScrollFactor(0.5).setTileScale(BACKDROP.farScale);
+    if (farTint !== undefined) back.setTint(farTint);
+    const midHeight = imageHeight(mid) * BACKDROP.midScale;
+    this.add.tileSprite(0, GROUND_Y - midHeight, span(0.75), midHeight, mid).setOrigin(0).setScrollFactor(0.75).setTileScale(BACKDROP.midScale).setTint(midTint);
 
-    const g = this.add.graphics();
-    for (let x = 0; x < WORLD_WIDTH; x += 240) {
-      g.fillStyle(map.colors.ground[(x / 240) % 2]);
-      g.fillRect(x, GROUND_Y, 240, height - GROUND_Y);
-    }
-    g.lineStyle(4, 0x1b1b1b);
-    g.lineBetween(0, GROUND_Y, WORLD_WIDTH, GROUND_Y);
-    // 兩端的牆
-    g.fillStyle(0x2a2f2b);
+    const top = imageHeight(`ground_top_${ground}`) * BACKDROP.groundScale;
+    this.add.tileSprite(0, GROUND_Y, WORLD_WIDTH, top, `ground_top_${ground}`).setOrigin(0).setTileScale(BACKDROP.groundScale);
+    this.add.tileSprite(0, GROUND_Y + top, WORLD_WIDTH, height - GROUND_Y - top, `ground_fill_${ground}`).setOrigin(0).setTileScale(BACKDROP.groundScale);
+    const g = this.add.graphics().fillStyle(0x2a2f2b);
     g.fillRect(0, 0, WALL, GROUND_Y);
     g.fillRect(WORLD_WIDTH - WALL, 0, WALL, GROUND_Y);
     for (const p of map.platforms) {
-      g.fillStyle(0x7a6248).fillRect(p.x, p.top, p.w, PLATFORM_THICKNESS);
-      g.lineStyle(4, 0x1b1b1b).strokeRect(p.x, p.top, p.w, PLATFORM_THICKNESS);
+      this.add.tileSprite(p.x, p.top, p.w, PLATFORM_THICKNESS, `platform_${ground}`).setOrigin(0).setTileScale(PLATFORM_THICKNESS / BACKDROP.platformBoard);
     }
   }
 }

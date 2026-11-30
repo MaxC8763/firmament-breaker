@@ -8,14 +8,25 @@ export interface Platform {
   w: number;
 }
 
+/**
+ * 背景與地形的圖（assets/ 底下的檔名，不含副檔名）：遠景、中景（淡藍色的剪影，上色調）、地面與平台用哪一組。
+ * farTint：遠景也要上色調時才給
+ */
+export interface Theme {
+  far: string;
+  farTint?: number;
+  mid: string;
+  midTint: number;
+  ground: 'grass' | 'sand' | 'stone';
+}
+
 export interface MapData {
   platforms: Platform[];
   /** 敵人的腳底 x；敵人只走地面 */
   enemies: { kind: EnemyKind; x: number }[];
   /** 道具的腳底：放在地面（GROUND_Y）或平台的上緣 */
   items: { kind: 'hp' | 'mp'; x: number; y: number }[];
-  /** 程式畫的背景：天空、遠山、地面兩色 */
-  colors: { sky: number; hills: number; ground: [number, number] };
+  theme: Theme;
 }
 
 /** 平台的厚度：畫出來的樣子，也是 ↓＋Z 往下穿時要掉過的距離 */
@@ -46,7 +57,7 @@ export const MAPS: MapData[] = [
       { kind: 'mp', x: 960, y: LOW },
       { kind: 'hp', x: 2880, y: LOW },
     ],
-    colors: { sky: 0xcfe3ef, hills: 0xa9c8d8, ground: [0x3b4a3f, 0x45574a] },
+    theme: { far: 'far_grass', mid: 'mid_hills', midTint: 0x8fcf8a, ground: 'grass' },
   },
   // 第 2 張：開始有高的平台
   {
@@ -66,7 +77,7 @@ export const MAPS: MapData[] = [
       { kind: 'hp', x: 1440, y: HIGH },
       { kind: 'mp', x: 2400, y: LOW },
     ],
-    colors: { sky: 0xf2dcc4, hills: 0xd9b48f, ground: [0x5a4632, 0x67513b] },
+    theme: { far: 'far_desert', mid: 'mid_hills_large', midTint: 0xffb46e, ground: 'sand' },
   },
   // 第 3 張：高低交錯
   {
@@ -87,7 +98,7 @@ export const MAPS: MapData[] = [
       { kind: 'hp', x: 1200, y: HIGH },
       { kind: 'mp', x: 2640, y: HIGH },
     ],
-    colors: { sky: 0xd6d2ea, hills: 0xa9a2cf, ground: [0x3d3a52, 0x48445f] },
+    theme: { far: 'far_castles', farTint: 0xc7b6ef, mid: 'mid_mountains', midTint: 0x7d68b3, ground: 'stone' },
   },
 ];
 
