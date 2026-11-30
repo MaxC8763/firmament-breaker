@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DOOR, LOW, MAPS } from '../src/data/maps';
-import { ENEMIES } from '../src/data/tuning';
+import { DOOR, HIGH, LOW, MAPS } from '../src/data/maps';
+import { ENEMIES, ITEM } from '../src/data/tuning';
 import { shotPath } from './env';
 import { pressOnce, rec, ready, resumeGame, state, until, untilRec, walkRightUntil, watch } from './helpers';
 
@@ -118,19 +118,21 @@ test('第 3 張的門 → 關卡完成畫面（關卡停住）→ 按 Z 回到�
   expect((await state(page)).complete).toBe(false);
 });
 
-test('平台上的 MP 道具：從底下走過吃不到，跳上去就吃到，MP 至少 +100', async ({ page }) => {
-  const item = MAPS[0].items.find((i) => i.kind === 'mp')!;
-  expect(item.y).toBe(MAPS[0].platforms[0].top);
-  const before = await state(page);
-  // 停在藥瓶正下方（在網頁裡每幀判斷，Playwright 慢的時候不會走過頭、跳起來碰不到）
-  await walkRightUntil(page, `s.hero.x > ${item.x}`);
-  expect((await state(page)).items.some((i: any) => i.kind === 'mp')).toBe(true);
+test('平台上的道具：站在底下碰不到，從底下跳起來、上半身碰到就吃到', async ({ page }) => {
+  // 第 2 張離地 400 的平台上有 HP 藥瓶：一段跳站不上去，只能從底下碰到
+  const item = MAPS[1].items.find((i) => i.kind === 'hp')!;
+  expect(item.y).toBe(HIGH);
+  await game(page, 'enter(1, 500, 0)');
+  await until(page, 's.map === 1');
+  // 砲手和小兵就在附近：開無敵，HP 只會因為藥瓶變多
+  await pressOnce(page, '3', 's.hero.invincible');
+  await game(page, `placeHero(${item.x})`);
+  await until(page, `s.hero.state === 'Idle' && Math.abs(s.hero.x - ${item.x}) < 1`);
+  expect((await state(page)).items.some((i: any) => i.kind === 'hp')).toBe(true);
   await page.keyboard.down('z');
-  await until(page, "!s.items.some((i) => i.kind === 'mp')");
+  await until(page, "!s.items.some((i) => i.kind === 'hp')");
   await page.keyboard.up('z');
-  const gained = (await state(page)).hero.mp - before.hero.mp;
-  console.log(`吃到 MP 道具，MP +${gained}`);
-  expect(gained).toBeGreaterThanOrEqual(100);
+  expect((await state(page)).hero.hp).toBe(500 + ITEM.hp);
 });
 
 test('暫停選單：Esc 停住關卡、再按 Esc 繼續；選「從關卡開頭重來」回到第 1 張、HP 1000、MP 0', async ({ page }) => {

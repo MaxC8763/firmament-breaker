@@ -290,12 +290,11 @@ export class Stage extends Phaser.Scene {
     text(height / 2 + 70, '按 Z 再玩一次', 44);
   }
 
-  /** 主角的 hurtbox 碰到道具就吃掉；平台上的道具要站上去（或從上面經過）才吃得到，從平台底下走過不算 */
+  /** 主角的 hurtbox 碰到道具就吃掉：平台上的道具從底下跳起來，上半身碰到也算 */
   private pickItems() {
     const box = this.heroHurtbox();
-    const hero = this.hero;
     this.items = this.items.filter(({ kind, sprite }) => {
-      if (hero.y > sprite.y + 1 || !overlaps(box, toWorld(ITEM_BOX, sprite.x, sprite.y, 1)) || !eatItem(hero.logic, kind)) return true;
+      if (!overlaps(box, toWorld(ITEM_BOX, sprite.x, sprite.y, 1)) || !eatItem(this.hero.logic, kind)) return true;
       sprite.destroy();
       return false;
     });
