@@ -13,12 +13,17 @@
   "frames": [
     {
       "file": "s_control_00",
-      "hold": 3,
+      "hold": 2,
       "grounded": true
     },
     {
       "file": "s_control_01",
-      "hold": 3,
+      "hold": 2,
+      "grounded": true
+    },
+    {
+      "file": "s_control_02",
+      "hold": 2,
       "grounded": true
     }
   ]

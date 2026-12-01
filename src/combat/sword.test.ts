@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { newSword, nextTarget, stepSword, type Sword, type SwordEvent, type SwordRule, type SwordTarget } from './sword';
+import { SUPER_S } from '../data/tuning';
+import { handPoint, newSword, nextTarget, stepSword, type Sword, type SwordEvent, type SwordRule, type SwordTarget } from './sword';
 
 const HAND = { x: 0, y: 0 };
 const RULE: SwordRule = { speed: 30, overshoot: 120, maxHits: 10, maxTicks: 180 };
@@ -88,8 +89,42 @@ describe('御劍術的飛劍', () => {
     expect(until(s).e).toBe('hit');
   });
 
+  test('轉向的那個 tick 不移動，飛行方向就對準下一個目標；不再攻擊時對準手', () => {
+    const a = target(300);
+    const b = target(300, -400);
+    const s = newSword(0, 0, 1, [a, b]);
+    expect(until(s).e).toBe('hit');
+    expect(until(s).e).toBe('turn');
+    expect(Math.atan2(s.dy, s.dx)).toBeCloseTo(Math.atan2(b.y - s.y, b.x - s.x));
+
+    const t = target(300);
+    const r = newSword(0, 0, 1, [t]);
+    expect(until(r).e).toBe('hit');
+    t.dying = true;
+    expect(until(r).e).toBe('turn');
+    expect(Math.atan2(r.dy, r.dx)).toBeCloseTo(Math.atan2(HAND.y - r.y, HAND.x - r.x));
+  });
+
   test('總時間超過 3 秒（180 tick）就中止', () => {
     const s = newSword(0, 0, 1, [target(100_000)]);
     expect(until(s)).toEqual({ e: 'abort', n: RULE.maxTicks + 1 });
+  });
+});
+
+describe('御劍術的手', () => {
+  const { ground, air } = SUPER_S.hands;
+
+  test('出手點與飛回的終點相對腳底：往面向的前方、往上', () => {
+    expect(handPoint(100, 1000, 1, false, 'throw')).toEqual({ x: 100 + ground.throw.x, y: 1000 - ground.throw.y });
+    expect(handPoint(100, 1000, 1, false, 'catch')).toEqual({ x: 100 + ground.catch.x, y: 1000 - ground.catch.y });
+  });
+
+  test('面向左時左右鏡射', () => {
+    expect(handPoint(100, 1000, -1, false, 'catch')).toEqual({ x: 100 - ground.catch.x, y: 1000 - ground.catch.y });
+  });
+
+  test('空中施放用空中版的圖量的位置', () => {
+    expect(handPoint(100, 1000, 1, true, 'throw')).toEqual({ x: 100 + air.throw.x, y: 1000 - air.throw.y });
+    expect(handPoint(100, 1000, -1, true, 'catch')).toEqual({ x: 100 - air.catch.x, y: 1000 - air.catch.y });
   });
 });

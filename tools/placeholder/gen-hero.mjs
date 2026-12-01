@@ -339,18 +339,22 @@ const ACTIONS = {
     F(1, { ...ATK, armF: 75, armB: -60, sword: 62, lean: 20, legF: 24, legB: -24, smear: [170, 62, 186, 62] }, { phase: ACT }),
     F(2, { ...ATK, armF: 65, armB: -50, sword: 58, lean: 18, legF: 24, legB: -24, squash: 0.96 }, { phase: REC }),
   ]),
+  // 擲劍：出手那一格（release）劍已經離手，遊戲在這一格開始時放出飛劍
   s_throw: A([
     F(2, { armBack: true, ...ATK, armF: 200, armB: -20, sword: 225, lean: -8, swordBehind: true }),
-    F(1, { ...ATK, armF: 100, armB: -60, sword: 95, lean: 12 }),
-    F(2, { ...ATK, armF: 92, armB: -50, swordOn: false, lean: 10 }),
+    F(1, { ...ATK, armF: 100, armB: -60, swordOn: false, lean: 12 }, { role: 'release' }),
+    F(2, { ...ATK, armF: 30, armB: -20, swordOn: false, lean: 4 }),
   ]),
   s_control: A([
-    F(3, { ...ATK, mouth: 'smile', armF: 100, armB: 112, swordOn: false, lean: 4 }),
-    F(3, { ...ATK, mouth: 'smile', armF: 106, armB: 118, swordOn: false, lean: 4, headY: 1 }),
+    F(2, { ...ATK, mouth: 'smile', armF: 100, armB: 112, swordOn: false, lean: 4 }),
+    F(2, { ...ATK, mouth: 'smile', armF: 106, armB: 118, swordOn: false, lean: 4, headY: 1 }),
+    F(2, { ...ATK, mouth: 'smile', armF: 103, armB: 115, swordOn: false, lean: 4, headY: 2 }),
   ], { loop: true }),
+  // 接劍：舉手後停在第 2 格等劍，飛劍回到手上才換成高舉的手握著劍的那一格（catch）
   s_catch: A([
-    F(1, { armBack: true, eyes: 'wide', mouth: 'o', armF: 140, armB: -20, swordOn: false }),
-    F(2, { armF: 30, sword: 62 }),
+    F(1, { eyes: 'closed', mouth: 'smile', armF: 20, armB: -12, swordOn: false }),
+    F(1, { armBack: true, eyes: 'closed', mouth: 'smile', armF: 165, armB: -12, swordOn: false }),
+    F(2, { armBack: true, eyes: 'closed', mouth: 'smile', armF: 165, armB: -12, sword: 108 }, { role: 'catch' }),
   ]),
   d_slash: A([
     F(1, { ...ATK, squash: 0.9, armF: 12, armB: -30, sword: 62, lean: 6 }, { phase: S }),

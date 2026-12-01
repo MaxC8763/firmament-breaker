@@ -4,19 +4,37 @@ import path from 'node:path';
 
 const LAYERS = ['export', 'placeholder'];
 const skipped = (name) => name.startsWith('_');
+const AIR = '_air';
+
+/** 主角動作的空中版（hero/<動作>_air）對應的地面版資料夾；不是空中版是 null */
+export const groundOf = (group) => (group.startsWith('hero/') && group.endsWith(AIR) ? group.slice(0, -AIR.length) : null);
+
+/** 空中版的 meta：照地面版，每格的檔名加 _air、不貼地、不帶斬擊特效 */
+const airMeta = (meta) => ({
+  ...meta,
+  frames: meta.frames?.map(({ fx, ...f }) => ({ ...f, file: f.file.replace(/_(\d+)$/, `${AIR}_$1`), grounded: false })),
+});
 
 /** 以單張為單位挑來源：export 有同路徑同檔名就用 export，否則用佔位圖；回傳依優先序排好的候選 */
 export function candidates(rel, dirs, exists = existsSync) {
   return LAYERS.map((from) => ({ from, file: path.join(dirs[`${from}Dir`], rel) })).filter((c) => exists(c.file));
 }
 
-/** meta.json 整份覆蓋：export 的資料夾有 meta.json 就整份用它的 */
+/** meta.json 整份覆蓋：export 的資料夾有 meta.json 就整份用它的。空中版只放圖，meta 一律照地面版產生 */
 export function pickMeta(group, dirs) {
+  const ground = groundOf(group);
+  if (ground) {
+    const base = pickMeta(ground, dirs);
+    return base && { from: base.from, meta: airMeta(base.meta) };
+  }
   const [hit] = candidates(path.join(group, 'meta.json'), dirs);
   return hit && { from: hit.from, meta: JSON.parse(readFileSync(hit.file, 'utf8')) };
 }
 
-/** 兩層裡所有含 meta.json 的資料夾（相對路徑、用 / 分隔），略過 _ 開頭的檔案與資料夾 */
+/**
+ * 兩層裡所有含 meta.json 的資料夾（相對路徑、用 / 分隔），略過 _ 開頭的檔案與資料夾。
+ * 空中版不看 meta.json：地面版存在、export 又有 hero/<動作>_air/ 才加入
+ */
 export function listGroups(dirs) {
   const found = new Set();
   const walk = (root, rel) => {
@@ -30,7 +48,9 @@ export function listGroups(dirs) {
     }
   };
   for (const from of LAYERS) walk(dirs[`${from}Dir`], '');
-  return [...found].sort();
+  const grounds = [...found].filter((g) => !groundOf(g));
+  const airs = grounds.filter((g) => g.startsWith('hero/') && existsSync(path.join(dirs.exportDir, g + AIR))).map((g) => g + AIR);
+  return [...grounds, ...airs].sort();
 }
 
 /**

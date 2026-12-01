@@ -19,7 +19,8 @@
     {
       "file": "s_throw_01",
       "hold": 1,
-      "grounded": true
+      "grounded": true,
+      "role": "release"
     },
     {
       "file": "s_throw_02",

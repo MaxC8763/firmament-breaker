@@ -18,8 +18,14 @@
     },
     {
       "file": "s_catch_01",
-      "hold": 2,
+      "hold": 1,
       "grounded": true
+    },
+    {
+      "file": "s_catch_02",
+      "hold": 2,
+      "grounded": true,
+      "role": "catch"
     }
   ]
 }

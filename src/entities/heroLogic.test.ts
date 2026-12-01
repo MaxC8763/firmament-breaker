@@ -57,16 +57,17 @@ const MOVES: HeroMoves = {
     { file: 'a_slash_03', hold: 1, phase: 'active' },
     { file: 'a_slash_04', hold: 2, phase: 'recovery' },
   ]),
-  // 御劍術：擲劍 25 tick、操控姿勢循環、接劍 15 tick
+  // 御劍術：擲劍 25 tick（出手格從第 10 tick 開始）、操控姿勢循環、接劍：舉手後等劍，接住格 10 tick
   'hero/s_throw': group([
     { file: 's_throw_00', hold: 2 },
-    { file: 's_throw_01', hold: 1 },
+    { file: 's_throw_01', hold: 1, role: 'release' },
     { file: 's_throw_02', hold: 2 },
   ]),
-  'hero/s_control': { ...group([{ file: 's_control_00', hold: 3 }, { file: 's_control_01', hold: 3 }]), loop: true },
+  'hero/s_control': { ...group([{ file: 's_control_00', hold: 2 }, { file: 's_control_01', hold: 2 }, { file: 's_control_02', hold: 2 }]), loop: true },
   'hero/s_catch': group([
     { file: 's_catch_00', hold: 1 },
-    { file: 's_catch_01', hold: 2 },
+    { file: 's_catch_01', hold: 1 },
+    { file: 's_catch_02', hold: 2, role: 'catch' },
   ]),
   // 預備 1 格、判定 2 格、收招 2 格：5／10／10 tick
   'hero/d_slash': group([
@@ -104,7 +105,7 @@ const X3 = { startup: 10, active: 10, recovery: 20 };
 const C = { startup: 5, active: 30, recovery: 10 };
 const D = { startup: 5, active: 10, recovery: 10 };
 const A = { startup: 10, active: 10, recovery: 10 };
-const S = { throw: 25, catch: 15 };
+const S = { release: 10, throw: 25, catch: 10 };
 
 /** 照 Arcade 的順序模擬物理：邏輯先決定速度，再「先加重力、再移動」一步；地面在 y＝0，往上是負的 */
 class World {
@@ -128,6 +129,8 @@ class World {
   enemyInView = true;
   /** 御劍術的飛劍不在場上 */
   swordHome = false;
+  /** 御劍術的飛劍不再攻擊、正在飛回手上 */
+  swordReturning = false;
   /** 會擋主角的敵人（X 出招時保持間距用）；預設是空地 */
   enemies: XFoe[] = [];
 
@@ -150,6 +153,7 @@ class World {
       dashReach,
       enemyInView: this.enemyInView,
       swordHome: this.swordHome,
+      swordReturning: this.swordReturning,
       xSpace,
     });
     if (out.dropThrough) this.floorY = 0;
@@ -1422,7 +1426,7 @@ describe('S 御劍術', () => {
     expect(w.h.mpFlash).toBeGreaterThan(0);
   });
 
-  test('擲劍做完放出飛劍；操控姿勢一直到飛劍回到手上才接劍，接劍做完才結束；整段無敵', () => {
+  test('擲劍在出手格放出飛劍；操控姿勢一直到飛劍回到手上才接劍，接劍做完才結束；整段無敵', () => {
     const w = new World();
     w.h.mp = 300;
     const first = w.step([], ['superS']);
@@ -1433,7 +1437,7 @@ describe('S 御劍術', () => {
       expect(hurtHero(w.h, 50, -1)).toBe(false);
       if (w.step().throwSword) throws.push(i);
     }
-    expect(throws).toEqual([S.throw]);
+    expect(throws).toEqual([S.release]);
     // 飛劍還在飛：一直是操控姿勢（循環播放）
     expect(move(w)).toBe('s_control');
     expect(heroView(w.h).anim).toBe('hero/s_control');
@@ -1445,6 +1449,76 @@ describe('S 御劍術', () => {
     expect(n).toBe(S.catch + 1);
     expect(w.h.state).toBe(HeroState.Idle);
     expect(hurtHero(w.h, 50, -1)).toBe(true);
+  });
+
+  /** 發動 S，跑到第 n tick */
+  function castS(n: number, moves: HeroMoves = MOVES) {
+    const w = new World(moves);
+    w.h.mp = 300;
+    w.step([], ['superS']);
+    const throws: number[] = [];
+    for (let i = 1; i <= n; i++) if (w.step().throwSword) throws.push(i);
+    return { w, throws };
+  }
+
+  test('擲劍：出手格開始的那個 tick 放出飛劍，只放一次；擲劍照樣做完才換成操控', () => {
+    const { w, throws } = castS(S.throw - 1);
+    expect(throws).toEqual([S.release]);
+    expect(move(w)).toBe('s_throw');
+    w.step();
+    expect(move(w)).toBe('s_control');
+  });
+
+  test('擲劍沒有標出手格時，在最後一格開始時放出飛劍', () => {
+    const noRole = { ...MOVES, 'hero/s_throw': group([{ file: 's_throw_00', hold: 2 }, { file: 's_throw_01', hold: 1 }, { file: 's_throw_02', hold: 2 }]) };
+    expect(castS(S.throw, noRole).throws).toEqual([15]);
+  });
+
+  test('操控中飛劍開始飛回就換成接劍：舉手後停在接住格的前一格，回到手上才顯示接住格，停滿就結束', () => {
+    const { w } = castS(S.throw + 20);
+    expect(move(w)).toBe('s_control');
+    w.swordReturning = true;
+    w.step();
+    expect(move(w)).toBe('s_catch');
+    const frames = [heroView(w.h).frame];
+    for (let i = 0; i < 40; i++) frames.push((w.step(), heroView(w.h).frame));
+    expect(frames.slice(0, 5)).toEqual(Array(5).fill('s_catch_00'));
+    expect(frames.slice(5)).toEqual(Array(36).fill('s_catch_01'));
+    w.swordReturning = false;
+    w.swordHome = true;
+    const caught: (string | undefined)[] = [];
+    let n = 0;
+    while (casting(w.h)) {
+      w.step();
+      n++;
+      if (casting(w.h)) caught.push(heroView(w.h).frame);
+    }
+    expect(caught).toEqual(Array(S.catch).fill('s_catch_02'));
+    expect(n).toBe(S.catch + 1);
+    expect(w.h.state).toBe(HeroState.Idle);
+  });
+
+  test('飛劍回到手上時還沒舉好手，就直接顯示接住格', () => {
+    const { w } = castS(S.throw + 5);
+    w.swordReturning = true;
+    w.step();
+    w.step();
+    expect(heroView(w.h).frame).toBe('s_catch_00');
+    w.swordHome = true;
+    w.step();
+    expect(heroView(w.h).frame).toBe('s_catch_02');
+  });
+
+  test('擲劍做完時飛劍已經在飛回就舉手等劍，已經回到手上就直接顯示接住格', () => {
+    const back = castS(S.release + 2);
+    back.w.swordReturning = true;
+    while (move(back.w) === 's_throw') back.w.step();
+    expect(heroView(back.w.h)).toEqual({ anim: 'hero/s_catch', frame: 's_catch_00' });
+
+    const home = castS(S.release + 2);
+    home.w.swordHome = true;
+    while (move(home.w) === 's_throw') home.w.step();
+    expect(heroView(home.w.h)).toEqual({ anim: 'hero/s_catch', frame: 's_catch_02' });
   });
 
   test('空中 S：施放期間滯空', () => {
@@ -1480,5 +1554,89 @@ describe('S 御劍術', () => {
     const dMoves = trace(d, [], { [dAt]: ['superS'] });
     expect(dMoves[dAt - 1]).toBe('d_slash');
     expect(dMoves[dAt]).toBe('s_throw');
+  });
+});
+
+/** 空中版：照地面版的格，檔名加 _air（和美術管線產生的一樣） */
+const airOf = (g: ArtGroup): ArtGroup => ({ ...g, frames: g.frames?.map((f) => ({ ...f, file: f.file.replace(/_(\d+)$/, '_air_$1') })) });
+const WITH_AIR: HeroMoves = {
+  ...MOVES,
+  ...Object.fromEntries(
+    ['x1', 'x2', 'x3', 'c_dash', 'a_slash', 'd_slash', 's_throw', 's_control', 's_catch'].map((m) => [`hero/${m}_air`, airOf(MOVES[`hero/${m}`])]),
+  ),
+};
+
+/** 跳起來、上升中出 X1 */
+function jumpAndSlash(moves: HeroMoves) {
+  const w = new World(moves);
+  w.step(['jump'], ['jump']);
+  for (let i = 0; i < 5; i++) w.step(['jump']);
+  w.step(['jump'], ['attack']);
+  return w;
+}
+
+describe('空中版的動作', () => {
+  test('空中出招時顯示空中版的同一格', () => {
+    const w = jumpAndSlash(WITH_AIR);
+    const seen = new Set<string>();
+    while (w.h.state === HeroState.Attack) {
+      const v = heroView(w.h);
+      expect(v.anim).toBe('hero/x1_air');
+      seen.add(v.frame!);
+      w.step(['jump']);
+    }
+    expect([...seen]).toEqual(['x1_air_00', 'x1_air_01', 'x1_air_02', 'x1_air_03']);
+  });
+
+  test('揮砍中落地就換回地面版的同一格', () => {
+    // 跳起來落下、快到地面時出招：揮砍中就落地
+    const w = new World(WITH_AIR);
+    w.step(['jump'], ['jump']);
+    while (!(w.vy > 0 && w.y > -40)) w.step(['jump']);
+    w.step([], ['attack']);
+    expect(heroView(w.h).anim).toBe('hero/x1_air');
+    let checked = false;
+    while (w.h.state === HeroState.Attack) {
+      w.step();
+      if (w.h.attack?.landed && activeFrame(w.h)) {
+        expect(heroView(w.h)).toEqual({ anim: 'hero/x1', frame: activeFrame(w.h)!.file });
+        checked = true;
+      }
+    }
+    expect(checked).toBe(true);
+  });
+
+  test('沒有空中版的招式，空中照舊顯示地面版', () => {
+    const w = jumpAndSlash(MOVES);
+    expect(heroView(w.h)).toEqual({ anim: 'hero/x1', frame: 'x1_00' });
+  });
+
+  test('有沒有空中版，空中出招每個 tick 的動作、判定格、速度與位置都一樣', () => {
+    const run = (moves: HeroMoves) => {
+      const w = jumpAndSlash(moves);
+      const log: unknown[] = [];
+      for (let i = 1; i < 90; i++) {
+        const out = w.step(['jump'], i % 6 === 0 ? ['attack'] : []);
+        log.push([move(w), activeFrame(w.h)?.file, out.vx, out.vy, out.gravity, w.x, w.y]);
+      }
+      return log;
+    };
+    const withAir = run(WITH_AIR);
+    expect(withAir.map((l) => (l as unknown[])[0])).toContain('x3');
+    expect(withAir).toEqual(run(MOVES));
+  });
+
+  test('空中施放 S：擲劍、操控、接劍都顯示空中版', () => {
+    const w = new World(WITH_AIR);
+    w.h.mp = 300;
+    w.step(['jump'], ['jump']);
+    for (let i = 0; i < 8; i++) w.step(['jump']);
+    w.step(['jump'], ['superS']);
+    expect(heroView(w.h).anim).toBe('hero/s_throw_air');
+    while (move(w) === 's_throw') w.step();
+    expect(heroView(w.h).anim).toBe('hero/s_control_air');
+    w.swordHome = true;
+    w.step();
+    expect(heroView(w.h).anim).toBe('hero/s_catch_air');
   });
 });
