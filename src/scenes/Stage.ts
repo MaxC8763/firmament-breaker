@@ -145,6 +145,10 @@ export class Stage extends Phaser.Scene {
   private restarting: boolean;
   /** 必殺技施放中：敵人與敵方發射物靜止 */
   frozen: boolean;
+  /** 主角吃到碰撞傷害的次數（開發模式看） */
+  contactHits: number;
+  /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊。只有開發模式的除錯函式會關（瀏覽器測試用） */
+  enemyAttacks: boolean;
   /** ↓＋Z 往下穿時腳底的 y：腳底掉過平台的厚度之前，上緣在這個高度的平台都不擋 */
   private dropY: number | null;
   private door: Phaser.GameObjects.Graphics;
@@ -185,6 +189,8 @@ export class Stage extends Phaser.Scene {
     this.hitstop = 0;
     this.restarting = false;
     this.frozen = false;
+    this.contactHits = 0;
+    this.enemyAttacks = true;
     this.dropY = null;
     this.hudShown = '';
   }
@@ -318,7 +324,7 @@ export class Stage extends Phaser.Scene {
     const heroBox = this.heroHurtbox();
     const shooters = this.enemies.filter((e) => {
       const reach = e.attackBox();
-      return e.step(this.hero.x, reach !== null && overlaps(reach, heroBox), this.frozen).shoot;
+      return e.step(this.hero.x, this.enemyAttacks && reach !== null && overlaps(reach, heroBox), this.frozen).shoot && this.enemyAttacks;
     });
     this.physics.world.singleStep();
     // 腳底掉過平台的下緣，那個平台的上緣已經離得夠遠，物理不會再把主角推回上面
@@ -436,7 +442,10 @@ export class Stage extends Phaser.Scene {
     const box = this.heroHurtbox();
     for (const e of this.enemies) {
       if (!enemyHarmful(e.logic) || !overlaps(box, e.hurtbox())) continue;
-      if (hurtHero(hero.logic, ENEMY.contactDamage, Math.sign(hero.x - e.x) || -hero.logic.facing)) break;
+      if (hurtHero(hero.logic, ENEMY.contactDamage, Math.sign(hero.x - e.x) || -hero.logic.facing)) {
+        this.contactHits++;
+        break;
+      }
     }
   }
 

@@ -1,16 +1,26 @@
 import Phaser from 'phaser';
 import type { AttackInstance, HitResult } from '../combat/attack';
 import type { Area, Box } from '../combat/hitbox';
+import type { XMoveMode } from '../combat/resolveXMove';
+import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
-import { GROUND_Y, HERO, TICK_HZ } from '../data/tuning';
+import { GROUND_Y, HERO, TICK_HZ, X_SPACING } from '../data/tuning';
 import type { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
-import { cutinProgress, heroView, HeroState } from '../entities/heroLogic';
+import { cutinProgress, heroView, HeroState, phaseOf, type Attack, type XMoveStats } from '../entities/heroLogic';
 import { CREDITS_KEY } from '../scenes/Pause';
 import { HIT_EVENT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
 const COLOR = { hurtbox: 0x2f7bff, attack: 0xff3040, wave: 0xff9a1f, enemyAttack: 0x9b30ff, cross: 0xe0218a };
+/** X 出招時到間距線的那條線：綠＝照原本的走、黃＝往前被截短、藍＝往後退、紅＝該退卻退不了 */
+const MODE_COLOR: Record<XMoveMode, number> = { free: 0x33cc55, clamp: 0xffd23f, push: 0x00b7ff, stuck: 0xff3040 };
+
+/** X 連段一招的位移紀錄；phase 是現在的段（預備／判定／收招），已結束的招沒有 */
+export interface XMoveView extends XMoveStats {
+  action: string;
+  phase?: string;
+}
 
 // 只在開發模式（npm run dev）載入：正式建置裡 import.meta.env.DEV 是 false，這段會被整個拿掉
 
@@ -72,6 +82,12 @@ export interface GameState {
   credits: string[] | null;
   /** 這一局播過的音效：鍵 → 每次播放時的 tick */
   sounds: Record<string, number[]>;
+  /** 正在出的 X 招：往前、被往後推的累計，最後一個 tick 的 mode 與間距；不在 X 是 null */
+  xMove: XMoveView | null;
+  /** 已結束的 X 各招，舊的在前：網頁一幀可能跑好幾個 tick，每一招的最終值看這裡 */
+  xMoveLog: XMoveView[];
+  /** 主角吃到碰撞傷害的次數（這張地圖） */
+  contactHits: number;
 }
 
 declare global {
@@ -85,8 +101,10 @@ declare global {
       setHp(hp: number): void;
       /** 直接進第 map 張地圖（0 起算）的入口，HP／MP 沒給就照目前的 */
       enter(map: number, hp?: number, mp?: number): void;
-      /** 把主角放到 x（腳底，地面上） */
-      placeHero(x: number): void;
+      /** 把主角放到 (x, y)（腳底；y 沒給就是地面） */
+      placeHero(x: number, y?: number): void;
+      /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊，場景重來就恢復 */
+      enemyAttacks(on: boolean): void;
     };
   }
 }
@@ -140,6 +158,37 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     boxes.lineStyle(2, COLOR.cross);
     boxes.lineBetween(hero.x - 14, hero.y, hero.x + 14, hero.y);
     boxes.lineBetween(hero.x, hero.y - 14, hero.x, hero.y + 14);
+    // X 出招：從主角 hurtbox 前緣畫到間距線（目標 hurtbox 近緣往回 gap），顏色照 mode；另一條豎線是 x_slash 的前緣。
+    // 畫在胸口的高度：腰的高度是物理除錯畫速度的綠線
+    const xm = hero.logic.attack?.xm;
+    if (xm) {
+      const f = hero.logic.facing;
+      const hb = scene.heroHurtbox();
+      const target = scene.enemies.find((e) => e.id === xm.targetId);
+      if (target) {
+        const tb = target.hurtbox();
+        const line = (f > 0 ? tb.left : tb.right) - f * X_SPACING.gap;
+        const y = hero.y - 160;
+        boxes.lineStyle(6, MODE_COLOR[xm.mode]).lineBetween(f > 0 ? hb.right : hb.left, y, line, y).lineBetween(line, y - 24, line, y + 24);
+      }
+      const slash = hitboxes.attacks.x_slash;
+      const reach = hero.x + f * (slash.x + slash.w);
+      boxes.lineStyle(2, COLOR.attack).lineBetween(reach, hero.y + slash.y, reach, hero.y + slash.y + slash.h);
+    }
+  };
+  // X 連段每一招結束（含被取消、被打斷）：記進 xMoveLog、console 印一行。招式換了，hero.logic.attack 就是新的物件，舊的留著最終值
+  const xMoveLog: XMoveView[] = [];
+  let xAttack: Attack | null = null;
+  const num = (v: number) => (Number.isFinite(v) ? Math.round(v) : '-');
+  const trackX = () => {
+    const a = hero.logic.attack;
+    if (a === xAttack) return;
+    if (xAttack?.xm) {
+      const m: XMoveView = { action: xAttack.move, ...xAttack.xm, modes: [...xAttack.xm.modes] };
+      xMoveLog.push(m);
+      console.log(`[xmove] ${m.action} planned=${m.planned} moved=${num(m.moved)} pushed=${num(m.pushed)} mode=${m.modes.join('/')} target=${m.targetId ?? '-'} minGap=${num(m.minGap)}`);
+    }
+    xAttack = a?.xm ? a : null;
   };
   // 傷害數字與「已造成段數／上限」：飄起來再淡出。命中回復的 MP 不管顯示開著沒都要記
   let mpFromHits = 0;
@@ -157,11 +206,13 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
   const sounds: Record<string, number[]> = {};
   const onSound = (key: string) => (sounds[key] ??= []).push(hero.logic.tick);
   scene.events.on(Phaser.Scenes.Events.POST_UPDATE, draw);
+  scene.events.on(Phaser.Scenes.Events.POST_UPDATE, trackX);
   scene.events.on(HIT_EVENT, onHit);
   scene.events.on(SOUND_EVENT, onSound);
   // 場景的事件監聽在重來時不會自動移除
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
     scene.events.off(Phaser.Scenes.Events.POST_UPDATE, draw);
+    scene.events.off(Phaser.Scenes.Events.POST_UPDATE, trackX);
     scene.events.off(HIT_EVENT, onHit);
     scene.events.off(SOUND_EVENT, onSound);
   });
@@ -231,6 +282,9 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         paused: scene.scene.isPaused(),
         credits: scene.registry.get(CREDITS_KEY) ?? null,
         sounds,
+        xMove: hero.logic.attack?.xm ? { action: hero.logic.attack.move, phase: phaseOf(hero.logic), ...hero.logic.attack.xm, modes: [...hero.logic.attack.xm.modes] } : null,
+        xMoveLog: [...xMoveLog],
+        contactHits: scene.contactHits,
       };
     },
     // 除錯函式都不回傳值：Playwright 會把 evaluate 的回傳值序列化傳回測試，ScenePlugin 這種大物件要花好幾秒，期間遊戲照跑
@@ -238,6 +292,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     resume: () => void scene.scene.resume(),
     setHp: (hp) => void (hero.logic.hp = hp),
     enter: (map, hp = hero.logic.hp, mp = hero.logic.mp) => void scene.scene.restart({ map, hp, mp }),
-    placeHero: (x) => hero.body.reset(x, GROUND_Y),
+    placeHero: (x, y = GROUND_Y) => hero.body.reset(x, y),
+    enemyAttacks: (on) => void (scene.enemyAttacks = on),
   };
 }
