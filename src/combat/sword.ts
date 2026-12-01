@@ -1,4 +1,11 @@
 // 御劍術的飛劍：選目標、直線飛行、刺中後穿過去一段再轉向、飛回手上；不 import phaser，時間一律用 tick
+import { SUPER_S } from '../data/tuning';
+
+/** 御劍術的手換成世界座標（腳底在 x, y；面向左時左右鏡射）：throw＝飛劍出發的點，catch＝飛回的終點；空中施放用空中版的圖量的位置 */
+export function handPoint(x: number, y: number, facing: number, air: boolean, which: 'throw' | 'catch') {
+  const p = SUPER_S.hands[air ? 'air' : 'ground'][which];
+  return { x: x + facing * p.x, y: y - p.y };
+}
 
 /** 飛劍追擊的對象：要刺的位置與是不是待死亡 */
 export interface SwordTarget {
@@ -68,12 +75,16 @@ export function nextTarget<T extends SwordTarget>(x: number, y: number, list: T[
   return best;
 }
 
+/** 飛行方向轉向 (tx, ty)，回傳距離；已經在那個點上就不變 */
+function aim<T extends SwordTarget>(s: Sword<T>, tx: number, ty: number): number {
+  const d = Math.hypot(tx - s.x, ty - s.y);
+  if (d > 0) [s.dx, s.dy] = [(tx - s.x) / d, (ty - s.y) / d];
+  return d;
+}
+
 /** 朝 (tx, ty) 直線飛 step，順便記下方向；回傳到了沒 */
 function flyTo<T extends SwordTarget>(s: Sword<T>, tx: number, ty: number, step: number): boolean {
-  const dx = tx - s.x;
-  const dy = ty - s.y;
-  const d = Math.hypot(dx, dy);
-  if (d > 0) [s.dx, s.dy] = [dx / d, dy / d];
+  const d = aim(s, tx, ty);
   if (d > step) {
     s.x += s.dx * step;
     s.y += s.dy * step;
@@ -98,6 +109,9 @@ export function stepSword<T extends SwordTarget>(s: Sword<T>, hand: { x: number;
     if (s.pass > 0) return 'fly';
     s.target = s.hits < rule.maxHits ? nextTarget(s.x, s.y, s.list, s.last) : null;
     s.returning = s.target === null;
+    // 轉向的這個 tick 不移動，方向先對準下一個目標；不再攻擊就對準手
+    const next = s.target ?? hand;
+    aim(s, next.x, next.y);
     return 'turn';
   }
   // 飛向的目標途中變成待死亡（例如被暴風圈打倒）：改挑下一個；一個都不剩就飛回手上

@@ -4,7 +4,7 @@ import { resolveDash } from '../combat/dash';
 import { MOVE_HIT } from '../combat/moves';
 import { stepProjectile, type Projectile } from '../combat/projectile';
 import { backRoom } from '../combat/resolveXMove';
-import { newSword, stepSword, type Sword } from '../combat/sword';
+import { handPoint, newSword, stepSword, type Sword } from '../combat/sword';
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
@@ -542,14 +542,15 @@ export class Stage extends Phaser.Scene {
     return this.targets().filter((e) => !e.logic.dying && overlaps(view, e.hurtbox()));
   }
 
-  /** 手的位置：飛劍從這裡出發、飛回這裡 */
-  private hand() {
-    return { x: this.hero.x + this.hero.logic.facing * SUPER_S.handX, y: this.hero.y - SUPER_S.handY };
+  /** 御劍術的手：throw＝飛劍出發的點，catch＝飛回的終點（接住格裡那把劍的位置）；空中施放用空中版的圖量的位置 */
+  hand(which: 'throw' | 'catch') {
+    const a = this.hero.logic.attack;
+    return handPoint(this.hero.x, this.hero.y, this.hero.logic.facing, !!a?.air && !a.landed, which);
   }
 
-  /** 擲劍做完：飛劍從手上出發，追擊名單是現在畫面內的雜兵（施放中敵人靜止，和發動瞬間一樣） */
+  /** 擲劍進入出手格：飛劍從手上出發，追擊名單是現在畫面內的雜兵（施放中敵人靜止，和發動瞬間一樣） */
   private throwSword() {
-    const hand = this.hand();
+    const hand = this.hand('throw');
     const list = this.enemiesInView().map((e): SwordFoe => {
       const box = hitboxes.enemies[e.logic.kind].hurtbox;
       return {
@@ -572,20 +573,20 @@ export class Stage extends Phaser.Scene {
 
   /**
    * 飛劍一個 tick：直線飛向目前的目標、劍尖朝飛行方向；刺中只打這個目標（每下停頓一下），穿過去一段後閃十字光、轉向下一個目標。
-   * 刺滿次數或敵人都死了就以同樣的速度飛回手上；超過時間上限就中止，劍瞬間回到手上
+   * 刺滿次數或敵人都死了就以同樣的速度飛回手上：劍柄朝前，終點是接住格裡那把劍的位置；超過時間上限就中止，劍瞬間回到手上
    */
   private tickSword() {
     if (!this.sword) return;
     const { s, sprite, attack } = this.sword;
     const rule = { speed: SUPER_S.speed / TICK_HZ, overshoot: SUPER_S.overshoot, maxHits: SUPER_S.maxHits, maxTicks: ticks(SUPER_S.maxMs) };
-    const event = stepSword(s, this.hand(), rule);
+    const event = stepSword(s, this.hand('catch'), rule);
     if (event === 'home' || event === 'abort') {
       sprite.destroy();
       attack.ended = true;
       this.sword = null;
       return;
     }
-    sprite.setPosition(s.x, s.y).setRotation(Math.atan2(s.dy, s.dx));
+    sprite.setPosition(s.x, s.y).setRotation(Math.atan2(s.dy, s.dx) + (s.returning ? Math.PI : 0));
     if (event === 'turn') this.crossFlash(s.x, s.y);
     if (event === 'hit' && this.strikeEnemy(attack, s.last!.e, Math.sign(s.dx) || this.hero.logic.facing) === 'damage') {
       this.hitstop = ticks(MOVE_HIT.s_control.hitstopMs);

@@ -178,8 +178,9 @@ test('畫面內沒有敵人時按 S：不發動、不扣 MP', async ({ page }) =
   expect((await state(page)).hero.mp).toBe(300);
 });
 
-test('畫面內有敵人時按 S：飛劍在畫面內的敵人之間來回刺到都倒下，再飛回手上', async ({ page }) => {
+test('畫面內有敵人時按 S：出手格放出飛劍，在畫面內的敵人之間來回刺到都倒下，再劍柄朝前飛回高舉的手上', async ({ page }) => {
   // 第 1 張：主角（無敵）站在 2000，鏡頭跟過去後畫面裡有 1600、2400 兩隻小兵
+  const CATCH = SUPER_S.hands.ground.catch;
   await pressOnce(page, '3', 's.hero.invincible');
   await pressOnce(page, 'Backquote', '!s.devShown');
   await game(page, 'placeHero(2000)');
@@ -195,13 +196,25 @@ test('畫面內有敵人時按 S：飛劍在畫面內的敵人之間來回刺到
     }
     if (s.sword) {
       r.thrown = true;
+      r.firstMove ??= s.hero.move;
       r.hits = Math.max(r.hits ?? 0, s.sword.hits);
-      if (s.sword.returning) r.returning = true;
+      if (s.hero.frame.endsWith('/s_catch_02')) r.caughtEarly = true;
+      if (s.sword.returning) {
+        r.returning = true;
+        r.retFrames = (r.retFrames ?? 0) + 1;
+        const to = s.sword.to;
+        r.toErr = Math.max(r.toErr ?? 0, Math.abs(to.x - (s.hero.x + s.hero.facing * ${CATCH.x})), Math.abs(to.y - (s.hero.y - ${CATCH.y})));
+        const d = s.sword.rotation - Math.atan2(to.y - s.sword.y, to.x - s.sword.x) - Math.PI;
+        r.rotErr = Math.max(r.rotErr ?? 0, Math.abs(Math.atan2(Math.sin(d), Math.cos(d))));
+        // 主角晚一個 tick 才知道劍在飛回：看飛回的最後一幀
+        r.lastMove = s.hero.move;
+      }
       if (!r.shot && s.sword.hits === 0 && Math.abs(s.sword.x - s.hero.x) > 200) {
         r.shot = true;
         return window.__game.pause();
       }
     }
+    if (r.thrown && !s.sword && s.hero.frame.endsWith('/s_catch_02')) r.caught = true;
     if (r.thrown && !s.sword && s.hero.move === null && !r.done) r.done = { alive: s.enemies.filter((e) => e.hp > 0).length };
   `);
   await untilRec(page, 'r.shot');
@@ -210,11 +223,22 @@ test('畫面內有敵人時按 S：飛劍在畫面內的敵人之間來回刺到
   await resumeGame(page);
   await untilRec(page, 'r.done');
   const r = await rec(page);
-  console.log(`畫面裡 ${r.inView} 隻，飛劍刺了 ${r.hits} 下`);
+  console.log(
+    `畫面裡 ${r.inView} 隻，飛劍刺了 ${r.hits} 下；飛回 ${r.retFrames} 幀，終點誤差 ${r.toErr} px、角度誤差 ${((r.rotErr * 180) / Math.PI).toFixed(2)}°`,
+  );
   expect(r.inView).toBeGreaterThanOrEqual(2);
   expect(r.hits).toBeGreaterThanOrEqual(r.inView);
   expect(r.returning).toBe(true);
   expect(r.done.alive).toBe(r.total - r.inView);
+  // 出手格就放出飛劍：第一次看到飛劍時還在擲劍
+  expect(r.firstMove).toBe('s_throw');
+  // 飛回：往接劍點飛、劍柄朝前（劍的角度和飛行方向差 180°），主角舉手等劍
+  expect(r.toErr).toBeLessThanOrEqual(1);
+  expect(r.rotErr).toBeLessThan(Math.PI / 90);
+  expect(r.lastMove).toBe('s_catch');
+  // 劍回到手上才顯示接住格
+  expect(r.caught).toBe(true);
+  expect(r.caughtEarly).toBeUndefined();
 });
 
 test('畫面內只有一隻敵人：飛劍刺中後穿過去、折返再刺，來回刺同一隻', async ({ page }) => {
