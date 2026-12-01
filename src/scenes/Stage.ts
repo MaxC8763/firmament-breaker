@@ -3,6 +3,7 @@ import { addMp, hitSoundDue, multiHit, newAttack, strike, type AttackInstance, t
 import { resolveDash } from '../combat/dash';
 import { MOVE_HIT } from '../combat/moves';
 import { stepProjectile, type Projectile } from '../combat/projectile';
+import { backRoom } from '../combat/resolveXMove';
 import { newSword, stepSword, type Sword } from '../combat/sword';
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
@@ -13,7 +14,7 @@ import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
 import { enemyHarmful, EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { Hero } from '../entities/Hero';
-import { activeFrame, casting, cutinProgress, eatItem, HeroState, hurtHero, type Attack } from '../entities/heroLogic';
+import { activeFrame, casting, cutinProgress, eatItem, HeroState, hurtHero, type Attack, type XSpace } from '../entities/heroLogic';
 import { noButtons, type Button, type InputFrame } from '../input/input';
 
 const HITBOXES = hitboxes as unknown as HitboxData;
@@ -144,6 +145,10 @@ export class Stage extends Phaser.Scene {
   private restarting: boolean;
   /** 必殺技施放中：敵人與敵方發射物靜止 */
   frozen: boolean;
+  /** 主角吃到碰撞傷害的次數（開發模式看） */
+  contactHits: number;
+  /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊。只有開發模式的除錯函式會關（瀏覽器測試用） */
+  enemyAttacks: boolean;
   /** ↓＋Z 往下穿時腳底的 y：腳底掉過平台的厚度之前，上緣在這個高度的平台都不擋 */
   private dropY: number | null;
   private door: Phaser.GameObjects.Graphics;
@@ -184,6 +189,8 @@ export class Stage extends Phaser.Scene {
     this.hitstop = 0;
     this.restarting = false;
     this.frozen = false;
+    this.contactHits = 0;
+    this.enemyAttacks = true;
     this.dropY = null;
     this.hudShown = '';
   }
@@ -207,7 +214,7 @@ export class Stage extends Phaser.Scene {
       const [px, py] = g.pivot ?? [cw / 2, ch];
       return { kind, sprite: this.add.sprite(x, y, 'art', `items/${kind}/${g.frames?.[0]?.file}`).setOrigin(px / cw, py / ch) };
     });
-    this.enemies = map.enemies.map((e) => new Enemy(this, manifest, e.kind, e.x));
+    this.enemies = map.enemies.map((e, i) => new Enemy(this, manifest, e.kind, e.x, `${e.kind}${i}`));
     this.hero = new Hero(this, manifest);
     this.hero.logic.hp = this.entry.hp;
     this.hero.logic.mp = this.entry.mp;
@@ -304,6 +311,7 @@ export class Stage extends Phaser.Scene {
       dashReach: (dir) => this.dashReach(dir),
       enemyInView: this.enemiesInView().length > 0,
       swordHome: this.sword === null,
+      xSpace: () => this.xSpace(),
     });
     if (out.dropThrough) this.dropY = this.hero.body.bottom;
     if (out.superFlash) {
@@ -316,7 +324,7 @@ export class Stage extends Phaser.Scene {
     const heroBox = this.heroHurtbox();
     const shooters = this.enemies.filter((e) => {
       const reach = e.attackBox();
-      return e.step(this.hero.x, reach !== null && overlaps(reach, heroBox), this.frozen).shoot;
+      return e.step(this.hero.x, this.enemyAttacks && reach !== null && overlaps(reach, heroBox), this.frozen).shoot && this.enemyAttacks;
     });
     this.physics.world.singleStep();
     // 腳底掉過平台的下緣，那個平台的上緣已經離得夠遠，物理不會再把主角推回上面
@@ -355,6 +363,20 @@ export class Stage extends Phaser.Scene {
     const bodies = this.enemies.filter((e) => e.logic.state !== EnemyState.Death).map((e) => ({ left: e.body.left, right: e.body.right }));
     const end = resolveDash({ x, dir, distance: DASH.distance, body: hitboxes.body }, bodies, { left: WALL, right: WORLD_WIDTH - WALL }, DASH.gap);
     return Math.abs(end - x);
+  }
+
+  /**
+   * X 出招期間的周遭：主角的 hurtbox；會擋主角的敵人（待死亡的不會再造成碰撞傷害，不算；硬直中的照算），速度是上一個 tick 交給物理的；
+   * 往後最多能退多少（世界邊界，站著時再看腳下的平台）
+   */
+  private xSpace(): XSpace {
+    const hero = this.hero;
+    const footY = hero.body.blocked.down ? hero.body.bottom : null;
+    return {
+      hero: this.heroHurtbox(),
+      enemies: this.enemies.filter((e) => !e.logic.dying).map((e) => ({ id: e.id, box: e.hurtbox(), vx: e.body.velocity.x })),
+      backRoom: backRoom({ x: hero.x, facing: hero.logic.facing, footY, body: hitboxes.body }, { left: WALL, right: WORLD_WIDTH - WALL }, MAPS[this.entry.map].platforms),
+    };
   }
 
   /** 用 entry 的值重開關卡場景；這一幀剩下的 tick 不再跑 */
@@ -420,7 +442,10 @@ export class Stage extends Phaser.Scene {
     const box = this.heroHurtbox();
     for (const e of this.enemies) {
       if (!enemyHarmful(e.logic) || !overlaps(box, e.hurtbox())) continue;
-      if (hurtHero(hero.logic, ENEMY.contactDamage, Math.sign(hero.x - e.x) || -hero.logic.facing)) break;
+      if (hurtHero(hero.logic, ENEMY.contactDamage, Math.sign(hero.x - e.x) || -hero.logic.facing)) {
+        this.contactHits++;
+        break;
+      }
     }
   }
 
