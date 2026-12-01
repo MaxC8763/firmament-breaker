@@ -117,6 +117,71 @@ describe('合併 export 與佔位圖', () => {
   });
 });
 
+describe('空中版：hero/<動作>_air 只放圖', () => {
+  // 地面版：第 2 格是判定格、帶斬擊特效
+  const GROUND = {
+    canvas: [16, 32], pivot: [8, 20], scale: 2, fps: 12, loop: false,
+    frames: [
+      { file: 'x1_00', hold: 1, grounded: true, phase: 'startup' },
+      { file: 'x1_01', hold: 2, grounded: true, phase: 'active', fx: 'x1_fx_01' },
+    ],
+  };
+
+  async function groundAction() {
+    json('placeholder/hero/x1/meta.json', GROUND);
+    await png('placeholder/hero/x1/x1_00.png');
+    await png('placeholder/hero/x1/x1_01.png');
+    await png('placeholder/hero/x1/fx/x1_fx_01.png');
+  }
+  const airImages = async (files) => {
+    for (const f of files) await png(`export/hero/x1_air/${f}.png`, { top: 0, bottom: 20 });
+  };
+
+  test('meta 照地面版產生：檔名加 _air、不貼地、不帶斬擊特效，其餘照抄', async () => {
+    await groundAction();
+    await airImages(['x1_air_00', 'x1_air_01']);
+    const m = await build();
+    expect(m.groups['hero/x1_air']).toEqual({
+      ...GROUND,
+      metaFrom: 'placeholder',
+      frames: [
+        { file: 'x1_air_00', hold: 1, grounded: false, phase: 'startup' },
+        { file: 'x1_air_01', hold: 2, grounded: false, phase: 'active' },
+      ],
+    });
+    expect(Object.keys(m.images).filter((k) => k.startsWith('hero/x1_air/'))).toEqual(['hero/x1_air/x1_air_00', 'hero/x1_air/x1_air_01']);
+    expect(m.images['hero/x1_air/x1_air_01'].source).toBe('export');
+    expect(m.errors).toEqual([]);
+  });
+
+  test('缺任何一格就整組不用，記一筆錯誤；地面版照常', async () => {
+    await groundAction();
+    await airImages(['x1_air_00']);
+    const m = await build();
+    expect(m.groups['hero/x1_air']).toBeUndefined();
+    expect(m.groups['hero/x1'].frames).toHaveLength(2);
+    expect(m.errors).toContainEqual({ image: 'hero/x1_air', message: expect.stringContaining('整組不用') });
+  });
+
+  test('空中版資料夾裡的 meta.json 不用，照地面版', async () => {
+    await groundAction();
+    await airImages(['x1_air_00', 'x1_air_01']);
+    json('export/hero/x1_air/meta.json', { ...GROUND, frames: [{ file: 'x1_air_00', hold: 9, grounded: false }] });
+    const m = await build();
+    expect(m.groups['hero/x1_air']).toMatchObject({ metaFrom: 'placeholder', frames: [{ hold: 1 }, { hold: 2 }] });
+  });
+
+  test('沒有地面版的 _air 資料夾一律略過', async () => {
+    await groundAction();
+    await png('export/hero/foo_air/foo_air_00.png');
+    json('export/hero/bar_air/meta.json', { ...GROUND, frames: [{ file: 'bar_air_00', hold: 1, grounded: false }] });
+    await png('export/hero/bar_air/bar_air_00.png');
+    const m = await build();
+    expect(Object.keys(m.groups)).toEqual(['hero/x1']);
+    expect(m.errors).toEqual([]);
+  });
+});
+
 describe('貼地距離與不透明範圍', () => {
   /** 1x RGBA，指定的格子 alpha 設成給定值 */
   function raw(w, h, cells) {

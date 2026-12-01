@@ -20,7 +20,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { packAtlas } from './atlas.mjs';
-import { candidates, imagesOf, listGroups, pickMeta } from './sources.mjs';
+import { candidates, groundOf, imagesOf, listGroups, pickMeta } from './sources.mjs';
 
 const ALPHA = 128; // 不透明的門檻，和佔位圖產生器一致
 
@@ -65,6 +65,7 @@ export async function buildArt({ placeholderDir, exportDir, buildDir, log = cons
     const { from, meta } = pickMeta(group, dirs);
     const scale = meta.scale ?? 2;
     manifest.groups[group] = { metaFrom: from, ...meta };
+    let missing = 0;
 
     for (const { key, canvas, pivot } of imagesOf(group, meta, dirs)) {
       const [w, h] = canvas;
@@ -84,7 +85,10 @@ export async function buildArt({ placeholderDir, exportDir, buildDir, log = cons
         manifest.errors.push({ image: key, message });
         log.error(`✗ ${key}：${message}`);
       }
-      if (!chosen) continue;
+      if (!chosen) {
+        missing++;
+        continue;
+      }
 
       const { data } = await sharp(chosen.file)
         .resize(w, h, { kernel: 'lanczos3' })
@@ -101,6 +105,13 @@ export async function buildArt({ placeholderDir, exportDir, buildDir, log = cons
         canvas: [w, h],
         ...measure(data, w, h, pivot?.[1]),
       };
+    }
+    // 空中版要和地面版一格對一格：缺任何一格就整組不用，遊戲照地面版顯示
+    if (missing && groundOf(group)) {
+      delete manifest.groups[group];
+      const message = `空中版缺 ${missing} 格，整組不用`;
+      manifest.errors.push({ image: group, message });
+      log.error(`✗ ${group}：${message}`);
     }
   }
 
