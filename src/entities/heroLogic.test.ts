@@ -1482,3 +1482,87 @@ describe('S 御劍術', () => {
     expect(dMoves[dAt]).toBe('s_throw');
   });
 });
+
+/** 空中版：照地面版的格，檔名加 _air（和美術管線產生的一樣） */
+const airOf = (g: ArtGroup): ArtGroup => ({ ...g, frames: g.frames?.map((f) => ({ ...f, file: f.file.replace(/_(\d+)$/, '_air_$1') })) });
+const WITH_AIR: HeroMoves = {
+  ...MOVES,
+  ...Object.fromEntries(
+    ['x1', 'x2', 'x3', 'c_dash', 'a_slash', 'd_slash', 's_throw', 's_control', 's_catch'].map((m) => [`hero/${m}_air`, airOf(MOVES[`hero/${m}`])]),
+  ),
+};
+
+/** 跳起來、上升中出 X1 */
+function jumpAndSlash(moves: HeroMoves) {
+  const w = new World(moves);
+  w.step(['jump'], ['jump']);
+  for (let i = 0; i < 5; i++) w.step(['jump']);
+  w.step(['jump'], ['attack']);
+  return w;
+}
+
+describe('空中版的動作', () => {
+  test('空中出招時顯示空中版的同一格', () => {
+    const w = jumpAndSlash(WITH_AIR);
+    const seen = new Set<string>();
+    while (w.h.state === HeroState.Attack) {
+      const v = heroView(w.h);
+      expect(v.anim).toBe('hero/x1_air');
+      seen.add(v.frame!);
+      w.step(['jump']);
+    }
+    expect([...seen]).toEqual(['x1_air_00', 'x1_air_01', 'x1_air_02', 'x1_air_03']);
+  });
+
+  test('揮砍中落地就換回地面版的同一格', () => {
+    // 跳起來落下、快到地面時出招：揮砍中就落地
+    const w = new World(WITH_AIR);
+    w.step(['jump'], ['jump']);
+    while (!(w.vy > 0 && w.y > -40)) w.step(['jump']);
+    w.step([], ['attack']);
+    expect(heroView(w.h).anim).toBe('hero/x1_air');
+    let checked = false;
+    while (w.h.state === HeroState.Attack) {
+      w.step();
+      if (w.h.attack?.landed && activeFrame(w.h)) {
+        expect(heroView(w.h)).toEqual({ anim: 'hero/x1', frame: activeFrame(w.h)!.file });
+        checked = true;
+      }
+    }
+    expect(checked).toBe(true);
+  });
+
+  test('沒有空中版的招式，空中照舊顯示地面版', () => {
+    const w = jumpAndSlash(MOVES);
+    expect(heroView(w.h)).toEqual({ anim: 'hero/x1', frame: 'x1_00' });
+  });
+
+  test('有沒有空中版，空中出招每個 tick 的動作、判定格、速度與位置都一樣', () => {
+    const run = (moves: HeroMoves) => {
+      const w = jumpAndSlash(moves);
+      const log: unknown[] = [];
+      for (let i = 1; i < 90; i++) {
+        const out = w.step(['jump'], i % 6 === 0 ? ['attack'] : []);
+        log.push([move(w), activeFrame(w.h)?.file, out.vx, out.vy, out.gravity, w.x, w.y]);
+      }
+      return log;
+    };
+    const withAir = run(WITH_AIR);
+    expect(withAir.map((l) => (l as unknown[])[0])).toContain('x3');
+    expect(withAir).toEqual(run(MOVES));
+  });
+
+  test('空中施放 S：擲劍、操控、接劍都顯示空中版', () => {
+    const w = new World(WITH_AIR);
+    w.h.mp = 300;
+    w.step(['jump'], ['jump']);
+    for (let i = 0; i < 8; i++) w.step(['jump']);
+    w.step(['jump'], ['superS']);
+    expect(heroView(w.h).anim).toBe('hero/s_throw_air');
+    while (move(w) === 's_throw') w.step();
+    expect(heroView(w.h).anim).toBe('hero/s_control_air');
+    w.swordHome = true;
+    w.step();
+    expect(heroView(w.h).anim).toBe('hero/s_catch_air');
+  });
+});

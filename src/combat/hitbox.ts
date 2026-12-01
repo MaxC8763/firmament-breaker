@@ -35,11 +35,11 @@ export interface Box {
 }
 
 /**
- * 判定格的攻擊框：空中招式在 byAction 有自己的鍵（air_<招式>）就整個照自己的查，否則照地面招式；
+ * 判定格的攻擊框：空中招式在 byAction 有自己的鍵（<招式>_air，和空中版的動作同名）就整個照自己的查，否則照地面招式；
  * 先查這一格的逐格框，沒有才用共用框。
  */
 export function attackShape(data: HitboxData, move: string, air: boolean, frame: string): Shape | undefined {
-  const key = air && data.byAction[`air_${move}`] ? `air_${move}` : move;
+  const key = air && data.byAction[`${move}_air`] ? `${move}_air` : move;
   return data.perFrame[key]?.[frame] ?? data.attacks[data.byAction[key]];
 }
 

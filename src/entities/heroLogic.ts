@@ -700,6 +700,14 @@ export interface HeroView {
   frame?: string;
 }
 
+/** 出招的格：空中出招、還沒落地、而且有空中版時，顯示空中版的同一格；時間照舊由地面版推進 */
+function attackView(h: HeroLogic, a: Attack, frame: ArtFrame | undefined): HeroView {
+  const anim = `hero/${a.move}`;
+  const air = a.air && !a.landed ? h.moves[`${anim}_air`] : undefined;
+  const same = frame && air?.frames?.[h.moves[anim].frames?.indexOf(frame) ?? -1];
+  return same ? { anim: `${anim}_air`, frame: same.file } : { anim, frame: frame?.file };
+}
+
 /** 上升、下落速度在這之內顯示頂點那一格；固定門檻，手繪的跳躍格多了再改成照速度分段 */
 const APEX_VY = 300;
 
@@ -719,7 +727,7 @@ export function heroView(h: HeroLogic): HeroView {
       const a = h.attack!;
       const frame = moveFrame(h, a.move, a.t);
       if (a.landed && frame?.phase === 'recovery') return jump('land');
-      return { anim: `hero/${a.move}`, frame: frame?.file };
+      return attackView(h, a, frame);
     }
     case HeroState.Hurt:
       return { anim: 'hero/hurt', frame: frameAt(h.moves['hero/hurt'], h.stateTicks)?.file ?? h.moves['hero/hurt'].frames?.at(-1)?.file };

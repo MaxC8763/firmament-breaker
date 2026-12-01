@@ -49,6 +49,26 @@ test('按住 Z 起跳，腳底最高離地 300 px（±10）', async ({ page }) =
   expect(Math.abs(rise - 300)).toBeLessThanOrEqual(10);
 });
 
+test('空中按 X 顯示空中版的動作，地面按 X 照舊顯示地面版', async ({ page }) => {
+  // 每幀記下 X1 顯示的格：腳底離地超過 40 px 的算空中
+  await watch(page, `
+    if (s.hero.move === 'x1') (r[s.hero.y < s.groundY - 40 ? 'air' : 'ground'] ??= []).push(s.hero.frame);
+  `);
+  await page.keyboard.press('x');
+  await untilRec(page, 'r.ground?.length > 0');
+  await until(page, "s.hero.state === 'Idle'");
+  await page.keyboard.down('z');
+  await until(page, 's.hero.y < s.groundY - 150');
+  await page.keyboard.press('x');
+  await untilRec(page, 'r.air?.length > 0');
+  await page.keyboard.up('z');
+  await until(page, "s.hero.state === 'Idle'");
+  const { ground, air } = await rec(page);
+  console.log(`地面 ${ground.length} 幀、空中 ${air.length} 幀，空中的第一格是 ${air[0]}`);
+  expect(ground.every((f: string) => f.startsWith('hero/x1/'))).toBe(true);
+  expect(air.every((f: string) => f.startsWith('hero/x1_air/'))).toBe(true);
+});
+
 test('XXX：三招依序出完，X3 生成劍氣往前飛 480 px 後消失', async ({ page }) => {
   await watch(page, `
     for (const w of s.waves) r.travel = Math.max(r.travel ?? 0, w.x - w.fromX);

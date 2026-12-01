@@ -24,11 +24,11 @@ describe('攻擊框查表', () => {
     expect(attackShape(data(), 'x2', true, 'x2_01')).toBe(SHARED);
   });
 
-  test('空中招式有自己的鍵就整個照自己的查', () => {
-    const d = data({ byAction: { x1: 'x_slash', air_x1: 'air_slash' } });
+  test('空中招式有自己的鍵（<招式>_air）就整個照自己的查', () => {
+    const d = data({ byAction: { x1: 'x_slash', x1_air: 'air_slash' } });
     expect(attackShape(d, 'x1', true, 'x1_01')).toBe(AIR);
     expect(attackShape(d, 'x1', false, 'x1_01')).toBe(OWN_FRAME);
-    d.perFrame.air_x1 = { x1_02: SHARED };
+    d.perFrame.x1_air = { x1_02: SHARED };
     expect(attackShape(d, 'x1', true, 'x1_02')).toBe(SHARED);
   });
 });
