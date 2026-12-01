@@ -1,7 +1,9 @@
 // 主角的決策：不 import phaser。每個 tick 收輸入與著地狀態，決定狀態、要交給物理的速度、要顯示哪一格
 import { addMp } from '../combat/attack';
+import type { Box } from '../combat/hitbox';
+import { resolveXMove, type XFoe, type XMoveMode } from '../combat/resolveXMove';
 import type { ArtFrame, ArtGroup } from '../data/manifest';
-import { DASH, GRAVITY, HERO, ITEM, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, ticks } from '../data/tuning';
+import { DASH, GRAVITY, HERO, ITEM, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, X_SPACING, ticks } from '../data/tuning';
 import {
   anyButton,
   bufferPresses,
@@ -74,6 +76,33 @@ export interface Attack {
   dashV?: number;
   /** 空中出招、收招中落地：剩下的收招在地面繼續，顯示落地格 */
   landed: boolean;
+  /** X 連段：和前方的敵人保持間距的位移紀錄 */
+  xm?: XMoveStats;
+}
+
+/** X 連段一招的位移紀錄：往前還剩多少，以及開發模式看的累計 */
+export interface XMoveStats {
+  /** 這招往前的總量 */
+  planned: number;
+  remaining: number;
+  /** 每個 tick 的位移往前、往後的累計（往後是正數） */
+  moved: number;
+  pushed: number;
+  /** 最後一個 tick 的結果 */
+  mode: XMoveMode;
+  gap: number;
+  targetId: string | null;
+  /** 這招出現過的 mode */
+  modes: XMoveMode[];
+  /** 目標出現過的最小間距（現在的間距，不是預測的） */
+  minGap: number;
+}
+
+/** X 出招期間的周遭：主角 hurtbox、會擋主角的敵人、這個 tick 往後最多能退多少 */
+export interface XSpace {
+  hero: Box;
+  enemies: XFoe[];
+  backRoom: number;
 }
 
 /** 主角各動作的 meta（manifest 的 hero/<動作>），出招與跳躍照它的格推進 */
@@ -154,6 +183,8 @@ export interface HeroInput {
   enemyInView: boolean;
   /** 御劍術的飛劍不在場上（刺完飛回、或中止瞬間回到手上）：操控姿勢結束、接劍 */
   swordHome: boolean;
+  /** X 出招期間的周遭（場景照敵人、牆與平台算）；只在 X 出招時呼叫 */
+  xSpace: () => XSpace;
 }
 
 /** 交給物理的結果：vy 是 null 時保留物理自己的垂直速度 */
@@ -431,6 +462,10 @@ function startAttack(h: HeroLogic, move: Move, air: boolean, input: HeroInput): 
   h.state = HeroState.Attack;
   h.landTicks = 0;
   h.attack = { move, air, t: 0, queued: false, queuedSkill: null, landed: false };
+  if (isX(move)) {
+    const planned = HERO.lunge[move];
+    h.attack.xm = { planned, remaining: planned, moved: 0, pushed: 0, mode: 'free', gap: Infinity, targetId: null, modes: [], minGap: Infinity };
+  }
   if (air && isX(move)) {
     h.airAttackUsed = true;
     h.airVy = h.vy * HERO.airSlashDamp;
@@ -534,14 +569,48 @@ function attackOutput(h: HeroLogic, input: HeroInput): HeroOutput {
   // X2、X3 在揮砍期間（預備＋判定）均勻往前，距離照格數換成速度
   const swinging = frame !== undefined && frame.phase !== 'recovery';
   const lunge = swinging ? (HERO.lunge[a.move] / swingTicks(g)) * TICK_HZ : 0;
-  if (a.air && !a.landed) {
-    // 空中：保持出招當下的水平速度再加上往前；揮砍期間垂直速度由邏輯算（重力較小），X2、X3 微幅往上帶，像在空中往前游
-    if (!swinging) return { vx: h.carryVx, vy: null, gravity: true, spawnWave };
+  const inAir = a.air && !a.landed;
+  // 空中保持出招當下的水平速度、地面的滑行，都和往前相加，再一起和前方的敵人保持間距
+  const vx = xMove(h, input, lunge, inAir ? h.facing * h.carryVx : h.slideV, inAir);
+  if (inAir) {
+    // 空中：揮砍期間垂直速度由邏輯算（重力較小），X2、X3 微幅往上帶，像在空中往前游
+    if (!swinging) return { vx, vy: null, gravity: true, spawnWave };
     const lift = (HERO.lift[a.move] / swingTicks(g)) * TICK_HZ;
-    return { vx: h.carryVx + h.facing * lunge, vy: h.airVy - lift, gravity: false, spawnWave };
+    return { vx, vy: h.airVy - lift, gravity: false, spawnWave };
   }
-  // 地面的滑行和往前踏重疊時，兩個速度相加
-  return { vx: h.facing * (h.slideV + lunge), vy: null, gravity: true, spawnWave };
+  return { vx, vy: null, gravity: true, spawnWave };
+}
+
+/**
+ * X 出招期間這個 tick 的水平速度：往前（lunge）加上原本就有的速度（carry，沿著面向，都是 px/s），
+ * 只走到和前方的敵人剩一段間距為止，敵人太近就往後退。地面的滑行被擋住就結束，和撞牆一樣：招式結束後不會再滑進敵人
+ */
+function xMove(h: HeroLogic, input: HeroInput, lunge: number, carry: number, inAir: boolean): number {
+  const s = h.attack!.xm!;
+  const space = input.xSpace();
+  const r = resolveXMove({
+    hero: space.hero,
+    facing: h.facing,
+    enemies: space.enemies,
+    step: lunge / TICK_HZ,
+    extraStep: carry / TICK_HZ,
+    remaining: s.remaining,
+    backRoom: space.backRoom,
+    spacing: X_SPACING.gap,
+    lookaheadMs: X_SPACING.lookaheadMs,
+    maxPushPerTick: X_SPACING.pushSpeed / TICK_HZ,
+  });
+  if (r.mode !== 'free' && !inAir) h.slideV = 0;
+  s.remaining = r.remaining;
+  const along = h.facing * r.dx;
+  if (along > 0) s.moved += along;
+  else s.pushed -= along;
+  s.mode = r.mode;
+  s.gap = r.gap;
+  s.targetId = r.targetId;
+  if (!s.modes.includes(r.mode)) s.modes.push(r.mode);
+  s.minGap = Math.min(s.minGap, r.rawGap);
+  return r.dx * TICK_HZ;
 }
 
 /**

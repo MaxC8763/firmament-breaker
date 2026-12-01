@@ -27,7 +27,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   /** 上一幀有沒有霸體：變了就播破甲或回復的特效 */
   private wasArmored: boolean;
 
-  constructor(scene: Phaser.Scene, manifest: Manifest, kind: EnemyKind, x: number) {
+  /** id：種類加上在這張地圖配置裡的序號（例：heavy3） */
+  constructor(scene: Phaser.Scene, manifest: Manifest, kind: EnemyKind, x: number, readonly id: string) {
     const idle = manifest.groups[`enemies/${kind}/idle`];
     super(scene, x, GROUND_Y, 'art', `enemies/${kind}/idle/${idle.frames?.[0]?.file}`);
     scene.add.existing(this);

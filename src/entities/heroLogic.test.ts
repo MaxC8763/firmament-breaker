@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'vitest';
+import { toWorld } from '../combat/hitbox';
+import type { XFoe } from '../combat/resolveXMove';
+import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup } from '../data/manifest';
-import { DASH, GRAVITY, HERO, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, ticks } from '../data/tuning';
+import { DASH, ENEMIES, GRAVITY, HERO, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, X_SPACING, ticks } from '../data/tuning';
 import { frameOf, type Button } from '../input/input';
 import { activeFrame, casting, cutinProgress, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, tickHero, type HeroLogic, type HeroMoves } from './heroLogic';
 
@@ -125,11 +128,19 @@ class World {
   enemyInView = true;
   /** 御劍術的飛劍不在場上 */
   swordHome = false;
+  /** 會擋主角的敵人（X 出招時保持間距用）；預設是空地 */
+  enemies: XFoe[] = [];
 
   step(held: Button[] = [], pressed: Button[] = []) {
     const onPlatform = this.onGround && this.floorY < 0;
     // 裂空刃只會被牆擋住（測試裡沒有敵人）
     const dashReach = (dir: number) => Math.max(0, Math.min(DASH.distance, dir > 0 ? this.wallRight - this.x : this.x - this.wallLeft));
+    // 往後能退到牆為止
+    const xSpace = () => ({
+      hero: toWorld(hitboxes.hurtbox, this.x, this.y, this.h.facing),
+      enemies: this.enemies,
+      backRoom: this.h.facing > 0 ? this.x - this.wallLeft : this.wallRight - this.x,
+    });
     const out = tickHero(this.h, {
       frame: frameOf(held, pressed),
       onGround: this.onGround,
@@ -139,6 +150,7 @@ class World {
       dashReach,
       enemyInView: this.enemyInView,
       swordHome: this.swordHome,
+      xSpace,
     });
     if (out.dropThrough) this.floorY = 0;
     if (out.vy !== null) this.vy = out.vy;
@@ -734,6 +746,69 @@ describe('X2、X3 往前踏', () => {
     expect(w.h.slideV).toBeGreaterThan(0);
     // X2 的揮砍（預備＋判定）是 3 格＝15 tick
     expect(out.vx).toBeCloseTo(w.h.slideV + (HERO.lunge.x2 / 15) * TICK_HZ);
+  });
+});
+
+describe('X 出招時和前方的敵人保持間距', () => {
+  /** 腳底在 x、hurtbox 半寬 half（小兵 66、重甲兵 88）、高 140 的敵人；vx 是它的水平速度 */
+  const foe = (x: number, half = 66, vx = 0): XFoe => ({ id: `at${x}`, box: { left: x - half, right: x + half, top: -140, bottom: 0 }, vx });
+  /** 主角 hurtbox 前緣（面向右）到敵人近緣的距離 */
+  const gapTo = (w: World, e: XFoe) => e.box.left - toWorld(hitboxes.hurtbox, w.x, w.y, 1).right;
+  const GRUNT_SPEED = ENEMIES.grunt.speed;
+
+  test('往前只走到和前方的敵人剩一段間距為止', () => {
+    const w = new World();
+    // 小兵近緣在 134：主角 hurtbox 前緣是 34，間距 100，比 X2＋X3 的往前（240）短
+    const e = foe(200);
+    w.enemies = [e];
+    w.step([], ['attack']);
+    for (let i = 0; i < 200 && w.h.state === HeroState.Attack; i++) w.step([], i % 4 === 0 && w.h.attack?.move !== 'x3' ? ['attack'] : []);
+    expect(gapTo(w, e)).toBeCloseTo(X_SPACING.gap);
+  });
+
+  test('前方的敵人走近時往後退，每 tick 不超過推力上限，間距不小於設定', () => {
+    const w = new World();
+    // 小兵以 120 px/s 走近，從間距 30 開始；主角只出 X1（不往前）
+    let e = foe(34 + 30 + 66, 66, -GRUNT_SPEED);
+    w.enemies = [e];
+    w.step([], ['attack']);
+    const steps: number[] = [];
+    let minGap = Infinity;
+    while (w.h.state === HeroState.Attack) {
+      const before = w.x;
+      w.step();
+      steps.push(w.x - before);
+      e = foe(e.box.left + 66 - GRUNT_SPEED / TICK_HZ, 66, -GRUNT_SPEED);
+      w.enemies = [e];
+      minGap = Math.min(minGap, gapTo(w, e));
+    }
+    expect(Math.min(...steps)).toBeGreaterThanOrEqual(-X_SPACING.pushSpeed / TICK_HZ - 1e-9);
+    expect(steps.some((s) => s < 0)).toBe(true);
+    expect(minGap).toBeGreaterThanOrEqual(X_SPACING.gap);
+  });
+
+  test('跑＋X 被前方的敵人擋住時滑行結束：招式結束後不再往前滑', () => {
+    const w = new World();
+    runRight(w);
+    // 小兵近緣在主角 hurtbox 前緣前方 60 px：滑行幾個 tick 就到間距
+    const e = foe(w.x + 34 + 60 + 66);
+    w.enemies = [e];
+    w.step([], ['attack']);
+    while (w.h.state === HeroState.Attack) w.step();
+    expect(w.h.slideV).toBe(0);
+    expect(w.h.state).toBe(HeroState.Idle);
+    const stopped = w.x;
+    for (let i = 0; i < 10; i++) w.step();
+    expect(w.x).toBe(stopped);
+    expect(gapTo(w, e)).toBeCloseTo(X_SPACING.gap);
+  });
+
+  test('出招結束後不再保持間距：自己走得進敵人', () => {
+    const w = new World();
+    w.enemies = [foe(34 + X_SPACING.gap + 66)];
+    w.step([], ['attack']);
+    while (w.h.state === HeroState.Attack) w.step();
+    expect(w.step(['right']).vx).toBe(HERO.walkSpeed);
   });
 });
 
