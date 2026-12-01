@@ -311,6 +311,7 @@ export class Stage extends Phaser.Scene {
       dashReach: (dir) => this.dashReach(dir),
       enemyInView: this.enemiesInView().length > 0,
       swordHome: this.sword === null,
+      swordReturning: this.sword?.s.returning === true,
       xSpace: () => this.xSpace(),
     });
     if (out.dropThrough) this.dropY = this.hero.body.bottom;

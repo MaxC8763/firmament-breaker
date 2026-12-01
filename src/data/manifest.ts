@@ -6,8 +6,8 @@ export interface ArtFrame {
   hold: number;
   /** 出招的哪一段；只有 active 的格有攻擊判定 */
   phase?: 'startup' | 'active' | 'recovery';
-  /** 依垂直速度選格的動作（跳躍）裡，這格的用途 */
-  role?: 'takeoff' | 'rise' | 'apex' | 'fall' | 'land';
+  /** 這格的用途：跳躍依垂直速度選格；御劍術的擲劍在出手格（release）放出飛劍、接劍在接住格（catch）顯示劍回到手上 */
+  role?: 'takeoff' | 'rise' | 'apex' | 'fall' | 'land' | 'release' | 'catch';
 }
 
 export interface ArtGroup {

@@ -78,6 +78,10 @@ export interface Attack {
   landed: boolean;
   /** X 連段：和前方的敵人保持間距的位移紀錄 */
   xm?: XMoveStats;
+  /** 御劍術：這次施放已經放出飛劍 */
+  thrown?: boolean;
+  /** 御劍術的接劍：飛劍回到手上的那個 tick（照 t 算），之後顯示接住格 */
+  homeAt?: number;
 }
 
 /** X 連段一招的位移紀錄：往前還剩多少，以及開發模式看的累計 */
@@ -181,8 +185,10 @@ export interface HeroInput {
   dashReach: (dir: 1 | -1) => number;
   /** 畫面內（鏡頭看得到）有不是待死亡的敵人：御劍術才能發動 */
   enemyInView: boolean;
-  /** 御劍術的飛劍不在場上（刺完飛回、或中止瞬間回到手上）：操控姿勢結束、接劍 */
+  /** 御劍術的飛劍不在場上（飛回手上、或中止瞬間回到手上）：接劍顯示接住格 */
   swordHome: boolean;
+  /** 御劍術的飛劍不再攻擊、正在飛回手上：操控姿勢結束，舉手等劍 */
+  swordReturning: boolean;
   /** X 出招期間的周遭（場景照敵人、牆與平台算）；只在 X 出招時呼叫 */
   xSpace: () => XSpace;
 }
@@ -202,7 +208,7 @@ export interface HeroOutput {
   spawnStorm?: boolean;
   /** 爆破疾風斬的斬擊判定開始的那個 tick：生成長條劍氣 */
   spawnBeam?: boolean;
-  /** 御劍術的擲劍做完的那個 tick：從手上放出飛劍 */
+  /** 御劍術的擲劍進入出手格的那個 tick：從手上放出飛劍 */
   throwSword?: boolean;
 }
 
@@ -293,11 +299,27 @@ const KNOCK_SPEED = HERO.knockback / (HERO.hurtMs / 1000);
  */
 function moveFrame(h: HeroLogic, move: Move, t: number): ArtFrame | undefined {
   const g = h.moves[`hero/${move}`];
-  // 御劍術的操控姿勢一直循環，直到飛劍回到手上
+  // 御劍術的操控姿勢一直循環，直到飛劍開始飛回
   if (move === 's_control') return frameAt(g, t % lengthOf(g));
+  if (move === 's_catch') return catchFrame(g, t, h.attack?.homeAt);
   if (move !== 'a_slash') return frameAt(g, t);
   if (t < A_PRE) return g.frames?.[0];
   return frameAt(g, t - A_PRE) ?? (t < A_PRE + phaseTicks(g, ['startup']) + ticks(SUPER_A.beam.lifeMs) ? g.frames?.at(-1) : undefined);
+}
+
+/** 標了這個 role 的那一格；沒有標就是最後一格 */
+const roleFrame = (g: ArtGroup, role: ArtFrame['role']) => g.frames?.find((f) => f.role === role) ?? g.frames?.at(-1);
+
+/**
+ * 接劍：接住格（role: catch）之前的格照順序播，播到它的前一格（手高舉）就停住等劍；
+ * 飛劍回到手上（homeAt）起顯示接住格，停滿它的 hold 就結束
+ */
+function catchFrame(g: ArtGroup, t: number, homeAt: number | undefined): ArtFrame | undefined {
+  const caught = roleFrame(g, 'catch');
+  if (!caught) return undefined;
+  if (homeAt !== undefined) return t - homeAt < caught.hold * ticksPerHold(g) ? caught : undefined;
+  const raise = (g.frames ?? []).slice(0, g.frames!.indexOf(caught));
+  return frameAt({ ...g, frames: raise }, t) ?? raise.at(-1) ?? caught;
 }
 
 /** 這個 tick 是判定的第一格 */
@@ -507,6 +529,8 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
     h.carryVx = 0;
     touchDown(h);
   }
+  // 接劍：第一次看到飛劍回到手上，從這個 tick 起顯示接住格
+  if (a.move === 's_catch' && input.swordHome) a.homeAt ??= a.t;
   const frame = moveFrame(h, a.move, a.t);
   const recovering = !frame || frame.phase === 'recovery';
   const inAir = a.air && !a.landed && !input.onGround;
@@ -529,9 +553,15 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
     h.airVy = Math.min(HERO.maxFallSpeed, h.airVy + (GRAVITY * HERO.airSlashGravity) / TICK_HZ);
   }
   if (next && a.queued && recovering) return startAttack(h, next, inAir, input);
-  // 御劍術：擲劍做完就放出飛劍、換成操控姿勢；飛劍回到手上才接劍
-  if (a.move === 's_throw' && !frame) return { ...switchMove(h, 's_control', input), throwSword: true };
-  if (a.move === 's_control' && input.swordHome) return switchMove(h, 's_catch', input);
+  // 御劍術：擲劍做完時，飛劍已經在飛回或回到手上就接劍，否則換成操控姿勢；操控中飛劍開始飛回就接劍
+  const swordBack = input.swordReturning || input.swordHome;
+  if (a.move === 's_throw' && !frame) return switchMove(h, swordBack ? 's_catch' : 's_control', input);
+  if (a.move === 's_control' && swordBack) return switchMove(h, 's_catch', input);
+  // 擲劍進入出手格的那個 tick 放出飛劍
+  if (a.move === 's_throw' && !a.thrown && frame === roleFrame(h.moves['hero/s_throw'], 'release')) {
+    a.thrown = true;
+    return { ...attackOutput(h, input), throwSword: true };
+  }
   if (frame) return attackOutput(h, input);
 
   h.attack = null;
@@ -546,6 +576,8 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
 /** 同一次施放換到下一個動作（御劍術的擲劍 → 操控 → 接劍） */
 function switchMove(h: HeroLogic, move: Move, input: HeroInput): HeroOutput {
   h.attack = { ...h.attack!, move, t: 0 };
+  // 換成接劍時飛劍已經回到手上：直接顯示接住格
+  if (move === 's_catch' && input.swordHome) h.attack.homeAt = 0;
   return attackOutput(h, input);
 }
 
