@@ -119,12 +119,14 @@ export const SUPER_S = {
   hitstopMs: 50,
   maxHits: 10,
   overshoot: 160,
-  /** 飛劍的速度（px/s，一開始 1800 的 1.5 倍）；總時間超過 maxMs 就中止，劍瞬間回到手上 */
-  speed: 2700,
+  /** 飛劍的速度（px/s，每個 tick 90 px）；總時間超過 maxMs 就中止，劍瞬間回到手上 */
+  speed: 5400,
   maxMs: 3000,
+  /** 轉向時的十字閃光：growMs 內從 fromScale 放到 1 倍，同時從 -spinDeg 順時針轉到 0°（正十字）；之後 fadeMs 淡出 */
+  flash: { growMs: 150, fadeMs: 150, fromScale: 0.2, spinDeg: 90 },
   /**
    * 手的位置（相對腳底，x 往面向的前方、y 往上，px）：throw＝擲劍出手格的手，飛劍從這裡出發；
-   * catch＝接住格裡那把劍的中心，飛劍飛回這裡，劍柄正好落在高舉的手上。空中版的圖另有一組
+   * catch＝接住格裡那把劍的中心，飛劍飛回這裡。空中版的圖另有一組
    */
   hands: {
     ground: { throw: { x: 89, y: 135 }, catch: { x: 15, y: 210 } },
@@ -164,8 +166,8 @@ export const SLASH = {
   hitstopMs: 60,
 };
 
-/** 音效：同一個攻擊實例的命中音效至少隔這麼久才再播 */
-export const SOUND = { hitGapMs: 80 };
+/** 音效：同一個攻擊實例的命中音效至少隔 hitGapMs 才再播；暴風圈都消失後，風聲在 windFadeMs 內淡出 */
+export const SOUND = { hitGapMs: 80, windFadeMs: 150 };
 
 /** 地圖上的道具：碰到就吃掉，超過上限的部分捨去 */
 export const ITEM = { hp: 300, mp: 100 };

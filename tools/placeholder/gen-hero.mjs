@@ -568,6 +568,35 @@ function stormSVG(angle) {
   return s;
 }
 
+/** S 飛劍轉向的十字閃光：白色亮點加淡藍光暈、細長的十字光芒、外圈一道淡藍光圈（圈內很淡的藍）；256×256，pivot＝中心 */
+function flashSVG() {
+  const c = 128, ray = 120, ring = 52, deep = '#4cc3e6';
+  const blur = (id, sd) => `<filter id="${id}" filterUnits="userSpaceOnUse" x="0" y="0" width="256" height="256"><feGaussianBlur stdDeviation="${sd}"/></filter>`;
+  const fade = (id, vertical) =>
+    `<linearGradient id="${id}" x1="0" y1="0" x2="${vertical ? 0 : 1}" y2="${vertical ? 1 : 0}">` +
+    [[0, COL.glow, 0], [0.3, '#e8fbff', 0.75], [0.5, '#ffffff', 1], [0.7, '#e8fbff', 0.75], [1, COL.glow, 0]]
+      .map(([o, col, a]) => `<stop offset="${o}" stop-color="${col}" stop-opacity="${a}"/>`).join('') +
+    `</linearGradient>`;
+  // 細長的菱形：從中心往兩端變細
+  const rays = (half) => [
+    poly([[c - ray, c], [c, c - half], [c + ray, c], [c, c + half]], true),
+    poly([[c, c - ray], [c + half, c], [c, c + ray], [c - half, c]], true),
+  ];
+  const [glowH, glowV] = rays(9);
+  const [lineH, lineV] = rays(3.5);
+  return (
+    `<defs>${blur('soft', 3)}${fade('fadeH', false)}${fade('fadeV', true)}` +
+    `<radialGradient id="core"><stop offset="0" stop-color="#ffffff"/><stop offset="0.2" stop-color="#ffffff" stop-opacity="0.9"/>` +
+    `<stop offset="0.5" stop-color="${COL.glow}" stop-opacity="0.4"/><stop offset="1" stop-color="${COL.fxLine}" stop-opacity="0"/></radialGradient></defs>` +
+    `<circle cx="${c}" cy="${c}" r="${ring}" fill="${COL.fxLine}" fill-opacity="0.12"/>` +
+    `<circle cx="${c}" cy="${c}" r="${ring}" fill="none" stroke="${deep}" stroke-width="6" stroke-opacity="0.85" filter="url(#soft)"/>` +
+    `<circle cx="${c}" cy="${c}" r="${ring}" fill="none" stroke="#e8fbff" stroke-width="2"/>` +
+    `<path d="${glowH}" fill="${deep}" fill-opacity="0.6" filter="url(#soft)"/><path d="${glowV}" fill="${deep}" fill-opacity="0.6" filter="url(#soft)"/>` +
+    `<path d="${lineH}" fill="url(#fadeH)"/><path d="${lineV}" fill="url(#fadeV)"/>` +
+    `<circle cx="${c}" cy="${c}" r="44" fill="url(#core)"/>`
+  );
+}
+
 /** A 的長條劍氣：start（靠主角）＋ mid（可無縫重複）＋ end（遠端圓頭）；高 240，pivot＝左側中點 */
 function beamSVG(part) {
   const W = part === 'mid' ? 256 : 128;
@@ -699,6 +728,7 @@ async function main() {
     x3_wave: { canvas: [256, 256], pivot: [128, 128], loop: true, frames: [waveSVG(0), waveSVG(1)] },
     d_storm: { canvas: [320, 320], pivot: [160, 160], loop: true, frames: [0, 40, 80].map(stormSVG) },
     s_sword: { canvas: [192, 48], pivot: [96, 24], loop: false, frames: [swordSVG([40, 24], 90)] },
+    s_flash: { canvas: [256, 256], pivot: [128, 128], loop: false, frames: [flashSVG()] },
   };
   const fxPngs = {};
   for (const [name, e] of Object.entries(effects)) {
