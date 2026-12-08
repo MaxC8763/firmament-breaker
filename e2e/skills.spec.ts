@@ -179,11 +179,12 @@ test('畫面內沒有敵人時按 S：不發動、不扣 MP', async ({ page }) =
 });
 
 test('畫面內有敵人時按 S：出手格放出飛劍，在畫面內的敵人之間來回刺到都倒下，再朝著飛行方向飛回高舉的手上', async ({ page }) => {
-  // 第 1 張：主角（無敵）站在 2000，鏡頭跟過去後畫面裡有 1600、2400 兩隻小兵
+  // 第 1 張：主角（無敵）站在 2250，鏡頭跟過去後畫面裡有 1600、2400 兩隻小兵，3300 那隻在畫面外。
+  // 2400 那隻會追過來；1600 那隻在追擊範圍外不動，飛劍最後一下刺它，飛回超過 7 個 tick：一幀最多跑 6 個 tick，逐幀取樣一定看得到飛回
   const CATCH = SUPER_S.hands.ground.catch;
   await pressOnce(page, '3', 's.hero.invincible');
   await pressOnce(page, 'Backquote', '!s.devShown');
-  await game(page, 'placeHero(2000)');
+  await game(page, 'placeHero(2250)');
   await until(page, 's.cameraX > 1000');
   await pressOnce(page, '1', 's.hero.mp === 300');
   await watch(page, `
@@ -209,7 +210,8 @@ test('畫面內有敵人時按 S：出手格放出飛劍，在畫面內的敵人
         // 主角晚一個 tick 才知道劍在飛回：看飛回的最後一幀
         r.lastMove = s.hero.move;
       }
-      if (!r.shot && s.sword.hits === 0 && Math.abs(s.sword.x - s.hero.x) > 200) {
+      // 飛劍離主角 200 px 以上的第一幀定格截圖。不限第一下刺中前：每個 tick 飛 90 px，刺中前只有一兩個 tick，畫面忙時一幀跑兩個 tick 會取樣不到
+      if (!r.shot && Math.abs(s.sword.x - s.hero.x) > 200) {
         r.shot = true;
         return window.__game.pause();
       }
