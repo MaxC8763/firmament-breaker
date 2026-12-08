@@ -122,6 +122,8 @@ export const SUPER_S = {
   /** 飛劍的速度（px/s，一開始 1800 的 1.5 倍）；總時間超過 maxMs 就中止，劍瞬間回到手上 */
   speed: 2700,
   maxMs: 3000,
+  /** 轉向時的十字閃光：growMs 內從 fromScale 放到 1 倍，同時從 -spinDeg 順時針轉到 0°（正十字）；之後 fadeMs 淡出 */
+  flash: { growMs: 150, fadeMs: 150, fromScale: 0.2, spinDeg: 90 },
   /**
    * 手的位置（相對腳底，x 往面向的前方、y 往上，px）：throw＝擲劍出手格的手，飛劍從這裡出發；
    * catch＝接住格裡那把劍的中心，飛劍飛回這裡，劍柄正好落在高舉的手上。空中版的圖另有一組

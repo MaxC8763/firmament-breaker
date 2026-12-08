@@ -73,6 +73,8 @@ export interface FlyingSword {
 export const HIT_EVENT = 'hit';
 /** 播音效時發給開發模式的事件：(音效的鍵) */
 export const SOUND_EVENT = 'sound';
+/** 飛劍轉向時十字閃光的圖（atlas 的格名） */
+export const FLASH_FRAME = 'effects/s_flash/s_flash_00';
 
 /** 音效（assets/sfx/ 的檔名）：斬擊命中、多段命中（劍氣、暴風圈、長條劍氣共用）、技能與事件 */
 export type Sfx = 'hit' | 'multi_hit' | 'dash' | 'super' | 'armor_break' | 'armor_recover' | 'gunner_shot' | 'reflect' | 'pickup' | 'door';
@@ -593,15 +595,19 @@ export class Stage extends Phaser.Scene {
     }
   }
 
-  /** 飛劍轉向時的十字閃光：程式畫的四角星，放大再淡出 */
+  /** 飛劍轉向時的十字閃光：一邊放大一邊轉到正十字，放到最大後淡出 */
   private crossFlash(x: number, y: number) {
-    const v = (px: number, py: number) => new Phaser.Math.Vector2(px, py);
-    const g = this.add.graphics({ x, y }).setDepth(this.sword!.sprite.depth + 1);
-    g.fillStyle(0xffffff, 0.95);
-    g.fillPoints([v(0, -64), v(10, 0), v(0, 64), v(-10, 0)], true);
-    g.fillPoints([v(-64, 0), v(0, -10), v(64, 0), v(0, 10)], true);
-    g.fillStyle(0xbfe8ff).fillCircle(0, 0, 12);
-    this.tweens.add({ targets: g, scale: { from: 0.4, to: 1.3 }, alpha: { from: 1, to: 0 }, duration: 180, onComplete: () => g.destroy() });
+    const { growMs, fadeMs, fromScale, spinDeg } = SUPER_S.flash;
+    // tween 從下一幀才開始套值：先設好起始的大小與角度，第一幀才不會是全尺寸的正十字
+    const flash = this.add.image(x, y, 'art', FLASH_FRAME).setScale(fromScale).setAngle(-spinDeg).setDepth(this.sword!.sprite.depth + 1);
+    this.tweens.chain({
+      targets: flash,
+      tweens: [
+        { targets: flash, scale: 1, angle: 0, duration: growMs, ease: 'Cubic.easeOut' },
+        { targets: flash, alpha: 0, duration: fadeMs },
+      ],
+      onComplete: () => flash.destroy(),
+    });
   }
 
   /** 飛劍碰到敵方彈丸的範圍：照劍水平時的框，不跟著角度轉 */

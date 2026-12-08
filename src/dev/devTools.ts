@@ -9,7 +9,7 @@ import type { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { cutinProgress, heroView, HeroState, phaseOf, type Attack, type XMoveStats } from '../entities/heroLogic';
 import { CREDITS_KEY } from '../scenes/Pause';
-import { HIT_EVENT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
+import { FLASH_FRAME, HIT_EVENT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
 const COLOR = { hurtbox: 0x2f7bff, attack: 0xff3040, wave: 0xff9a1f, enemyAttack: 0x9b30ff, cross: 0xe0218a };
@@ -63,6 +63,8 @@ export interface GameState {
    * to＝現在飛向的點（目標敵人的刺擊點，飛回時是接住格裡那把劍的位置），穿過敵人的途中是 null；rotation＝圖的角度（弧度）
    */
   sword: { x: number; y: number; returning: boolean; hits: number; to: { x: number; y: number } | null; rotation: number } | null;
+  /** 畫面上的十字閃光（飛劍轉向的位置），依出現的先後排；angle 是度 */
+  flashes: { x: number; y: number; scale: number; angle: number; alpha: number }[];
   /** 飛行中的劍氣，x 是世界座標，fromX 是生成時的 x */
   waves: { x: number; y: number; fromX: number }[];
   /** 這一局生成過幾道劍氣 */
@@ -280,6 +282,9 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
           to: scene.sword.s.returning ? scene.hand('catch') : scene.sword.s.target && { x: scene.sword.s.target.x, y: scene.sword.s.target.y },
           rotation: scene.sword.sprite.rotation,
         },
+        flashes: scene.children.list
+          .filter((o): o is Phaser.GameObjects.Image => o instanceof Phaser.GameObjects.Image && o.frame.name === FLASH_FRAME)
+          .map((f) => ({ x: f.x, y: f.y, scale: f.scale, angle: f.angle, alpha: f.alpha })),
         waves: scene.waves.map((w) => ({ x: w.sprite.x, y: w.sprite.y, fromX: w.fromX })),
         wavesSpawned: scene.wavesSpawned,
         devShown: shown,

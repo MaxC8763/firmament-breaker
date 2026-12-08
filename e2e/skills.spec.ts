@@ -242,7 +242,8 @@ test('畫面內有敵人時按 S：出手格放出飛劍，在畫面內的敵人
 });
 
 test('畫面內只有一隻敵人：飛劍刺中後穿過去、折返再刺，來回刺同一隻', async ({ page }) => {
-  // 第 1 張的入口：畫面裡只有 1600 那隻小兵，HP 120、每刺一下 40，要刺 3 下。第 1 下穿過去、轉向閃十字光的那一幀定格截圖
+  // 第 1 張的入口：畫面裡只有 1600 那隻小兵，HP 120、每刺一下 40，要刺 3 下。第 1 下穿過去、轉向閃十字光的那一幀定格截圖。
+  // 飛劍只在轉向那個 tick 停在轉向點，畫面忙的時候一幀會跑兩個 tick，會取樣不到；十字閃光出在轉向點、會留在畫面上一陣子，所以看閃光
   await pressOnce(page, 'Backquote', '!s.devShown');
   await pressOnce(page, '1', 's.hero.mp === 300');
   await watch(page, `
@@ -257,13 +258,13 @@ test('畫面內只有一隻敵人：飛劍刺中後穿過去、折返再刺，�
     if (s.sword) {
       r.thrown = true;
       r.hits = Math.max(r.hits ?? 0, s.sword.hits);
-      // 第 1 下從左邊刺進去、穿到右邊；折返的第 2 下穿到左邊
-      if (s.sword.hits >= 1 && s.sword.x > r.gx + 100) r.right = true;
-      if (r.right && s.sword.hits >= 2 && s.sword.x < r.gx - 100) r.left = true;
-      if (!r.shot && s.sword.hits === 1 && s.sword.x > r.gx + ${SUPER_S.overshoot - 1}) {
-        r.shot = true;
-        return window.__game.pause();
-      }
+    }
+    // 第 1 下從左邊刺進去、穿到右邊轉向；折返的第 2 下穿到左邊轉向
+    if (s.flashes.some((f) => f.x > r.gx + 100)) r.right = true;
+    if (r.right && s.flashes.some((f) => f.x < r.gx - 100)) r.left = true;
+    if (!r.shot && s.flashes.length) {
+      r.shot = true;
+      return window.__game.pause();
     }
     if (r.thrown && !s.sword && s.hero.move === null) r.done = true;
   `);
@@ -278,6 +279,55 @@ test('畫面內只有一隻敵人：飛劍刺中後穿過去、折返再刺，�
   expect(r.hits).toBe(3);
   expect(r.right).toBe(true);
   expect(r.left).toBe(true);
+});
+
+test('飛劍轉向時的十字閃光：一邊放大一邊轉，放到最大時是正十字，之後淡出消失', async ({ page }) => {
+  // 第 1 張的入口：畫面裡只有 1600 那隻小兵，飛劍會轉向好幾次。每幀記錄第一道閃光，放到最大時定格截圖
+  await pressOnce(page, 'Backquote', '!s.devShown');
+  await pressOnce(page, '1', 's.hero.mp === 300');
+  await watch(page, `
+    const press = ${PRESS};
+    if (!r.pressed) {
+      r.pressed = true;
+      r.frames = [];
+      return press('s', 'KeyS', 83);
+    }
+    const f = s.flashes[0];
+    if (r.gone || (!f && !r.frames.length)) return;
+    // 第一道消失後，[0] 換成較晚出現的（還在放大，或比較不透明）：進度倒退就是第一道已經消失
+    const p = f && (f.scale < 0.999 ? f.scale : 2 - f.alpha);
+    if (!f || p < r.p) return void (r.gone = true);
+    r.p = p;
+    r.frames.push({ scale: f.scale, angle: f.angle, alpha: f.alpha });
+    if (!r.shot && f.scale >= 0.999) {
+      r.shot = true;
+      return window.__game.pause();
+    }
+  `);
+  await untilRec(page, 'r.shot');
+  await until(page, 's.paused');
+  await page.screenshot({ path: shotPath('skills-sword-flash') });
+  await resumeGame(page);
+  await untilRec(page, 'r.gone');
+  const { frames } = await rec(page);
+  const grow = frames.filter((f: any) => f.scale < 0.999);
+  const full = frames.filter((f: any) => f.scale >= 0.999);
+  console.log(`第一道閃光 ${frames.length} 幀：放大 ${grow.length} 幀（角度 ${grow.map((f: any) => Math.round(f.angle)).join('、')}），放到最大之後 ${full.length} 幀`);
+  // 剛出現時還很小，不會先閃一幀全尺寸
+  expect(frames[0].scale).toBeLessThan(0.5);
+  // 放大時角度小於 0，一路往 0 轉
+  expect(grow.length).toBeGreaterThanOrEqual(1);
+  for (const [i, f] of grow.entries()) {
+    expect(f.angle).toBeLessThan(0);
+    if (i > 0) expect(f.angle).toBeGreaterThanOrEqual(grow[i - 1].angle);
+  }
+  // 放到最大時是正十字，之後不再轉，只淡出
+  expect(full.length).toBeGreaterThanOrEqual(2);
+  for (const [i, f] of full.entries()) {
+    expect(Math.abs(f.angle)).toBeLessThanOrEqual(0.5);
+    if (i > 0) expect(f.alpha).toBeLessThanOrEqual(full[i - 1].alpha);
+  }
+  expect(full.at(-1).alpha).toBeLessThan(1);
 });
 
 test('XXX 打小兵：斬擊命中音效有播；劍氣的多段命中音效，相鄰兩次至少隔 5 tick', async ({ page }) => {
