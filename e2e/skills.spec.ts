@@ -178,7 +178,7 @@ test('畫面內沒有敵人時按 S：不發動、不扣 MP', async ({ page }) =
   expect((await state(page)).hero.mp).toBe(300);
 });
 
-test('畫面內有敵人時按 S：出手格放出飛劍，在畫面內的敵人之間來回刺到都倒下，再劍柄朝前飛回高舉的手上', async ({ page }) => {
+test('畫面內有敵人時按 S：出手格放出飛劍，在畫面內的敵人之間來回刺到都倒下，再朝著飛行方向飛回高舉的手上', async ({ page }) => {
   // 第 1 張：主角（無敵）站在 2000，鏡頭跟過去後畫面裡有 1600、2400 兩隻小兵
   const CATCH = SUPER_S.hands.ground.catch;
   await pressOnce(page, '3', 's.hero.invincible');
@@ -204,7 +204,7 @@ test('畫面內有敵人時按 S：出手格放出飛劍，在畫面內的敵人
         r.retFrames = (r.retFrames ?? 0) + 1;
         const to = s.sword.to;
         r.toErr = Math.max(r.toErr ?? 0, Math.abs(to.x - (s.hero.x + s.hero.facing * ${CATCH.x})), Math.abs(to.y - (s.hero.y - ${CATCH.y})));
-        const d = s.sword.rotation - Math.atan2(to.y - s.sword.y, to.x - s.sword.x) - Math.PI;
+        const d = s.sword.rotation - Math.atan2(to.y - s.sword.y, to.x - s.sword.x);
         r.rotErr = Math.max(r.rotErr ?? 0, Math.abs(Math.atan2(Math.sin(d), Math.cos(d))));
         // 主角晚一個 tick 才知道劍在飛回：看飛回的最後一幀
         r.lastMove = s.hero.move;
@@ -232,7 +232,7 @@ test('畫面內有敵人時按 S：出手格放出飛劍，在畫面內的敵人
   expect(r.done.alive).toBe(r.total - r.inView);
   // 出手格就放出飛劍：第一次看到飛劍時還在擲劍
   expect(r.firstMove).toBe('s_throw');
-  // 飛回：往接劍點飛、劍柄朝前（劍的角度和飛行方向差 180°），主角舉手等劍
+  // 飛回：往接劍點飛、劍的角度和飛行方向相同，主角舉手等劍
   expect(r.toErr).toBeLessThanOrEqual(1);
   expect(r.rotErr).toBeLessThan(Math.PI / 90);
   expect(r.lastMove).toBe('s_catch');

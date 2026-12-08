@@ -574,8 +574,8 @@ export class Stage extends Phaser.Scene {
   }
 
   /**
-   * 飛劍一個 tick：直線飛向目前的目標、劍尖朝飛行方向；刺中只打這個目標（每下停頓一下），穿過去一段後閃十字光、轉向下一個目標。
-   * 刺滿次數或敵人都死了就以同樣的速度飛回手上：劍柄朝前，終點是接住格裡那把劍的位置；超過時間上限就中止，劍瞬間回到手上
+   * 飛劍一個 tick：直線飛向目前的目標，一律朝著飛行方向；刺中只打這個目標（每下停頓一下），穿過去一段後閃十字光、轉向下一個目標。
+   * 刺滿次數或敵人都死了就以同樣的速度飛回手上，終點是接住格裡那把劍的位置；超過時間上限就中止，劍瞬間回到手上
    */
   private tickSword() {
     if (!this.sword) return;
@@ -588,7 +588,7 @@ export class Stage extends Phaser.Scene {
       this.sword = null;
       return;
     }
-    sprite.setPosition(s.x, s.y).setRotation(Math.atan2(s.dy, s.dx) + (s.returning ? Math.PI : 0));
+    sprite.setPosition(s.x, s.y).setRotation(Math.atan2(s.dy, s.dx));
     if (event === 'turn') this.crossFlash(s.x, s.y);
     if (event === 'hit' && this.strikeEnemy(attack, s.last!.e, Math.sign(s.dx) || this.hero.logic.facing) === 'damage') {
       this.hitstop = ticks(MOVE_HIT.s_control.hitstopMs);
