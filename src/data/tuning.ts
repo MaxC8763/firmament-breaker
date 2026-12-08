@@ -166,8 +166,8 @@ export const SLASH = {
   hitstopMs: 60,
 };
 
-/** 音效：同一個攻擊實例的命中音效至少隔這麼久才再播 */
-export const SOUND = { hitGapMs: 80 };
+/** 音效：同一個攻擊實例的命中音效至少隔 hitGapMs 才再播；暴風圈都消失後，風聲在 windFadeMs 內淡出 */
+export const SOUND = { hitGapMs: 80, windFadeMs: 150 };
 
 /** 地圖上的道具：碰到就吃掉，超過上限的部分捨去 */
 export const ITEM = { hp: 300, mp: 100 };

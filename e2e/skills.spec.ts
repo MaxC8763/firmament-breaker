@@ -112,6 +112,30 @@ test('暴風圈對同一隻小兵造成多段傷害', async ({ page }) => {
   await resumeGame(page);
 });
 
+test('暴風圈的風聲：有暴風圈就循環播放，暫停選單打開時停住、關掉接著播；暴風圈消失後停止，換地圖時也停止', async ({ page }) => {
+  await pressOnce(page, '3', 's.hero.invincible');
+  await pressOnce(page, '1', 's.hero.mp === 300');
+  await pressOnce(page, 'd', "s.storms.length > 0 && s.wind === 'playing'");
+  await pressOnce(page, 'Escape', "s.paused && s.wind === 'paused'");
+  await pressOnce(page, 'Escape', "!s.paused && s.wind === 'playing'");
+  // 暴風圈消失到風聲停止，用遊戲的 tick 算：機器忙時一幀會跑好幾個 tick，牆上的時間不準
+  await watch(page, `
+    if (r.goneTick === undefined && s.storms.length === 0) r.goneTick = s.tick;
+    if (r.goneTick !== undefined && r.silentTick === undefined && s.wind === null) r.silentTick = s.tick;
+  `);
+  await untilRec(page, 'r.silentTick !== undefined');
+  const r = await rec(page);
+  console.log(`暴風圈消失後 ${r.silentTick - r.goneTick} tick 風聲停止`);
+  // 300 ms 內（18 tick）：淡出 150 ms（9 tick），加上逐幀取樣最多晚看到幾個 tick
+  expect(r.silentTick - r.goneTick).toBeLessThanOrEqual(18);
+
+  // 再放一次 D，暴風圈還在的時候換地圖：風聲跟著停
+  await pressOnce(page, 'd', "s.storms.length > 0 && s.wind === 'playing'");
+  await game(page, 'enter(1)');
+  await until(page, 's.map === 1');
+  expect((await state(page)).wind).toBeNull();
+});
+
 test('MP 不足時按 A：不發動，MP 沒有變少', async ({ page }) => {
   const before = await state(page);
   expect(before.hero.mp).toBeLessThan(300);
@@ -178,7 +202,7 @@ test('畫面內沒有敵人時按 S：不發動、不扣 MP', async ({ page }) =
   expect((await state(page)).hero.mp).toBe(300);
 });
 
-test('畫面內有敵人時按 S：出手格放出飛劍，在畫面內的敵人之間來回刺到都倒下，再朝著飛行方向飛回高舉的手上', async ({ page }) => {
+test('畫面內有敵人時按 S：出手格放出飛劍，在畫面內的敵人之間來回刺到都倒下（刺中播刺擊音效），再朝著飛行方向飛回高舉的手上', async ({ page }) => {
   // 第 1 張：主角（無敵）站在 2250，鏡頭跟過去後畫面裡有 1600、2400 兩隻小兵，3300 那隻在畫面外。
   // 2400 那隻會追過來；1600 那隻在追擊範圍外不動，飛劍最後一下刺它，飛回超過 7 個 tick：一幀最多跑 6 個 tick，逐幀取樣一定看得到飛回
   const CATCH = SUPER_S.hands.ground.catch;
@@ -193,6 +217,7 @@ test('畫面內有敵人時按 S：出手格放出飛劍，在畫面內的敵人
       r.pressed = true;
       r.inView = s.enemies.filter((e) => e.x > s.cameraX && e.x < s.cameraX + 1920).length;
       r.total = s.enemies.length;
+      r.multiBefore = (s.sounds.multi_hit ?? []).length;
       return press('s', 'KeyS', 83);
     }
     if (s.sword) {
@@ -217,7 +242,9 @@ test('畫面內有敵人時按 S：出手格放出飛劍，在畫面內的敵人
       }
     }
     if (r.thrown && !s.sword && s.hero.frame.endsWith('/s_catch_02')) r.caught = true;
-    if (r.thrown && !s.sword && s.hero.move === null && !r.done) r.done = { alive: s.enemies.filter((e) => e.hp > 0).length };
+    if (r.thrown && !s.sword && s.hero.move === null && !r.done) {
+      r.done = { alive: s.enemies.filter((e) => e.hp > 0).length, stab: (s.sounds.stab ?? []).length, multi: (s.sounds.multi_hit ?? []).length };
+    }
   `);
   await untilRec(page, 'r.shot');
   await until(page, 's.paused');
@@ -226,12 +253,15 @@ test('畫面內有敵人時按 S：出手格放出飛劍，在畫面內的敵人
   await untilRec(page, 'r.done');
   const r = await rec(page);
   console.log(
-    `畫面裡 ${r.inView} 隻，飛劍刺了 ${r.hits} 下；飛回 ${r.retFrames} 幀，終點誤差 ${r.toErr} px、角度誤差 ${((r.rotErr * 180) / Math.PI).toFixed(2)}°`,
+    `畫面裡 ${r.inView} 隻，飛劍刺了 ${r.hits} 下、刺擊音效 ${r.done.stab} 次；飛回 ${r.retFrames} 幀，終點誤差 ${r.toErr} px、角度誤差 ${((r.rotErr * 180) / Math.PI).toFixed(2)}°`,
   );
   expect(r.inView).toBeGreaterThanOrEqual(2);
   expect(r.hits).toBeGreaterThanOrEqual(r.inView);
   expect(r.returning).toBe(true);
   expect(r.done.alive).toBe(r.total - r.inView);
+  // 刺中播刺擊音效，不播多段命中的
+  expect(r.done.stab).toBeGreaterThan(0);
+  expect(r.done.multi).toBe(r.multiBefore);
   // 出手格就放出飛劍：第一次看到飛劍時還在擲劍
   expect(r.firstMove).toBe('s_throw');
   // 飛回：往接劍點飛、劍的角度和飛行方向相同，主角舉手等劍

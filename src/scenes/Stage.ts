@@ -76,8 +76,10 @@ export const SOUND_EVENT = 'sound';
 /** 飛劍轉向時十字閃光的圖（atlas 的格名） */
 export const FLASH_FRAME = 'effects/s_flash/s_flash_00';
 
-/** 音效（assets/sfx/ 的檔名）：斬擊命中、多段命中（劍氣、暴風圈、長條劍氣共用）、技能與事件 */
-export type Sfx = 'hit' | 'multi_hit' | 'dash' | 'super' | 'armor_break' | 'armor_recover' | 'gunner_shot' | 'reflect' | 'pickup' | 'door';
+/** 音效（assets/sfx/ 的檔名）：斬擊命中、多段命中（劍氣、暴風圈、長條劍氣共用）、飛劍刺中、暴風圈的風聲、技能與事件 */
+export type Sfx = 'hit' | 'multi_hit' | 'stab' | 'storm' | 'dash' | 'super' | 'armor_break' | 'armor_recover' | 'gunner_shot' | 'reflect' | 'pickup' | 'door';
+/** 音效管理器建立的音效（瀏覽器支援哪一種就是哪一種） */
+type GameSound = Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound | Phaser.Sound.NoAudioSound;
 
 const TICK_MS = 1000 / TICK_HZ;
 /** 卡頓後最多補多少時間，避免一次補跑太多 tick */
@@ -137,6 +139,10 @@ export class Stage extends Phaser.Scene {
   /** 飛行中的彈丸：敵方的，和被主角反射的 */
   bullets: { p: Projectile; sprite: Phaser.GameObjects.Sprite }[];
   storms: Storm[];
+  /** 暴風圈的風聲：場上有暴風圈時循環播放的那一個 */
+  private wind: GameSound | null;
+  /** 淡出中的風聲：left＝還剩幾個 tick，到 0 就清掉 */
+  private fadingWinds: { sound: GameSound; left: number }[];
   beams: Beam[];
   sword: FlyingSword | null;
   /** 正在出的招和它的攻擊實例；換招時舊的實例結束。stopped＝這一招已經因為造成傷害停頓過 */
@@ -185,6 +191,8 @@ export class Stage extends Phaser.Scene {
     this.wavesSpawned = 0;
     this.bullets = [];
     this.storms = [];
+    this.wind = null;
+    this.fadingWinds = [];
     this.beams = [];
     this.sword = null;
     this.slash = null;
@@ -255,12 +263,21 @@ export class Stage extends Phaser.Scene {
       this.scene.launch('Pause');
       this.scene.pause();
     });
+    // 風聲跟著關卡停住、繼續。不用 pauseAll：從暫停選單重來不會有 RESUME，其他音效會一直停著
+    const onPause = () => this.sound.getAll('storm').forEach((s) => s.pause());
     const onResume = () => {
       this.elapsed = 0;
       this.pressed = noButtons();
+      this.sound.getAll('storm').forEach((s) => s.resume());
     };
+    this.events.on(Phaser.Scenes.Events.PAUSE, onPause);
     this.events.on(Phaser.Scenes.Events.RESUME, onResume);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off(Phaser.Scenes.Events.RESUME, onResume));
+    // 死亡重來、換地圖、從關卡開頭重來：風聲連同淡出中的一起清掉
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.events.off(Phaser.Scenes.Events.PAUSE, onPause);
+      this.events.off(Phaser.Scenes.Events.RESUME, onResume);
+      this.sound.removeByKey('storm');
+    });
 
     if (import.meta.env.DEV) installDevTools(this, manifest);
 
@@ -340,6 +357,7 @@ export class Stage extends Phaser.Scene {
     this.moveWaves();
     this.resolveHits();
     this.tickStorms();
+    this.tickWind();
     this.tickBeams();
     this.tickSword();
     this.moveBullets();
@@ -406,6 +424,8 @@ export class Stage extends Phaser.Scene {
   /** 關卡完成：關卡停住，畫面中央顯示完成與再玩一次的提示 */
   private finish() {
     this.complete = true;
+    // 之後不再跑 tick，風聲連同淡出中的一起清掉
+    this.sound.removeByKey('storm');
     const { width, height } = this.scale;
     this.add.graphics().setScrollFactor(0).setDepth(950).fillStyle(0x000000, 0.55).fillRect(0, 0, width, height);
     const text = (y: number, s: string, size: number) =>
@@ -590,7 +610,7 @@ export class Stage extends Phaser.Scene {
     }
     sprite.setPosition(s.x, s.y).setRotation(Math.atan2(s.dy, s.dx));
     if (event === 'turn') this.crossFlash(s.x, s.y);
-    if (event === 'hit' && this.strikeEnemy(attack, s.last!.e, Math.sign(s.dx) || this.hero.logic.facing) === 'damage') {
+    if (event === 'hit' && this.strikeEnemy(attack, s.last!.e, Math.sign(s.dx) || this.hero.logic.facing, 'stab') === 'damage') {
       this.hitstop = ticks(MOVE_HIT.s_control.hitstopMs);
     }
   }
@@ -628,12 +648,12 @@ export class Stage extends Phaser.Scene {
 
   /**
    * 攻擊實例接觸一隻雜兵：段數上限與判定間隔內才造成傷害、回 MP；dir 是擊退方向。
-   * 命中（含超過段數上限的接觸）播命中音效，同一個攻擊實例至少隔 80 ms
+   * 命中（含超過段數上限的接觸）播命中音效，同一個攻擊實例至少隔 80 ms：sound 沒給就照段數上限選斬擊或多段命中
    */
-  private strikeEnemy(attack: AttackInstance, e: Enemy, dir: number): HitResult {
+  private strikeEnemy(attack: AttackInstance, e: Enemy, dir: number, sound?: Sfx): HitResult {
     const { result, mp } = strike(attack, e.logic, this.hero.logic.tick);
     if (result === 'none') return result;
-    if (hitSoundDue(attack, this.hero.logic.tick, ticks(SOUND.hitGapMs))) this.sfx(attack.spec.maxHits > 1 ? 'multi_hit' : 'hit');
+    if (hitSoundDue(attack, this.hero.logic.tick, ticks(SOUND.hitGapMs))) this.sfx(sound ?? (attack.spec.maxHits > 1 ? 'multi_hit' : 'hit'));
     this.hero.logic.mp = addMp(this.hero.logic.mp, mp);
     hurtEnemy(e.logic, dir, result === 'damage');
     e.flash();
@@ -696,6 +716,30 @@ export class Stage extends Phaser.Scene {
       s.attack.ended = true;
     }
     this.storms = this.storms.filter((s) => !s.attack.ended);
+  }
+
+  /**
+   * 風聲：場上有暴風圈就循環播放（同時有好幾個也只播一個）；最後一個消失時淡出，淡完就清掉，之後再放 D 就開新的。
+   * 淡出跟著 tick 走、不用 tween：tween 照牆上的時間跑，機器忙的時候和遊戲時間差很多
+   */
+  private tickWind() {
+    const fadeTicks = ticks(SOUND.windFadeMs);
+    this.fadingWinds = this.fadingWinds.filter((f) => {
+      if (--f.left > 0) {
+        f.sound.volume = f.left / fadeTicks;
+        return true;
+      }
+      f.sound.destroy();
+      return false;
+    });
+    if (this.storms.length > 0 && !this.wind) {
+      this.wind = this.sound.add('storm', { loop: true });
+      this.wind.play();
+      this.events.emit(SOUND_EVENT, 'storm');
+    } else if (this.storms.length === 0 && this.wind) {
+      this.fadingWinds.push({ sound: this.wind, left: fadeTicks });
+      this.wind = null;
+    }
   }
 
   private spawnWave() {

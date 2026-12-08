@@ -87,6 +87,8 @@ export interface GameState {
   credits: string[] | null;
   /** 這一局播過的音效：鍵 → 每次播放時的 tick */
   sounds: Record<string, number[]>;
+  /** 暴風圈的風聲，看音效管理器裡實際的音效：有在播是 'playing'，都暫停中是 'paused'，沒有是 null */
+  wind: 'playing' | 'paused' | null;
   /** 正在出的 X 招：往前、被往後推的累計，最後一個 tick 的 mode 與間距；不在 X 是 null */
   xMove: XMoveView | null;
   /** 已結束的 X 各招，舊的在前：網頁一幀可能跑好幾個 tick，每一招的最終值看這裡 */
@@ -116,6 +118,9 @@ declare global {
 
 /** 開發模式的顯示要不要開；跨場景重來保留（` 切換） */
 let shown = true;
+
+/** 風聲的狀態：有一個在播就是 'playing'，都沒在播但有暫停中的是 'paused' */
+const windState = (all: Phaser.Sound.BaseSound[]) => (all.some((s) => s.isPlaying) ? 'playing' : all.some((s) => s.isPaused) ? 'paused' : null);
 
 export function installDevTools(scene: Stage, manifest: Manifest) {
   const hero = scene.hero;
@@ -297,6 +302,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         paused: scene.scene.isPaused(),
         credits: scene.registry.get(CREDITS_KEY) ?? null,
         sounds,
+        wind: windState(scene.sound.getAll('storm')),
         xMove: hero.logic.attack?.xm ? { action: hero.logic.attack.move, phase: phaseOf(hero.logic), ...hero.logic.attack.xm, modes: [...hero.logic.attack.xm.modes] } : null,
         xMoveLog: [...xMoveLog],
         contactHits: scene.contactHits,
