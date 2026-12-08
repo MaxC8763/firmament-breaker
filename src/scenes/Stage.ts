@@ -648,12 +648,14 @@ export class Stage extends Phaser.Scene {
 
   /**
    * 攻擊實例接觸一隻雜兵：段數上限與判定間隔內才造成傷害、回 MP；dir 是擊退方向。
-   * 命中（含超過段數上限的接觸）播命中音效，同一個攻擊實例至少隔 80 ms：sound 沒給就照段數上限選斬擊或多段命中
+   * 命中（含超過段數上限的接觸）播命中音效：給了 sound（飛劍的刺擊）每一下都播；沒給就照段數上限選斬擊或多段命中，同一個攻擊實例至少隔 80 ms。
+   * 飛劍來回刺同一隻時兩下只隔約 4 個 tick，套 80 ms 的間隔會每隔一下就沒聲音
    */
   private strikeEnemy(attack: AttackInstance, e: Enemy, dir: number, sound?: Sfx): HitResult {
     const { result, mp } = strike(attack, e.logic, this.hero.logic.tick);
     if (result === 'none') return result;
-    if (hitSoundDue(attack, this.hero.logic.tick, ticks(SOUND.hitGapMs))) this.sfx(sound ?? (attack.spec.maxHits > 1 ? 'multi_hit' : 'hit'));
+    if (sound) this.sfx(sound);
+    else if (hitSoundDue(attack, this.hero.logic.tick, ticks(SOUND.hitGapMs))) this.sfx(attack.spec.maxHits > 1 ? 'multi_hit' : 'hit');
     this.hero.logic.mp = addMp(this.hero.logic.mp, mp);
     hurtEnemy(e.logic, dir, result === 'damage');
     e.flash();
