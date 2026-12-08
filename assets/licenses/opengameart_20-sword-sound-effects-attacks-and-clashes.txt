@@ -3,8 +3,7 @@ Author (page): StarNinjas (https://opengameart.org/users/starninjas)
 License: CC0 1.0
 Page URL: https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes
 License URL: https://creativecommons.org/publicdomain/zero/1.0/
-Download URL: https://opengameart.org/sites/default/files/sword_-_starninjas_1.zip (sword.6.ogg)
-Download URL: https://opengameart.org/sites/default/files/sword_clash_-_starninjas_0.zip (sword_clash.5.ogg, sword_clash.10.ogg)
+Download URL: https://opengameart.org/sites/default/files/sword_clash_-_starninjas_0.zip (sword_clash.3.ogg, sword_clash.5.ogg, sword_clash.10.ogg)
 Retrieved: 2026-12-09
 
 Page fields (copied from the page):
