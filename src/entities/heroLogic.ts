@@ -322,6 +322,9 @@ function catchFrame(g: ArtGroup, t: number, homeAt: number | undefined): ArtFram
   return frameAt({ ...g, frames: raise }, t) ?? raise.at(-1) ?? caught;
 }
 
+/** A 的長條劍氣在出招後第幾個 tick 生成：斬擊的判定開始之前 preRollMs */
+const beamSpawnTick = (g: ArtGroup) => A_PRE + phaseTicks(g, ['startup']) - ticks(SUPER_A.beam.preRollMs);
+
 /** 這個 tick 是判定的第一格 */
 const activeStarts = (h: HeroLogic, a: Attack) => moveFrame(h, a.move, a.t)?.phase === 'active' && moveFrame(h, a.move, a.t - 1)?.phase !== 'active';
 
@@ -594,7 +597,7 @@ function attackOutput(h: HeroLogic, input: HeroInput): HeroOutput {
   if (a.move === 'c_dash') return dashOutput(h, input, g, frame);
   // 其餘是必殺技：原地施放；在空中就滯空，施放完才下落
   if (!isX(a.move)) {
-    const spawnBeam = a.move === 'a_slash' && activeStarts(h, a);
+    const spawnBeam = a.move === 'a_slash' && a.t === beamSpawnTick(g);
     return a.air && !a.landed ? { vx: 0, vy: 0, gravity: false, spawnBeam } : { vx: 0, vy: null, gravity: true, spawnBeam };
   }
   const spawnWave = a.move === 'x3' && activeStarts(h, a);

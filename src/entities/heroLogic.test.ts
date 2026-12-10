@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { toWorld } from '../combat/hitbox';
 import type { XFoe } from '../combat/resolveXMove';
+import slashMeta from '../../art/placeholder/hero/a_slash/meta.json';
 import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup } from '../data/manifest';
 import { DASH, ENEMIES, GRAVITY, HERO, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, X_SPACING, ticks } from '../data/tuning';
@@ -1337,7 +1338,7 @@ describe('A 爆破疾風斬', () => {
     expect(w.h.mpFlash).toBeGreaterThan(0);
   });
 
-  test('各段長度：閃光與 cut-in 停在第一格 → 斬擊照 meta → 判定開始時生成長條劍氣 → 收招格停到劍氣消失（約 1.8 秒）', () => {
+  test('各段長度：閃光與 cut-in 停在第一格 → 斬擊照 meta → 判定開始前 0.1 秒生成長條劍氣 → 收招格停到劍氣不再造成傷害（約 1.8 秒）', () => {
     const w = new World();
     w.h.mp = 300;
     const log: { frame?: string; active: boolean; beam?: boolean; cutin: number | null; flash?: boolean }[] = [];
@@ -1358,12 +1359,20 @@ describe('A 爆破疾風斬', () => {
     expect(cutin[ticks(SUPER.flashMs)]).toBe(0);
     expect(cutin[PRE - 1]).toBeGreaterThan(0.9);
     expect(cutin.slice(PRE).every((c) => c === null)).toBe(true);
-    // 斬擊的判定開始那個 tick 生成長條劍氣，只有一次
+    // 斬擊的判定開始之前 preRollMs 生成長條劍氣（先出現風眼），只有一次；劍氣從斬擊的判定開始打到施放結束
     expect(log.findIndex((l) => l.active)).toBe(PRE + A.startup);
-    expect(log.flatMap((l, i) => (l.beam ? [i] : []))).toEqual([PRE + A.startup]);
+    expect(log.flatMap((l, i) => (l.beam ? [i] : []))).toEqual([PRE + A.startup - ticks(SUPER_A.beam.preRollMs)]);
     expect(log.filter((l) => l.active).length).toBe(A.active);
-    // 收招格一直停到劍氣消失
+    // 收招格一直停到劍氣不再造成傷害
     expect(log.slice(PRE + A.startup + A.active).every((l) => l.frame === 'a_slash_04')).toBe(true);
+  });
+
+  test('長條劍氣提前出現的時間不超過斬擊的預備，否則會在 cut-in 期間生成', () => {
+    const g = slashMeta as unknown as ArtGroup;
+    const startup = (g.frames ?? []).filter((f) => f.phase === 'startup').reduce((n, f) => n + f.hold, 0) * (TICK_HZ / g.fps);
+    expect(startup).toBe(A.startup);
+    expect(ticks(SUPER_A.beam.preRollMs)).toBeGreaterThan(0);
+    expect(ticks(SUPER_A.beam.preRollMs)).toBeLessThanOrEqual(startup);
   });
 
   test('施放期間無敵、不能被取消；空中 A 滯空到施放結束才下落', () => {
