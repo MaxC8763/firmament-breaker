@@ -2,26 +2,51 @@
 /**
  * A 的長條劍氣：npm run art:beam
  *
- * 素材（art/a_beam/source/）的束身只畫到前端 1273（參考 px），遊戲要的長度更長，所以束身照素材的公式重畫。
- * 先用原本的射程重畫素材裡的每一張束身，和原圖逐張比對；對得上才算移植正確。
- * 參考座標：畫布 1584×568，發射點 (230, 284)，面向右，束徑 156。
+ * 素材（art/a_beam/source/）：束身與風眼的圖集頁、白齒的印章、時間表、筆刷。參考座標是畫布 1584×568、
+ * 發射點 (230, 284)、面向右、束徑 156，束身只畫到前端 1273。遊戲的光束高 240、長 2880，
+ * 照比例換回參考座標要射到 1872，所以：
+ * 1. 束身照素材的公式重畫。先用原本的射程重畫素材裡的每一張，和原圖逐張比對；誤差太大就停。
+ * 2. 每一張束身在同一個時間點用 1872 的射程重畫，裁掉全透明的邊。風眼照原樣切出來。
+ * 3. 白齒照素材的彎法先畫好：每種（印章、半徑、寬度比）一張。位置和前端用同一個換算延長。
+ * 4. 打包成圖集頁 art/a_beam/a_beam_<n>.webp，寫遊戲用的時間表 art/a_beam/a_beam.json。
+ * 5. 比對圖寫到 art/a_beam/_preview/（不進 git）：驗收的幾格，上面是素材原圖的合成，下面是延長版。
+ * 輸出只能由這支腳本重產，不要手改。
+ *
+ * a_beam.json（座標都是參考 px，面向右）：
+ *   diameter（束徑）、ticks（總長）、clearAt（從這一格起全透明）、pages[{ file, w, h }]
+ *   frames[名稱]：page、rect [x, y, w, h]（在圖集頁上的位置）、at [x, y]（圖的左上角相對發射點；白齒相對波心）
+ *   keys[]：start、hold（這一格從第幾 tick 起、停幾 tick）、tip（看得到的前端，從發射點量）、body、eye、eyeAlpha、
+ *     crests[{ frame, x（波心離發射點多遠）, alpha, from, to（看得到的欄，已裁到發射點與前端之間）}]
+ *   畫的順序：風眼在發射點右邊的部分 → 束身 → 白齒 → 風眼在發射點左邊的部分。
  */
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { pack } from '../art/atlas.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const SOURCE = path.join(ROOT, 'art/a_beam/source');
-const PREVIEW = path.join(ROOT, 'art/a_beam/_preview');
+const OUT = path.join(ROOT, 'art/a_beam');
+const PREVIEW = path.join(OUT, '_preview');
 
-/** 參考畫布的高、發射點、素材的最遠前端 */
+/** 參考畫布的高、發射點、束徑、素材的最遠前端 */
 export const CANVAS_H = 568;
 export const EMITTER = [230, 284];
+export const DIAMETER = 156;
 export const SOURCE_REACH = 1273;
+/** 遊戲要的最遠前端（參考 px）：長 2880 ÷（高 240 ÷ 束徑 156） */
+export const REACH = 1872;
 /** 重畫和原圖的比對門檻：預乘 RGBA 的平均絕對誤差（0～255）、不透明範圍的邊界差（px） */
 export const MAX_MAE = 3;
 export const MAX_EDGE = 2;
+/** 圖集頁的邊長上限 */
+const PAGE = 4096;
+/** 比對圖要看的格 */
+const CHECK_FRAMES = [0, 2, 6, 9, 12, 15, 17, 26, 30, 34, 37, 50, 60, 74, 75, 87, 93, 101, 109, 112, 114];
+
+/** 素材裡的位置（從發射點量）換到延長版：前端與白齒用同一個換算 */
+export const stretch = (x) => 48 + ((x - 48) * (REACH - 48)) / (SOURCE_REACH - 48);
 
 // ---- 束身的公式（數字照素材的原始渲染，不要改）----
 
@@ -270,11 +295,20 @@ async function rgba(file) {
   return { w: info.width, h: info.height, data };
 }
 
-/** 讀素材：時間表、圖集頁、筆刷 */
+/** 從 img 切出一塊（RGBA，不縮放） */
+export function crop(img, x, y, w, h) {
+  const data = Buffer.alloc(w * h * 4);
+  for (let r = 0; r < h; r++) img.data.copy(data, r * w * 4, ((y + r) * img.w + x) * 4, ((y + r) * img.w + x + w) * 4);
+  return { w, h, data };
+}
+
+/** 讀素材：時間表、圖集頁、白齒的 8 枚印章（2 欄 × 4 列，每格 192×224）、筆刷 */
 export async function loadSource(dir = SOURCE) {
   const timeline = JSON.parse(await readFile(path.join(dir, 'timeline.json'), 'utf8'));
   const pages = await Promise.all(timeline.pages.map((p) => rgba(path.join(dir, path.basename(p)))));
-  return { timeline, pages, brush: await rgba(path.join(dir, 'brush_ink.webp')) };
+  const sheet = await rgba(path.join(dir, 'reverse_crests.webp'));
+  const stamps = Array.from({ length: 8 }, (_, i) => crop(sheet, (i % 2) * 192, Math.floor(i / 2) * 224, 192, 224));
+  return { timeline, pages, stamps, brush: await rgba(path.join(dir, 'brush_ink.webp')) };
 }
 
 /** alpha > 0 的範圍 [左, 上, 右, 下)；全透明是 null */
@@ -322,21 +356,291 @@ export function compareBody(src, name) {
   return { name, frame: region.sourceFrame, mae: sum / (w * h * 4), edge, diff: { w, h, data: diff } };
 }
 
+// ---- 白齒 ----
+
+const clamp = (x, lo, hi) => Math.min(Math.max(x, lo), hi);
+const round2 = (x) => Math.round(x * 100) / 100;
+const FILL = [227, 241, 255]; // 濾波後落在齒外的像素補上的白
+
+/**
+ * 白齒 w（stamp、radius、widthScale）沿半徑彎曲後，在 (dx, dy) 的顏色，寫進 px；dx、dy＝像素中心相對波心。
+ * RGB 取最近的印章像素，alpha 用雙線性取樣（0～255，還沒乘上 w.alpha）
+ */
+function crestPixel(stamp, w, dx, dy, px) {
+  const r = w.radius;
+  const r0 = 78 * 1.04 * (w.stamp % 2 ? 0.93 : 1);
+  const v = dy / r;
+  const curve = 0.42 - 0.4 * Math.sqrt(Math.max(0, 1 - v * v)) - 0.11 * v;
+  const sx = 80 + (dx - r * curve) / w.widthScale + r0 * curve - 0.5;
+  const sy = 112 + v * r0 - 0.5;
+  const ix = Math.floor(sx), iy = Math.floor(sy), fx = sx - ix, fy = sy - iy;
+  let a = 0;
+  for (let k = 0; k < 4; k++) {
+    const x = ix + (k & 1), y = iy + (k >> 1);
+    if (x >= 0 && x < 192 && y >= 0 && y < 224) a += (k & 1 ? fx : 1 - fx) * (k >> 1 ? fy : 1 - fy) * stamp.data[(y * 192 + x) * 4 + 3];
+  }
+  const n = (clamp(Math.round(sy), 0, 223) * 192 + clamp(Math.round(sx), 0, 191)) * 4;
+  for (let c = 0; c < 3; c++) px[c] = stamp.data[n + 3] ? stamp.data[n + c] : FILL[c];
+  px[3] = a;
+}
+
+/** 先彎好的白齒（裁掉全透明的邊）；at＝圖的左上角：x 相對波心、y 相對發射點 */
+function crestImage(stamp, w) {
+  const half = Math.ceil(w.radius * 1.02);
+  const full = { w: Math.ceil(108 + 0.62 * w.radius), h: half * 2 };
+  full.data = Buffer.alloc(full.w * full.h * 4);
+  const px = [0, 0, 0, 0];
+  for (let y = 0; y < full.h; y++) {
+    for (let x = 0; x < full.w; x++) {
+      crestPixel(stamp, w, x + 0.5 - 57, y + 0.5 - half, px);
+      const i = (y * full.w + x) * 4;
+      full.data[i] = px[0];
+      full.data[i + 1] = px[1];
+      full.data[i + 2] = px[2];
+      full.data[i + 3] = Math.round(px[3]);
+    }
+  }
+  const b = bounds(full);
+  return { img: crop(full, b[0], b[1], b[2] - b[0], b[3] - b[1]), at: [b[0] - 57, b[1] - half] };
+}
+
+// ---- 烘焙 ----
+
+/**
+ * 延長版：束身用 REACH 的射程在同一個時間點重畫，風眼照原樣，白齒先彎好；位置都換成相對發射點。
+ * 回傳 frames（名稱 → { img, at }）與 keys（遊戲用的時間表，格式見檔頭）
+ */
+export function bake(src) {
+  const [cx, cy] = EMITTER;
+  const frames = {};
+  for (const [name, r] of Object.entries(src.timeline.regions)) {
+    if (name.startsWith('body_')) {
+      const full = renderBody(src.brush, r.sourceFrame, REACH);
+      const b = bounds(full);
+      frames[name] = { img: crop(full, b[0], b[1], b[2] - b[0], b[3] - b[1]), at: [b[0] - cx, b[1] - cy] };
+    } else {
+      frames[name] = { img: crop(src.pages[r.page], ...r.rect), at: [r.offset[0] - cx, r.offset[1] - cy] };
+    }
+  }
+  const crestNames = new Map();
+  const keys = src.timeline.keys.map((k) => {
+    const tip = k.visibleTip ? round2(stretch(k.visibleTip)) : 0;
+    const crests = [];
+    for (const w of k.waves) {
+      const id = `${w.stamp}|${w.radius}|${w.widthScale}`;
+      if (!crestNames.has(id)) {
+        crestNames.set(id, `crest_${String(crestNames.size).padStart(2, '0')}`);
+        frames[crestNames.get(id)] = crestImage(src.stamps[w.stamp], w);
+      }
+      const frame = crestNames.get(id), s = frames[frame];
+      const x = round2(stretch(w.x));
+      const left = x + s.at[0];
+      const from = clamp(Math.ceil(-left), 0, s.img.w), to = clamp(Math.ceil(tip - left), 0, s.img.w);
+      if (from < to) crests.push({ frame, x, alpha: w.alpha, from, to });
+    }
+    return { start: k.start, hold: k.hold, tip, body: k.body, eye: k.eye, eyeAlpha: k.eyeAlpha, crests };
+  });
+  return { frames, keys };
+}
+
+/** 把 frames 排進幾張 ≤ 4096×4096 的圖集頁：由高到矮依序放，放不下就開新的一頁；每頁用放得下的最小寬度 */
+function paginate(frames) {
+  const size = (names) => names.map((k) => ({ w: frames[k].img.w, h: frames[k].img.h }));
+  const rest = Object.keys(frames).sort((a, b) => frames[b].img.h - frames[a].img.h);
+  const pages = [];
+  while (rest.length) {
+    let n = rest.length;
+    while (n > 1 && pack(size(rest.slice(0, n)), PAGE).height > PAGE) n--;
+    const names = rest.splice(0, n);
+    const sizes = size(names);
+    const w = [1024, 2048, PAGE].find((w) => sizes.every((s) => s.w + 4 <= w) && pack(sizes, w).height <= PAGE);
+    const { pos, height } = pack(sizes, w);
+    pages.push({ w, h: height, names, pos });
+  }
+  return pages;
+}
+
+/** 寫圖集頁與 a_beam.json；回傳頁的清單 */
+async function writeOutput(src, { frames, keys }) {
+  const pages = [];
+  for (const [p, page] of paginate(frames).entries()) {
+    const buf = Buffer.alloc(page.w * page.h * 4);
+    page.names.forEach((name, i) => {
+      const { img } = frames[name], { x, y } = page.pos[i];
+      for (let r = 0; r < img.h; r++) img.data.copy(buf, ((y + r) * page.w + x) * 4, r * img.w * 4, (r + 1) * img.w * 4);
+      Object.assign(frames[name], { page: p, rect: [x, y, img.w, img.h] });
+    });
+    const file = `a_beam_${p}.webp`;
+    await sharp(buf, { raw: { width: page.w, height: page.h, channels: 4 } })
+      .webp({ quality: 90, alphaQuality: 100, smartSubsample: true, effort: 6 })
+      .toFile(path.join(OUT, file));
+    pages.push({ file, w: page.w, h: page.h });
+  }
+  // 從這一格起什麼都不畫
+  let clearAt = src.timeline.durationTicks;
+  for (const k of [...keys].reverse()) {
+    if (k.body || k.eye || k.crests.length) break;
+    clearAt = k.start;
+  }
+  const line = (v) => JSON.stringify(v);
+  const text = [
+    '{',
+    `  "diameter": ${DIAMETER},`,
+    `  "ticks": ${src.timeline.durationTicks},`,
+    `  "clearAt": ${clearAt},`,
+    `  "pages": ${line(pages)},`,
+    '  "frames": {',
+    Object.entries(frames).map(([k, f]) => `    ${line(k)}: ${line({ page: f.page, rect: f.rect, at: f.at })}`).join(',\n'),
+    '  },',
+    '  "keys": [',
+    keys.map((k) => `    ${line(k)}`).join(',\n'),
+    '  ]',
+    '}',
+  ].join('\n');
+  JSON.parse(text);
+  await writeFile(path.join(OUT, 'a_beam.json'), text + '\n');
+  return pages;
+}
+
+/** 讀烘焙的輸出：時間表，frames 換成 { img, at }（從圖集頁切出來） */
+export async function loadBaked(dir = OUT) {
+  const json = JSON.parse(await readFile(path.join(dir, 'a_beam.json'), 'utf8'));
+  const pages = await Promise.all(json.pages.map((p) => rgba(path.join(dir, p.file))));
+  const frames = Object.fromEntries(Object.entries(json.frames).map(([k, f]) => [k, { img: crop(pages[f.page], ...f.rect), at: f.at }]));
+  return { ...json, frames };
+}
+
+// ---- 合成（比對圖用）----
+
+/** 第 f 個 tick 的停格 */
+export const keyAt = (keys, f) => keys.find((k) => k.start <= f && f < k.start + k.hold);
+const blank = (w, h) => ({ w, h, data: Buffer.alloc(w * h * 4) });
+
+/** 一般的 alpha 合成（不預乘）：顏色 c[o..o+2] 以不透明度 a 疊到 canvas 的 (x, y) */
+function blendPixel(canvas, x, y, c, o, a) {
+  if (a <= 0) return;
+  const d = canvas.data, i = (y * canvas.w + x) * 4;
+  const da = d[i + 3] / 255, oa = a + da * (1 - a);
+  for (let k = 0; k < 3; k++) d[i + k] = Math.round((c[o + k] * a + d[i + k] * da * (1 - a)) / oa);
+  d[i + 3] = Math.round(oa * 255);
+}
+
+/** img 的第 x0～x1 欄以不透明度 alpha 疊到 canvas，左上角在 (dx, dy)（四捨五入到整數 px） */
+function drawImage(canvas, img, dx, dy, alpha = 1, x0 = 0, x1 = img.w) {
+  dx = Math.round(dx);
+  dy = Math.round(dy);
+  for (let y = Math.max(0, -dy); y < Math.min(img.h, canvas.h - dy); y++) {
+    for (let x = Math.max(x0, -dx); x < Math.min(x1, canvas.w - dx); x++) {
+      const i = (y * img.w + x) * 4;
+      blendPixel(canvas, dx + x, dy + y, img.data, i, (img.data[i + 3] / 255) * alpha);
+    }
+  }
+}
+
+/** 素材原本的白齒畫法：直接畫到參考畫布上，裁到發射點與前端之間 */
+function drawCrest(canvas, stamp, w, tip) {
+  const [cx, cy] = EMITTER;
+  const x = cx + w.x, r = w.radius;
+  const left = Math.max(cx, Math.floor(x - 57));
+  const right = Math.min(canvas.w, Math.ceil(x + 0.62 * r + 51), Math.ceil(cx + tip));
+  const top = Math.max(0, Math.floor(cy - r * 1.02)), bottom = Math.min(canvas.h, Math.ceil(cy + r * 1.02));
+  const px = [0, 0, 0, 0];
+  for (let y = top; y < bottom; y++) {
+    for (let xx = left; xx < right; xx++) {
+      crestPixel(stamp, w, xx + 0.5 - x, y + 0.5 - cy, px);
+      blendPixel(canvas, xx, y, px, 0, Math.round(px[3] * w.alpha) / 255);
+    }
+  }
+}
+
+/** 素材原圖的合成（參考畫布 1584×568） */
+export function composeSource(src, key) {
+  const canvas = blank(1584, CANVAS_H);
+  const { regions } = src.timeline;
+  const image = (name) => crop(src.pages[regions[name].page], ...regions[name].rect);
+  const eye = key.eye && image(key.eye);
+  const [ex, ey] = key.eye ? regions[key.eye].offset : [0, 0];
+  const cut = eye ? clamp(EMITTER[0] - ex, 0, eye.w) : 0;
+  if (eye) drawImage(canvas, eye, ex, ey, key.eyeAlpha, cut, eye.w);
+  if (key.body) drawImage(canvas, image(key.body), ...regions[key.body].offset);
+  for (const w of key.waves) drawCrest(canvas, src.stamps[w.stamp], w, key.visibleTip);
+  if (eye) drawImage(canvas, eye, ex, ey, key.eyeAlpha, 0, cut);
+  return canvas;
+}
+
+/** 延長版的合成（參考 px；畫布從參考畫布的左緣起，寬到放得下最遠的前端）：照遊戲的畫法，用烘焙的圖與時間表 */
+export function composeBaked(baked, key) {
+  const canvas = blank(EMITTER[0] + REACH + 64, CANVAS_H);
+  const [cx, cy] = EMITTER;
+  const eye = key.eye && baked.frames[key.eye];
+  const cut = eye ? clamp(-eye.at[0], 0, eye.img.w) : 0;
+  if (eye) drawImage(canvas, eye.img, cx + eye.at[0], cy + eye.at[1], key.eyeAlpha, cut, eye.img.w);
+  if (key.body) {
+    const b = baked.frames[key.body];
+    drawImage(canvas, b.img, cx + b.at[0], cy + b.at[1]);
+  }
+  for (const c of key.crests) {
+    const s = baked.frames[c.frame];
+    drawImage(canvas, s.img, cx + c.x + s.at[0], cy + s.at[1], c.alpha, c.from, c.to);
+  }
+  if (eye) drawImage(canvas, eye.img, cx + eye.at[0], cy + eye.at[1], key.eyeAlpha, 0, cut);
+  return canvas;
+}
+
+const pad3 = (f) => String(f).padStart(3, '0');
+const raw = (img) => ({ input: img.data, raw: { width: img.w, height: img.h, channels: 4 } });
+
+/** 比對圖：上面是素材原圖的合成，下面是延長版；紅線標出這一格的前端 */
+async function writePreviews(src, baked) {
+  await mkdir(PREVIEW, { recursive: true });
+  for (const f of CHECK_FRAMES) {
+    const a = composeSource(src, keyAt(src.timeline.keys, f));
+    const kb = keyAt(baked.keys, f);
+    const b = composeBaked(baked, kb);
+    const W = b.w, H = CANVAS_H * 2 + 8, top = CANVAS_H + 8;
+    const tipA = EMITTER[0] + (keyAt(src.timeline.keys, f).visibleTip || 0), tipB = EMITTER[0] + kb.tip;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><style>text{font:22px sans-serif;fill:#e8ecf4}</style>
+      <text x="12" y="30">f${pad3(f)} source, reach ${SOURCE_REACH}</text><text x="12" y="${top + 30}">f${pad3(f)} baked, reach ${REACH}</text>
+      <rect x="${tipA - 1}" y="${CANVAS_H - 40}" width="2" height="40" fill="#ff4d4d"/><rect x="${tipB - 1}" y="${H - 40}" width="2" height="40" fill="#ff4d4d"/></svg>`;
+    await sharp({ create: { width: W, height: H, channels: 4, background: '#1d2230' } })
+      .composite([{ ...raw(a), left: 0, top: 0 }, { ...raw(b), left: 0, top }, { input: Buffer.from(svg), left: 0, top: 0 }])
+      .png()
+      .toFile(path.join(PREVIEW, `f${pad3(f)}.png`));
+  }
+}
+
 const png = (img, file) => sharp(img.data, { raw: { width: img.w, height: img.h, channels: 4 } }).png().toFile(file);
 
-if (path.resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
-  const src = await loadSource();
+/** 每張束身用素材的射程重畫、和原圖比；差異圖寫到 _preview/check/ */
+async function check(src) {
   const dir = path.join(PREVIEW, 'check');
   await mkdir(dir, { recursive: true });
-  const bodies = Object.keys(src.timeline.regions).filter((n) => n.startsWith('body_'));
   let worst = { mae: 0, edge: 0 };
-  for (const name of bodies) {
+  for (const name of Object.keys(src.timeline.regions).filter((n) => n.startsWith('body_'))) {
     const r = compareBody(src, name);
     await png(r.diff, path.join(dir, `${name}.png`));
     worst = { mae: Math.max(worst.mae, r.mae), edge: Math.max(worst.edge, r.edge) };
-    console.log(`${name.padEnd(13)} f${String(r.frame).padStart(3, '0')}  誤差 ${r.mae.toFixed(3)}  邊界差 ${r.edge}`);
+    console.log(`${name.padEnd(13)} f${pad3(r.frame)}  誤差 ${r.mae.toFixed(3)}  邊界差 ${r.edge}`);
   }
-  const ok = worst.mae <= MAX_MAE && worst.edge <= MAX_EDGE;
-  console.log(`束身 ${bodies.length} 張和原圖比對：最大誤差 ${worst.mae.toFixed(3)}、最大邊界差 ${worst.edge}（${ok ? '通過' : '沒過'}；差異圖在 art/a_beam/_preview/check/）`);
-  if (!ok) process.exitCode = 1;
+  return worst;
+}
+
+if (path.resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
+  const src = await loadSource();
+  const worst = await check(src);
+  const compared = `和原圖比對的最大誤差 ${worst.mae.toFixed(3)}、邊界差 ${worst.edge}`;
+  if (worst.mae > MAX_MAE || worst.edge > MAX_EDGE) {
+    console.log(`束身重畫和原圖對不上（${compared}，門檻 ${MAX_MAE}、${MAX_EDGE}），沒有輸出；差異圖在 art/a_beam/_preview/check/`);
+    process.exit(1);
+  }
+  const result = bake(src);
+  const pages = await writeOutput(src, result);
+  await writePreviews(src, await loadBaked());
+  const count = (prefix) => Object.keys(result.frames).filter((k) => k.startsWith(prefix)).length;
+  let bytes = 0;
+  for (const p of pages) bytes += (await stat(path.join(OUT, p.file))).size;
+  const sizes = pages.map((p) => `${p.w}×${p.h}`).join('、');
+  console.log(
+    `長條劍氣：束身 ${count('body_')}、風眼 ${count('eye_')}、白齒 ${count('crest_')} → ${pages.length} 頁（${sizes}），共 ${(bytes / 1048576).toFixed(2)} MB；${compared}`,
+  );
 }
