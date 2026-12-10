@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { AttackInstance, HitResult } from '../combat/attack';
+import { beamReach } from '../combat/beam';
 import type { Area, Box } from '../combat/hitbox';
 import type { XMoveMode } from '../combat/resolveXMove';
 import hitboxes from '../data/hitboxes.json';
@@ -15,6 +16,18 @@ const KEY = Phaser.Input.Keyboard.KeyCodes;
 const COLOR = { hurtbox: 0x2f7bff, attack: 0xff3040, wave: 0xff9a1f, enemyAttack: 0x9b30ff, cross: 0xe0218a };
 /** X 出招時到間距線的那條線：綠＝照原本的走、黃＝往前被截短、藍＝往後退、紅＝該退卻退不了 */
 const MODE_COLOR: Record<XMoveMode, number> = { free: 0x33cc55, clamp: 0xffd23f, push: 0x00b7ff, stuck: 0xff3040 };
+
+/** 長條劍氣碰到敵人的一次：enemy＝敵人的 id，f＝光束生成後第幾個 tick，damage＝有沒有造成傷害 */
+export interface BeamHit {
+  enemy: number;
+  f: number;
+  damage: boolean;
+}
+
+/** 長條劍氣看得到的一張圖：格名，與裁切後看得到的部分在世界座標的範圍 */
+export interface BeamPart extends Box {
+  frame: string;
+}
 
 /** X 連段一招的位移紀錄；phase 是現在的段（預備／判定／收招），已結束的招沒有 */
 export interface XMoveView extends XMoveStats {
@@ -47,7 +60,8 @@ export interface GameState {
     /** A 的 cut-in 進行到哪（0～1）；不在 cut-in 是 null */
     cutin: number | null;
   };
-  enemies: { kind: string; x: number; y: number; state: string; facing: number; hp: number; armor: { left: number; max: number; broken: number } }[];
+  /** id＝這張地圖裡的編號，對得上長條劍氣的 hits */
+  enemies: { id: number; kind: string; x: number; y: number; state: string; facing: number; hp: number; armor: { left: number; max: number; broken: number } }[];
   /** 地圖上還沒被吃掉的道具 */
   items: { kind: string; x: number; y: number }[];
   /** 這張地圖打中敵人回了多少 MP（不含自然回復與道具；超過上限捨去的也算） */
@@ -56,8 +70,11 @@ export interface GameState {
   bullets: { x: number; y: number; reflected: boolean }[];
   /** 旋風刀的暴風圈（中心）；hits＝它對同一個敵人最多造成了幾段傷害 */
   storms: { x: number; y: number; hits: number }[];
-  /** 爆破疾風斬的長條劍氣（發動時的腳底 x）；age＝生成後第幾個 tick；enemies＝它打中過幾隻敵人 */
-  beams: { x: number; age: number; enemies: number }[];
+  /**
+   * 爆破疾風斬的長條劍氣：x、y＝施放時的腳底，dir＝面向，age＝生成後第幾個 tick，reach＝這個 tick 打得到多遠
+   * （從發射點量的遊戲 px，不在傷害期間是 null），attack＝攻擊實例的編號，hits＝它每次碰到敵人，parts＝看得到的每張圖
+   */
+  beams: { x: number; y: number; dir: number; age: number; reach: number | null; attack: number; hits: BeamHit[]; parts: BeamPart[] }[];
   /**
    * 御劍術的飛劍；returning＝不再攻擊、正在飛回手上；hits＝刺中了幾下；
    * to＝現在飛向的點（目標敵人的刺擊點，飛回時是接住格裡那把劍的位置），穿過敵人的途中是 null；rotation＝圖的角度（弧度）
@@ -112,6 +129,8 @@ declare global {
       placeHero(x: number, y?: number): void;
       /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊，場景重來就恢復 */
       enemyAttacks(on: boolean): void;
+      /** 每幀最多只跑一個 tick（on）或照常補跑（off）：逐 tick 取樣、定格在指定的 tick 用，場景重來就恢復 */
+      oneTickPerFrame(on: boolean): void;
     };
   }
 }
@@ -122,8 +141,25 @@ let shown = true;
 /** 風聲的狀態：有一個在播就是 'playing'，都沒在播但有暫停中的是 'paused' */
 const windState = (all: Phaser.Sound.BaseSound[]) => (all.some((s) => s.isPlaying) ? 'playing' : all.some((s) => s.isPaused) ? 'paused' : null);
 
+/** 圖裁切後看得到的部分在世界座標的範圍：用物件自己的世界變換算，所在容器的放大與鏡射都算進去 */
+function visibleBox(image: Phaser.GameObjects.Image): Box {
+  // setCrop 的矩形（以圖格的 px 計）存在 _crop，型別定義沒有列出
+  const crop = (image as unknown as { _crop: { x: number; y: number; width: number; height: number } })._crop;
+  const [x, y, w, h] = image.isCropped ? [crop.x, crop.y, crop.width, crop.height] : [0, 0, image.width, image.height];
+  const m = image.getWorldTransformMatrix();
+  const a = m.transformPoint(x - image.displayOriginX, y - image.displayOriginY);
+  const b = m.transformPoint(x + w - image.displayOriginX, y + h - image.displayOriginY);
+  return { left: Math.min(a.x, b.x), right: Math.max(a.x, b.x), top: Math.min(a.y, b.y), bottom: Math.max(a.y, b.y) };
+}
+
 export function installDevTools(scene: Stage, manifest: Manifest) {
   const hero = scene.hero;
+  // 敵人與攻擊實例的編號：測試用來分辨是哪一隻、哪一次
+  const ids = new WeakMap<object, number>();
+  let lastId = 0;
+  const idOf = (o: object) => ids.get(o) ?? (ids.set(o, ++lastId), lastId);
+  const beamHits = new WeakMap<AttackInstance, BeamHit[]>();
+  const normalDelta = scene.maxDeltaMs;
   // 判定框與腳底十字：每幀重畫。十字畫在定位點上，用來確認圖的腳底和程式的定位點重合
   const boxes = scene.add.graphics().setDepth(1000);
   const world = scene.physics.world;
@@ -207,6 +243,8 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
   let mpFromHits = 0;
   const onHit = (g: Enemy, result: HitResult, damage: number, attack: AttackInstance) => {
     if (result === 'damage') mpFromHits += attack.spec.mp;
+    const beam = scene.beams.find((b) => b.attack === attack);
+    if (beam) beamHits.set(attack, [...(beamHits.get(attack) ?? []), { enemy: idOf(g), f: beam.age, damage: result === 'damage' }]);
     if (!shown) return;
     const count = attack.contacts.get(g.logic)?.count ?? 0;
     const label = `${result === 'damage' ? damage : '—'}  ${count}/${attack.spec.maxHits}`;
@@ -269,6 +307,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
           cutin: cutinProgress(hero.logic),
         },
         enemies: scene.enemies.map((e) => ({
+          id: idOf(e),
           kind: e.logic.kind,
           x: e.x,
           y: e.y,
@@ -281,7 +320,16 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         mpFromHits,
         bullets: scene.bullets.map((b) => ({ x: b.p.x, y: b.p.y, reflected: b.p.attack !== undefined })),
         storms: scene.storms.map((s) => ({ x: s.sprite.x, y: s.sprite.y, hits: Math.max(0, ...[...s.attack.contacts.values()].map((c) => c.count)) })),
-        beams: scene.beams.map((b) => ({ x: b.x, age: b.age, enemies: [...b.attack.contacts.values()].filter((c) => c.count > 0).length })),
+        beams: scene.beams.map((b) => ({
+          x: b.x,
+          y: b.y,
+          dir: b.dir,
+          age: b.age,
+          reach: beamReach(b.age),
+          attack: idOf(b.attack),
+          hits: beamHits.get(b.attack) ?? [],
+          parts: b.parts.filter((p) => p.visible).map((p) => ({ frame: p.frame.name, ...visibleBox(p) })),
+        })),
         sword: scene.sword && {
           x: scene.sword.s.x,
           y: scene.sword.s.y,
@@ -318,5 +366,6 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     enter: (map, hp = hero.logic.hp, mp = hero.logic.mp) => void scene.scene.restart({ map, hp, mp }),
     placeHero: (x, y = GROUND_Y) => hero.body.reset(x, y),
     enemyAttacks: (on) => void (scene.enemyAttacks = on),
+    oneTickPerFrame: (on) => void (scene.maxDeltaMs = on ? 1000 / TICK_HZ : normalDelta),
   };
 }

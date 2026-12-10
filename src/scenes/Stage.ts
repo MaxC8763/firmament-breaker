@@ -191,6 +191,8 @@ export class Stage extends Phaser.Scene {
   contactHits: number;
   /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊。只有開發模式的除錯函式會關（瀏覽器測試用） */
   enemyAttacks: boolean;
+  /** 一幀最多補跑多少毫秒的邏輯。只有開發模式的除錯函式會改成一個 tick 的長度：瀏覽器測試逐 tick 取樣、定格在指定的 tick */
+  maxDeltaMs: number;
   /** ↓＋Z 往下穿時腳底的 y：腳底掉過平台的厚度之前，上緣在這個高度的平台都不擋 */
   private dropY: number | null;
   private door: Phaser.GameObjects.Graphics;
@@ -235,6 +237,7 @@ export class Stage extends Phaser.Scene {
     this.frozen = false;
     this.contactHits = 0;
     this.enemyAttacks = true;
+    this.maxDeltaMs = MAX_DELTA_MS;
     this.dropY = null;
     this.hudShown = '';
   }
@@ -329,7 +332,7 @@ export class Stage extends Phaser.Scene {
     const held = noButtons();
     for (const b of Object.keys(KEYS) as Button[]) held[b] = this.keys[b].isDown;
 
-    this.elapsed += Math.min(delta, MAX_DELTA_MS);
+    this.elapsed += Math.min(delta, this.maxDeltaMs);
     while (this.elapsed >= TICK_MS && !this.restarting && !this.complete) {
       this.elapsed -= TICK_MS;
       if (this.hitstop > 0) {
