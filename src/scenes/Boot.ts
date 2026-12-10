@@ -1,9 +1,12 @@
 import Phaser from 'phaser';
+import { BEAM, beamTexture } from '../combat/beam';
 import type { Manifest } from '../data/manifest';
 
 // 背景與地形的圖不進 atlas：用 Vite 的 ?url 拿到建置後的網址（已經含正式站的子路徑），鍵是檔名（不含副檔名）
 const IMAGES = import.meta.glob<string>(['../../assets/backgrounds/*.png', '../../assets/terrain/*.png'], { query: '?url', import: 'default', eager: true });
 const SOUNDS = import.meta.glob<string>('../../assets/sfx/*', { query: '?url', import: 'default', eager: true });
+// 長條劍氣的圖集頁（npm run art:beam 產生；source/ 底下的原檔不載入）
+const BEAM_PAGES = import.meta.glob<string>('../../art/a_beam/*.webp', { query: '?url', import: 'default', eager: true });
 const fileKey = (path: string) => path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.'));
 
 // 載入美術管線產出的 atlas 與 manifest，替每個有格的資料夾建好動畫
@@ -21,6 +24,7 @@ export class Boot extends Phaser.Scene {
     this.load.setPath('');
     for (const [path, url] of Object.entries(IMAGES)) this.load.image(fileKey(path), url);
     for (const [path, url] of Object.entries(SOUNDS)) this.load.audio(fileKey(path), url);
+    BEAM.pages.forEach((p, i) => this.load.image(beamTexture(i), BEAM_PAGES[`../../art/a_beam/${p.file}`]));
   }
 
   create() {
@@ -37,6 +41,8 @@ export class Boot extends Phaser.Scene {
         repeat: meta.loop ? -1 : 0,
       });
     }
+    // 長條劍氣的每張圖：照時間表的矩形切在圖集頁上
+    for (const [name, f] of Object.entries(BEAM.frames)) this.textures.get(beamTexture(f.page)).add(name, 0, ...f.rect);
     this.scene.start('Stage');
   }
 }

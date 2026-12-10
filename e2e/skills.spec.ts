@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DASH, ENEMIES, SUPER_S } from '../src/data/tuning';
+import beamData from '../art/a_beam/a_beam.json' with { type: 'json' };
+import { overlaps, toWorld, type Box } from '../src/combat/hitbox';
+import { DASH, ENEMIES, SUPER_A, SUPER_S, ticks } from '../src/data/tuning';
+import type { GameState } from '../src/dev/devTools';
 import { shotPath } from './env';
 import hitboxes from '../src/data/hitboxes.json' with { type: 'json' };
 import { CLOSE_ENOUGH, pressOnce, ready, rec, resumeGame, state, until, untilRec, walkRightUntil, watch, xxx } from './helpers';
@@ -146,48 +149,336 @@ test('MP 不足時按 A：不發動，MP 沒有變少', async ({ page }) => {
   expect((await state(page)).hero.mp).toBeGreaterThanOrEqual(before.hero.mp);
 });
 
-test('作弊鍵 1 補滿後按 A：cut-in 之後長條劍氣打中畫面上的多隻敵人', async ({ page }) => {
-  // 第 1 張：主角（無敵）站在 1500，鏡頭跟過去後畫面裡有 1600、2400 兩隻小兵
-  await pressOnce(page, '3', 's.hero.invincible');
-  await pressOnce(page, 'Backquote', '!s.devShown');
-  await game(page, 'placeHero(1500)');
-  await until(page, 's.cameraX > 500');
-  await pressOnce(page, '1', 's.hero.mp === 300');
-  // cut-in 過半、長條劍氣出來 10 tick 各定格截一張；記下劍氣打中過幾隻
-  await watch(page, `
+// 長條劍氣：預期值由測試自己照時間表（art/a_beam/a_beam.json）與判定框算
+const BEAM_BOX = hitboxes.attacks.a_beam;
+const BEAM_SCALE = BEAM_BOX.h / beamData.diameter;
+/** 生成後第幾個 tick 起打得到、第幾個 tick 起打不到（施放結束）；生成的那個 tick 是 0 */
+const BEAM_FROM = ticks(SUPER_A.beam.preRollMs);
+const BEAM_END = BEAM_FROM + ticks(SUPER_A.beam.lifeMs);
+/** 第幾個 tick 起圖都收掉 */
+const BEAM_GONE = beamData.clearAt;
+const BEAM_KEYS = beamData.keys as { start: number; hold: number; tip: number; body: string | null; eye: string | null; crests: { frame: string }[] }[];
+const BEAM_FRAMES = beamData.frames as Record<string, { rect: number[]; at: number[] }>;
+const beamKey = (f: number) => BEAM_KEYS.find((k) => k.start <= f && f < k.start + k.hold)!;
+type Beam = GameState['beams'][number];
+type Foe = GameState['enemies'][number];
+
+/** 第 f 個 tick 打得到的範圍；打不到是 null */
+function beamArea(b: Beam, f: number): Box | null {
+  const tip = f >= BEAM_FROM && f < BEAM_END ? beamKey(f).tip : 0;
+  return tip > 0 ? toWorld({ ...BEAM_BOX, w: tip * BEAM_SCALE }, b.x, b.y, b.dir) : null;
+}
+/** 前端第一次碰到 box 的 tick；整段都碰不到是 null */
+function firstReach(b: Beam, box: Box) {
+  for (let f = BEAM_FROM; f < BEAM_END; f++) {
+    const area = beamArea(b, f);
+    if (area && overlaps(area, box)) return f;
+  }
+  return null;
+}
+/** 劍氣第一次打中這隻的 tick；沒打中是 null */
+function firstHit(b: Beam, foe: Foe) {
+  const at = b.hits.filter((h) => h.enemy === foe.id).map((h) => h.f);
+  return at.length > 0 ? Math.min(...at) : null;
+}
+const hurtbox = (e: Foe) => toWorld(hitboxes.enemies[e.kind as keyof typeof hitboxes.enemies].hurtbox, e.x, e.y, e.facing);
+/** 第 f 個 tick 該看到的圖，照畫的先後：風眼的右半、束身、白齒、風眼的左半 */
+function framesAt(f: number) {
+  const k = beamKey(f);
+  const eye = k.eye ? [k.eye] : [];
+  return [...eye, ...(k.body ? [k.body] : []), ...k.crests.map((c) => c.frame), ...eye];
+}
+/** 束身在世界座標的範圍：照時間表的位置，從施放時的發射點量 */
+function bodyBox(b: Beam) {
+  const name = beamKey(b.age).body;
+  if (!name) return null;
+  const { at, rect } = BEAM_FRAMES[name];
+  const ex = b.x + b.dir * BEAM_BOX.x;
+  const ey = b.y + BEAM_BOX.y + BEAM_BOX.h / 2;
+  const [x1, x2] = [ex + b.dir * at[0] * BEAM_SCALE, ex + b.dir * (at[0] + rect[2]) * BEAM_SCALE];
+  return { frame: name, left: Math.min(x1, x2), right: Math.max(x1, x2), top: ey + at[1] * BEAM_SCALE, bottom: ey + (at[1] + rect[3]) * BEAM_SCALE };
+}
+
+/**
+ * 放長條劍氣用的 watch：每個新的 tick 記一筆 getState() 到 r.log，劍氣出現過、又都收掉了就 r.done。
+ * body 接在記錄後面跑（s、r、press、key、game＝window.__game）：在指定的 tick 按鍵、定格、切換逐 tick
+ */
+const beamWatch = (page: Page, body: string) =>
+  watch(page, `
     const press = ${PRESS};
-    if (!r.pressed) {
-      r.pressed = true;
-      r.inView = s.enemies.filter((e) => e.x > s.cameraX && e.x < s.cameraX + 1920).length;
-      return press('a', 'KeyA', 65);
+    const key = (type, k, code, keyCode) => window.dispatchEvent(new KeyboardEvent(type, { key: k, code, keyCode }));
+    const game = window.__game;
+    r.log ??= [];
+    if (s.tick !== r.last) {
+      r.last = s.tick;
+      r.log.push(s);
     }
-    if (!r.cutin && s.hero.cutin !== null && s.hero.cutin > 0.5) {
-      r.cutin = true;
-      return window.__game.pause();
-    }
-    if (s.beams.length) {
-      r.beamEnemies = Math.max(r.beamEnemies ?? 0, s.beams[0].enemies);
-      r.beamTick ??= s.tick;
-      if (!r.beam && s.tick - r.beamTick >= 10) {
-        r.beam = true;
-        return window.__game.pause();
-      }
-    }
-    if (r.beam && s.hero.move === null) r.done = true;
+    if (s.beams.length > 0) r.seen = true;
+    else if (r.seen) r.done = true;
+    ${body}
   `);
-  await untilRec(page, 'r.cutin');
-  await until(page, 's.paused');
-  await page.screenshot({ path: shotPath('skills-a-cutin') });
-  await resumeGame(page);
-  await untilRec(page, 'r.beam');
-  await until(page, 's.paused');
-  await page.screenshot({ path: shotPath('skills-a-beam') });
-  await resumeGame(page);
-  await untilRec(page, 'r.done');
-  const r = await rec(page);
-  console.log(`發動時畫面裡有 ${r.inView} 隻，長條劍氣打中 ${r.beamEnemies} 隻`);
-  expect(r.inView).toBeGreaterThanOrEqual(2);
-  expect(r.beamEnemies).toBeGreaterThanOrEqual(2);
+/** 等劍氣都收掉，讀回每個 tick 的紀錄 */
+async function beamLog(page: Page): Promise<GameState[]> {
+  await untilRec(page, 'r.done', 90_000);
+  return (await rec(page)).log;
+}
+/** 紀錄裡的每一道劍氣，依生成的先後：seen＝記到的每個 tick 的樣子，spawn＝生成的 tick */
+function beamsIn(log: GameState[]) {
+  const all = new Map<number, Beam[]>();
+  const spawn = new Map<number, number>();
+  for (const s of log)
+    for (const b of s.beams) {
+      all.set(b.attack, [...(all.get(b.attack) ?? []), b]);
+      spawn.set(b.attack, s.tick - b.age);
+    }
+  return [...all].map(([attack, seen]) => ({ seen, spawn: spawn.get(attack)! }));
+}
+/** 每個 tick 都記到了：記到的 tick 從生成到收掉前一個 tick，一個都不少 */
+const everyTick = [...Array(BEAM_GONE).keys()];
+
+/** 第 3 張（MP 全滿）：主角無敵、敵人不出招，站在 x 面向 dir。右邊 1400、2200、2700、3300 是小兵、小兵、砲手、重甲兵 */
+async function standOnMap3(page: Page, x: number, dir: 1 | -1) {
+  await game(page, 'enter(2, 1000, 300)');
+  // 重來要到下一幀才生效，舊的場景可能也在第 3 張：它的主角開著無敵，等到沒開無敵的才是新的場景
+  await until(page, 's.map === 2 && !s.hero.invincible');
+  await pressOnce(page, '3', 's.hero.invincible');
+  await game(page, 'enemyAttacks(false)');
+  await game(page, `placeHero(${x})`);
+  if (dir < 0) await pressOnce(page, 'ArrowLeft', 's.hero.facing === -1');
+  await until(page, `s.hero.state === 'Idle' && s.hero.facing === ${dir}`);
+}
+
+test.describe('長條劍氣', () => {
+  // 逐 tick 取樣的時候一幀只跑一個 tick，比平常慢
+  test.describe.configure({ timeout: 120_000 });
+
+  test('前端射到敵人的那個 tick 才打中，之前都打不到', async ({ page }) => {
+    // 主角在 480 面向右：四隻敵人都在劍氣最遠的範圍裡，但前端分幾步才射到，越遠的越晚打中
+    await standOnMap3(page, 480, 1);
+    await beamWatch(page, `if (!r.pressed) { r.pressed = true; press('a', 'KeyA', 65); }`);
+    const log = await beamLog(page);
+    const [{ seen }] = beamsIn(log);
+    const beam = seen.at(-1)!;
+    // 施放中敵人靜止：位置照劍氣生成時的算
+    const spawned = log.find((s) => s.beams.length > 0)!;
+    const foes = spawned.enemies;
+    const where = (s: GameState) => s.enemies.map((e) => [e.id, e.x, e.y]);
+    for (const s of log.filter((s) => s.beams.some((b) => b.age < BEAM_END))) expect(where(s)).toEqual(where(spawned));
+    const expected = foes.map((e) => firstReach(beam, hurtbox(e)));
+    console.log(`前端射到各隻的 tick：${foes.map((e, i) => `${e.kind} ${expected[i]}`).join('、')}`);
+    expect(expected.every((f) => f !== null)).toBe(true);
+    expect(new Set(expected).size).toBeGreaterThanOrEqual(3);
+    expect(foes.map((e) => firstHit(beam, e))).toEqual(expected);
+    expect(beam.hits.every((h) => h.f >= BEAM_FROM && h.f < BEAM_END)).toBe(true);
+  });
+
+  test('施放結束起的收尾餘光不造成傷害，圖留到收尾結束的那個 tick 才收掉', async ({ page }) => {
+    // 同一個位置：重甲兵（HP 360）在劍氣最遠的範圍裡，施放中打不死，施放結束時還活著
+    await standOnMap3(page, 480, 1);
+    await beamWatch(page, `if (!r.pressed) { r.pressed = true; game.oneTickPerFrame(true); press('a', 'KeyA', 65); }`);
+    const log = await beamLog(page);
+    const [{ seen, spawn }] = beamsIn(log);
+    const at = (f: number) => log.find((s) => s.tick === spawn + f)!;
+    // 每個 tick 的圖照時間表，最後一個 tick 之後就收掉
+    expect(seen.map((b) => b.age)).toEqual(everyTick);
+    for (const b of seen) expect(b.parts.map((p) => p.frame), `第 ${b.age} tick`).toEqual(framesAt(b.age));
+    expect(at(BEAM_GONE).beams).toEqual([]);
+    // 主角的施放在傷害結束的那個 tick 結束
+    expect(at(BEAM_END - 1).hero.move).toBe('a_slash');
+    expect(at(BEAM_END).hero.move).toBeNull();
+    // 收尾期間重甲兵一滴血都沒少，劍氣也沒有再碰到任何敵人
+    const heavy = at(BEAM_END).enemies.find((e) => e.kind === 'heavy')!;
+    console.log(`施放結束時重甲兵 HP ${heavy.hp}`);
+    expect(heavy.hp).toBeGreaterThan(0);
+    expect(firstReach(seen[0], hurtbox(heavy))).not.toBeNull();
+    for (let f = BEAM_END; f <= BEAM_GONE; f++) expect(at(f).enemies.find((e) => e.id === heavy.id)!.hp, `第 ${f} tick`).toBe(heavy.hp);
+    const hits = seen.at(-1)!.hits;
+    expect(hits.length).toBeGreaterThan(0);
+    expect(Math.max(...hits.map((h) => h.f))).toBeLessThan(BEAM_END);
+  });
+
+  test('面向左和面向右左右對稱：每個 tick 的圖都對著發射點翻過來，判定只往左；兩個方向各截 f17、f87', async ({ page }) => {
+    // 面向右站 480；面向左站 3000：左邊是小兵、小兵、砲手，身後 300 px 是重甲兵
+    const logs: GameState[][] = [];
+    for (const [side, x, dir] of [['right', 480, 1], ['left', 3000, -1]] as const) {
+      await standOnMap3(page, x, dir);
+      // 截圖不要判定框：開發顯示的開關跨地圖保留，關著就不再按
+      if ((await state(page)).devShown) await pressOnce(page, 'Backquote', '!s.devShown');
+      await beamWatch(page, `
+        if (!r.pressed) { r.pressed = true; game.oneTickPerFrame(true); press('a', 'KeyA', 65); }
+        const age = s.beams[0]?.age;
+        r.shots ??= [];
+        if ((age === 17 || age === 87) && !r.shots.includes(age)) {
+          r.shots.push(age);
+          game.pause();
+        }
+      `);
+      for (const f of [17, 87]) {
+        await untilRec(page, `r.shots?.includes(${f})`);
+        await until(page, 's.paused');
+        expect((await state(page)).beams[0].age).toBe(f);
+        await page.screenshot({ path: shotPath(`skills-a-beam-${side}-f${f}`) });
+        await resumeGame(page);
+      }
+      logs.push(await beamLog(page));
+    }
+    const [right, left] = logs.map((log) => beamsIn(log)[0].seen);
+    expect(right.map((b) => b.age)).toEqual(everyTick);
+    expect(left.map((b) => b.age)).toEqual(everyTick);
+    expect([right[0].dir, left[0].dir]).toEqual([1, -1]);
+    // 同一個 tick 的每張圖：面向左的＝面向右的對著發射點左右翻過來（差 2 px 以內）
+    const emitter = (b: Beam) => b.x + b.dir * BEAM_BOX.x;
+    const off: string[] = [];
+    right.forEach((r, f) => {
+      const l = left[f];
+      expect(l.parts.map((p) => p.frame), `第 ${f} tick`).toEqual(r.parts.map((p) => p.frame));
+      r.parts.forEach((rp, i) => {
+        const want = { left: emitter(l) - (rp.right - emitter(r)), right: emitter(l) - (rp.left - emitter(r)), top: rp.top - r.y + l.y, bottom: rp.bottom - r.y + l.y };
+        for (const k of ['left', 'right', 'top', 'bottom'] as const)
+          if (Math.abs(l.parts[i][k] - want[k]) > 2) off.push(`第 ${f} tick ${rp.frame} 的 ${k}：${l.parts[i][k].toFixed(1)}，應為 ${want[k].toFixed(1)}`);
+      });
+    });
+    expect(off).toEqual([]);
+    // 面向左時判定只往左：左邊的敵人照樣是前端射到的那個 tick 才打中，身後的重甲兵打不到
+    const foes = logs[1].find((s) => s.beams.length > 0)!.enemies;
+    const expected = foes.map((e) => firstReach(left[0], hurtbox(e)));
+    console.log(`面向左，前端射到各隻的 tick：${foes.map((e, i) => `${e.kind} ${expected[i]}`).join('、')}`);
+    expect(foes.filter((e, i) => expected[i] !== null).map((e) => e.kind).sort()).toEqual(['grunt', 'grunt', 'gunner']);
+    expect(foes.map((e) => firstHit(left.at(-1)!, e))).toEqual(expected);
+  });
+
+  test('跳到最高點施放：施放中停在空中；劍氣留在放出的位置，主角落地、鏡頭移開之後也不動', async ({ page }) => {
+    await standOnMap3(page, 480, 1);
+    // 按住 Z 起跳，開始往下掉的那一幀放開 Z、按 A；施放結束、落地後把主角移到 1700，鏡頭跟過去
+    await beamWatch(page, `
+      if (!r.jumped) { r.jumped = true; key('keydown', 'z', 'KeyZ', 90); }
+      if (s.hero.vy < 0) r.rising = true;
+      if (!r.pressed && r.rising && s.hero.vy >= 0) {
+        r.pressed = true;
+        key('keyup', 'z', 'KeyZ', 90);
+        press('a', 'KeyA', 65);
+      }
+      if (s.beams[0]?.age >= ${BEAM_END} && s.hero.state !== 'Air' && !r.moved) {
+        r.moved = true;
+        game.placeHero(1700);
+      }
+    `);
+    const log = await beamLog(page);
+    const [{ seen }] = beamsIn(log);
+    // 施放中（招式是 a_slash）停在空中：vy 0、高度不變
+    const casting = log.filter((s) => s.hero.move === 'a_slash');
+    expect(casting.length).toBeGreaterThan(5);
+    expect(casting.every((s) => s.hero.vy === 0)).toBe(true);
+    expect(new Set(casting.map((s) => s.hero.y)).size).toBe(1);
+    const { y, x } = casting[0].hero;
+    console.log(`在離地 ${Math.round(casting[0].groundY - y)} px 的地方施放`);
+    expect(casting[0].groundY - y).toBeGreaterThan(200);
+    // 劍氣一直在施放時的位置，束身接在那裡的發射點上
+    expect(seen.every((b) => b.x === x && b.y === y)).toBe(true);
+    for (const b of seen) {
+      const want = bodyBox(b);
+      const got = b.parts.find((p) => p.frame === want?.frame);
+      if (want) for (const k of ['left', 'right', 'top', 'bottom'] as const) expect(Math.abs(got![k] - want[k]), `第 ${b.age} tick 的 ${k}`).toBeLessThanOrEqual(1);
+    }
+    // 上面的檢查涵蓋了落地、鏡頭移開之後的 tick
+    const after = log.filter((s) => s.beams.length > 0 && s.hero.state !== 'Air' && Math.abs(s.cameraX - casting[0].cameraX) > 200);
+    expect(after.length).toBeGreaterThan(0);
+  });
+
+  test('前端射到砲手彈丸的那個 tick 才把彈丸消掉，之前彈丸都還在', async ({ page }) => {
+    // 第 2 張入口：前方 900 的砲手朝主角（無敵）射。彈丸離主角 300 px 以上（斬擊搆不到）就按 A，施放中彈丸停在原處
+    await game(page, 'enter(1, 1000, 300)');
+    await until(page, 's.map === 1');
+    await pressOnce(page, '3', 's.hero.invincible');
+    await beamWatch(page, `
+      if (!r.pressed && s.hero.state === 'Idle' && s.hero.facing === 1 && s.bullets.length === 1 && s.bullets[0].x - s.hero.x > 300) {
+        r.pressed = true;
+        game.oneTickPerFrame(true);
+        press('a', 'KeyA', 65);
+      }
+      if (s.beams[0]?.age > 20) game.oneTickPerFrame(false);
+    `);
+    const log = await beamLog(page);
+    const [{ seen, spawn }] = beamsIn(log);
+    const at = (f: number) => log.find((s) => s.tick === spawn + f)!;
+    const [bullet] = at(0).bullets;
+    const cut = firstReach(seen[0], toWorld(hitboxes.enemies.gunner.bullet, bullet.x, bullet.y, 1))!;
+    console.log(`彈丸在發射點前方 ${Math.round(bullet.x - seen[0].x - BEAM_BOX.x)} px，第 ${cut} tick 被前端射到`);
+    expect(cut).toBeGreaterThan(BEAM_FROM);
+    for (let f = 0; f < cut; f++) expect(at(f).bullets, `第 ${f} tick`).toEqual([bullet]);
+    expect(at(cut).bullets).toEqual([]);
+  });
+
+  test('暫停選單打開時停住、關掉後接著放完；收尾中換地圖，新地圖沒有劍氣，也沒有錯誤', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    page.on('pageerror', (e) => errors.push(e.message));
+    await standOnMap3(page, 480, 1);
+    // 傷害期間按 Esc；暫停選單開著的每一幀記下劍氣的 tick
+    await beamWatch(page, `
+      if (!r.pressed) { r.pressed = true; press('a', 'KeyA', 65); }
+      const b = s.beams[0];
+      if (b?.age >= 30 && r.esc === undefined) { r.esc = b.age; press('Escape', 'Escape', 27); }
+      if (s.paused && b) (r.pausedAt ??= []).push(b.age);
+    `);
+    await untilRec(page, 'r.pausedAt?.length >= 30');
+    await pressOnce(page, 'Escape', '!s.paused');
+    const [{ seen }] = beamsIn(await beamLog(page));
+    const { pausedAt } = await rec(page);
+    console.log(`第 ${pausedAt[0]} tick 打開暫停選單，開著的 ${pausedAt.length} 幀劍氣都停在這個 tick`);
+    expect(pausedAt[0]).toBeLessThan(BEAM_END);
+    expect(new Set(pausedAt).size).toBe(1);
+    expect(seen.at(-1)!.age).toBeGreaterThan(BEAM_END);
+
+    // 再放一次，收尾中換到第 1 張：新地圖一直沒有劍氣
+    await pressOnce(page, '1', 's.hero.mp === 300');
+    await beamWatch(page, `
+      if (!r.pressed) { r.pressed = true; press('a', 'KeyA', 65); }
+      if (!r.left && s.map === 2 && s.beams[0]?.age >= ${BEAM_END + 20}) { r.left = s.beams[0].age; game.enter(0); }
+      if (r.left && s.map === 0) (r.after ??= []).push(s.beams.length);
+    `);
+    await untilRec(page, 'r.after?.length >= 30');
+    const r = await rec(page);
+    console.log(`第 ${r.left} tick 換地圖`);
+    expect(r.after.every((n: number) => n === 0)).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
+  test('連放兩次、方向相反：兩道各照自己的時間收尾，先放的收掉不影響後放的', async ({ page }) => {
+    await standOnMap3(page, 480, 1);
+    // 第一道施放中補滿 MP；快結束時按住 ←、先按 A（預先輸入）：施放一結束就轉向左放第二道。兩道同時在場的前後逐 tick 記
+    await beamWatch(page, `
+      if (!r.pressed) { r.pressed = true; press('a', 'KeyA', 65); }
+      const first = s.beams.find((b) => b.dir === 1);
+      if (first?.age >= 20 && !r.refilled) { r.refilled = true; press('1', 'Digit1', 49); }
+      if (first?.age >= 52 && !r.again) {
+        r.again = true;
+        key('keydown', 'ArrowLeft', 'ArrowLeft', 37);
+        press('a', 'KeyA', 65);
+      }
+      if (r.again && !r.turned && s.hero.move === 'a_slash' && s.hero.facing === -1) {
+        r.turned = true;
+        key('keyup', 'ArrowLeft', 'ArrowLeft', 37);
+      }
+      game.oneTickPerFrame(first?.age >= 96);
+    `);
+    const log = await beamLog(page);
+    const [first, second] = beamsIn(log);
+    expect(second).toBeDefined();
+    console.log(`第二道在第一道的第 ${second.spawn - first.spawn} tick 生成`);
+    expect([first.seen[0].dir, second.seen[0].dir]).toEqual([1, -1]);
+    expect(first.seen[0].attack).not.toBe(second.seen[0].attack);
+    expect(log.some((s) => s.beams.length === 2)).toBe(true);
+    // 先放的在自己的第 114 tick 收掉；那個 tick 後放的照常在場、照自己的時間表
+    expect(first.seen.at(-1)!.age).toBe(BEAM_GONE - 1);
+    const gone = log.find((s) => s.tick === first.spawn + BEAM_GONE)!;
+    expect(gone.beams.map((b) => b.attack)).toEqual([second.seen[0].attack]);
+    const [after] = gone.beams;
+    expect(after.age).toBe(gone.tick - second.spawn);
+    expect(after.parts.map((p) => p.frame)).toEqual(framesAt(after.age));
+    // 後放的也放到收掉
+    expect(second.seen.at(-1)!.age).toBeGreaterThan(BEAM_END);
+  });
 });
 
 test('畫面內沒有敵人時按 S：不發動、不扣 MP', async ({ page }) => {

@@ -29,8 +29,8 @@ export async function watch(page: Page, body: string) {
   }, body);
 }
 export const rec = (page: Page) => page.evaluate(() => (window as any).__rec);
-export const untilRec = (page: Page, fn: string) =>
-  page.waitForFunction(`(() => { const r = window.__rec; return ${fn}; })()`, null, { timeout: 30_000 });
+export const untilRec = (page: Page, fn: string, timeout = 30_000) =>
+  page.waitForFunction(`(() => { const r = window.__rec; return ${fn}; })()`, null, { timeout });
 
 /**
  * 在網頁裡按住 → 往右走，cond（s＝getState()）成立的那一幀就放開：每幀判斷，Playwright 一來一回的延遲

@@ -597,20 +597,6 @@ function flashSVG() {
   );
 }
 
-/** A 的長條劍氣：start（靠主角）＋ mid（可無縫重複）＋ end（遠端圓頭）；高 240，pivot＝左側中點 */
-function beamSVG(part) {
-  const W = part === 'mid' ? 256 : 128;
-  const edges = `<line x1="0" y1="65" x2="${W}" y2="65" stroke="${COL.fxLine}" stroke-width="3"/><line x1="0" y1="175" x2="${W}" y2="175" stroke="${COL.fxLine}" stroke-width="3"/>`;
-  const band = `<rect x="0" y="0" width="${W}" height="240" fill="${COL.glow}" fill-opacity="0.5"/><rect x="0" y="65" width="${W}" height="110" fill="#ffffff"/>`;
-  if (part === 'mid') return band + edges;
-  if (part === 'start')
-    return `<defs><linearGradient id="fade" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient>` +
-      `<mask id="m"><rect width="${W}" height="240" fill="url(#fade)"/></mask></defs><g mask="url(#m)">${band}${edges}</g>`;
-  return `<path d="M 0 0 L 8 0 A 120 120 0 0 1 8 240 L 0 240 Z" fill="${COL.glow}" fill-opacity="0.5"/>` +
-    `<path d="M 0 65 L 10 65 A 70 55 0 0 1 10 175 L 0 175 Z" fill="#ffffff"/>` +
-    `<path d="M 0 65 L 10 65 A 70 55 0 0 1 10 175 L 0 175" fill="none" stroke="${COL.fxLine}" stroke-width="3"/>`;
-}
-
 // ---------------- 立繪（正面，分層：body／eyes／mouth，同一張畫布） ----------------
 const PORTRAIT = { w: 640, h: 960 };
 const PT = { head: [318, 214], eyeL: [300, 240], eyeR: [392, 240], mouth: [344, 306], hand: [90, 596] };
@@ -743,21 +729,6 @@ async function main() {
       frames: e.frames.map((_, i) => ({ file: `${name}_${id2(i)}`, hold: 1 })),
     });
   }
-  const beam = {};
-  for (const part of ['start', 'mid', 'end']) {
-    const w = part === 'mid' ? 256 : 128;
-    beam[part] = await toPng(svgDoc(w, 240, beamSVG(part)));
-    await put(`effects/a_beam/a_beam_${part}.png`, beam[part]);
-  }
-  await putJson('effects/a_beam/meta.json', {
-    scale: SCALE, note: 'start＋mid×N＋end 由左到右排；mid 可無縫重複；全部 pivot＝左側中點',
-    parts: {
-      start: { file: 'a_beam_start', canvas: [128, 240], pivot: [0, 120] },
-      mid: { file: 'a_beam_mid', canvas: [256, 240], pivot: [0, 120] },
-      end: { file: 'a_beam_end', canvas: [128, 240], pivot: [0, 120] },
-    },
-  });
-
   const portrait = { body: await toPng(svgDoc(PORTRAIT.w, PORTRAIT.h, portraitBodySVG())) };
   await put('portrait/body.png', portrait.body);
   for (const k of PORTRAIT_EYES) {
@@ -782,7 +753,7 @@ async function main() {
   await put('icon/map_icon.png', icon);
   await putJson('icon/meta.json', { canvas: [64, 64], pivot: [32, 32], scale: SCALE });
 
-  if (WANT_SHEET) await sheets(rendered, fxPngs, beam, portrait, cutin);
+  if (WANT_SHEET) await sheets(rendered, fxPngs, portrait, cutin);
   console.log(`完成：${count} 張 PNG → ${OUT}`);
 }
 
@@ -822,7 +793,7 @@ const text = (x, y, s, size = 14, color = '#333', weight = 'normal') =>
 const textLayer = (w, h, body) => ({ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${body}</svg>`), left: 0, top: 0 });
 const onBg = (buf, bg = '#eef1f4') => sharp(buf).flatten({ background: bg }).png().toBuffer();
 
-async function sheets(rendered, fxPngs, beam, portrait, cutin) {
+async function sheets(rendered, fxPngs, portrait, cutin) {
   // 全部動作總表
   {
     const cw = 260, ch = Math.round((cw * CROP.h) / CROP.w), gap = 8, labelW = 140;
@@ -880,11 +851,6 @@ async function sheets(rendered, fxPngs, beam, portrait, cutin) {
     comps.push({ input: await sharp(await onBg(fxPngs.x3_wave[0])).resize({ width: 140 }).png().toBuffer(), left: ex2, top: y4 });
     comps.push({ input: await sharp(await onBg(fxPngs.d_storm[0])).resize({ width: 140 }).png().toBuffer(), left: ex2 + 150, top: y4 });
     t += text(ex2 + 4, y4 + 155, 'x3_wave', 13, '#333') + text(ex2 + 154, y4 + 155, 'd_storm', 13, '#333');
-    const beamRow = await sharp({ create: { width: 1536, height: 480, channels: 4, background: '#eef1f4' } })
-      .composite([{ input: beam.start, left: 0, top: 0 }, { input: beam.mid, left: 256, top: 0 }, { input: beam.mid, left: 768, top: 0 }, { input: beam.end, left: 1280, top: 0 }])
-      .png().toBuffer();
-    comps.push({ input: await sharp(beamRow).resize({ width: 290 }).png().toBuffer(), left: ex2, top: y4 + 170 });
-    t += text(ex2 + 4, y4 + 270, 'a_beam start+mid+mid+end', 13, '#333');
     comps.push({ input: await sharp(await onBg(fxPngs.s_sword[0])).resize({ width: 190 }).png().toBuffer(), left: ex, top: y4 + 240 });
     t += text(ex + 4, y4 + 300, 's_sword', 13, '#333');
     comps.push(textLayer(W, H, t));

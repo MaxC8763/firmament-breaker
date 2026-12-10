@@ -103,8 +103,11 @@ export const SUPER_A = {
   damage: 40,
   mp: 5,
   hitstopMs: 60,
-  /** 長條劍氣：持續 lifeMs，對同一個敵人最多 maxHits 段、每段間隔 intervalMs；多段攻擊不停頓 */
-  beam: { lifeMs: 900, maxHits: 15, intervalMs: 60, damage: 30, mp: 2 },
+  /**
+   * 長條劍氣：斬擊的判定開始之前 preRollMs 生成（先出現風眼），從判定開始造成傷害 lifeMs，傷害結束時施放也結束；
+   * 收尾的畫面照時間表再播完，不造成傷害。對同一個敵人最多 maxHits 段、每段間隔 intervalMs；多段攻擊不停頓
+   */
+  beam: { preRollMs: 100, lifeMs: 900, maxHits: 15, intervalMs: 60, damage: 30, mp: 2 },
 };
 
 /**
