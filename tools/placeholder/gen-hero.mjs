@@ -227,8 +227,8 @@ function heroTransform(p, oy) {
   const sy = p.squash, sx = 1 + (1 - p.squash) * 0.6;
   return `translate(${n(HERO.px + p.ox)} ${n(HERO.py + oy)}) rotate(${n(p.fall)}) rotate(${n(p.spin)} ${P(DEF.spin)}) scale(${n(sx)} ${n(sy)})`;
 }
-const svgDoc = (w, h, inner) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${w * SCALE}" height="${h * SCALE}" viewBox="0 0 ${w} ${h}">${inner}</svg>`;
+const svgDoc = (w, h, inner, scale = SCALE) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${w * scale}" height="${h * scale}" viewBox="0 0 ${w} ${h}">${inner}</svg>`;
 const heroDoc = (inner, p, oy) => svgDoc(HERO.w, HERO.h, `<g transform="${heroTransform(p, oy)}">${inner}</g>`);
 const toPng = (svg) => sharp(Buffer.from(svg)).png().toBuffer();
 
@@ -626,6 +626,17 @@ const EXPRESSIONS = {
   surprised: { eyes: 'eyes_wide', mouth: 'mouth_o' },
 };
 
+// ---------------- A 的 cut-in（5 層、各自的畫布、1x：遊戲照原尺寸畫在 cut-in 自己的畫布上） ----------------
+const CUTIN = { portrait: [703, 562], top: [719, 112], bottom: [977, 112], side: [895, 112], line: [1043, 112] };
+/** cut-in 的立繪：借 AVG 立繪的佔位圖，生氣的表情，只看得到上半身 */
+const cutinPortraitSVG = () =>
+  `<g transform="translate(-50 -40) scale(1.25)">${portraitBodySVG()}${portraitEyes('angry')}${portraitMouth('open')}</g>`;
+/** cut-in 的墨筆：左粗右尖的黑色筆劃，佔滿畫布的長度 */
+function cutinStrokeSVG(w, h) {
+  const m = h / 2;
+  return `<path d="M 0 ${m - 38} C ${n(w * 0.45)} ${m - 30} ${n(w * 0.8)} ${m - 12} ${w} ${m} C ${n(w * 0.8)} ${m + 12} ${n(w * 0.45)} ${m + 30} 0 ${m + 38} Z" fill="#141414"/>`;
+}
+
 function iconSVG() {
   const c = [32, 37], r = 20;
   return group([circle(c, r)], 2.5) + ahogeSVG([c[0], c[1] - r], 0.5) +
@@ -744,16 +755,21 @@ async function main() {
     note: '所有圖層同一張畫布，直接疊：body → eyes → mouth', expressions: EXPRESSIONS,
   });
 
-  const cutin = await toPng(svgDoc(960, 480,
-    `<g transform="translate(80 -20) scale(1.25)">${portraitBodySVG()}${portraitEyes('angry')}${portraitMouth('open')}</g>`));
-  await put('cutin/cutin_00.png', cutin);
-  await putJson('cutin/meta.json', { canvas: [960, 480], anchor: [480, 240], scale: SCALE });
+  const cutin = {};
+  for (const [part, [w, h]] of Object.entries(CUTIN)) {
+    cutin[part] = await toPng(svgDoc(w, h, part === 'portrait' ? cutinPortraitSVG() : cutinStrokeSVG(w, h), 1));
+    await put(`cutin/cutin_${part}.png`, cutin[part]);
+  }
+  await putJson('cutin/meta.json', {
+    scale: 1,
+    parts: Object.fromEntries(Object.entries(CUTIN).map(([part, canvas]) => [part, { file: `cutin_${part}`, canvas }])),
+  });
 
   const icon = await toPng(svgDoc(64, 64, iconSVG()));
   await put('icon/map_icon.png', icon);
   await putJson('icon/meta.json', { canvas: [64, 64], pivot: [32, 32], scale: SCALE });
 
-  if (WANT_SHEET) await sheets(rendered, fxPngs, portrait, cutin);
+  if (WANT_SHEET) await sheets(rendered, fxPngs, portrait, cutin.portrait);
   console.log(`完成：${count} 張 PNG → ${OUT}`);
 }
 
@@ -793,7 +809,7 @@ const text = (x, y, s, size = 14, color = '#333', weight = 'normal') =>
 const textLayer = (w, h, body) => ({ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${body}</svg>`), left: 0, top: 0 });
 const onBg = (buf, bg = '#eef1f4') => sharp(buf).flatten({ background: bg }).png().toBuffer();
 
-async function sheets(rendered, fxPngs, portrait, cutin) {
+async function sheets(rendered, fxPngs, portrait, cutinPortrait) {
   // 全部動作總表
   {
     const cw = 260, ch = Math.round((cw * CROP.h) / CROP.w), gap = 8, labelW = 140;
@@ -845,7 +861,7 @@ async function sheets(rendered, fxPngs, portrait, cutin) {
       t += text(x + 4, y4 + ph + 15, `portrait ${label}`, 13, '#333');
     }
     let ex = gap + 4 * (pw + gap) + 10;
-    comps.push({ input: await sharp(await onBg(cutin)).resize({ width: 420 }).png().toBuffer(), left: ex, top: y4 });
+    comps.push({ input: await sharp(await onBg(cutinPortrait)).resize({ height: 210 }).png().toBuffer(), left: ex, top: y4 });
     t += text(ex + 4, y4 + 210 + 15, 'cutin', 13, '#333');
     const ex2 = ex + 430;
     comps.push({ input: await sharp(await onBg(fxPngs.x3_wave[0])).resize({ width: 140 }).png().toBuffer(), left: ex2, top: y4 });

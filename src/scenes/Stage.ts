@@ -17,6 +17,7 @@ import { enemyHarmful, EnemyState, hurtEnemy, swingActive } from '../entities/en
 import { Hero } from '../entities/Hero';
 import { activeFrame, casting, cutinProgress, eatItem, HeroState, hurtHero, type Attack, type XSpace } from '../entities/heroLogic';
 import { noButtons, type Button, type InputFrame } from '../input/input';
+import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
 
 const HITBOXES = hitboxes as unknown as HitboxData;
 const { storm } = SUPER_D;
@@ -109,6 +110,8 @@ export const HIT_EVENT = 'hit';
 export const SOUND_EVENT = 'sound';
 /** 飛劍轉向時十字閃光的圖（atlas 的格名） */
 export const FLASH_FRAME = 'effects/s_flash/s_flash_00';
+/** A 的 cut-in 畫在這張場景自己的畫布貼圖上；場景結束時拿掉，下一個場景重建一張 */
+export const CUTIN_TEXTURE = 'cutin_canvas';
 
 /** 音效（assets/sfx/ 的檔名）：斬擊命中、多段命中（劍氣、暴風圈、長條劍氣共用）、飛劍刺中、暴風圈的風聲、技能與事件 */
 export type Sfx = 'hit' | 'multi_hit' | 'stab' | 'storm' | 'dash' | 'super' | 'armor_break' | 'armor_recover' | 'gunner_shot' | 'reflect' | 'pickup' | 'door';
@@ -200,9 +203,11 @@ export class Stage extends Phaser.Scene {
   /** 門上次畫成開著還是關著；沒變就不重畫 */
   private doorShown: boolean | null;
   private hud: Phaser.GameObjects.Graphics;
-  /** A 的 cut-in：暗帶與速度線、立繪（畫面座標） */
-  private cutinLines: Phaser.GameObjects.Graphics;
-  private cutinImage: Phaser.GameObjects.Image;
+  /**
+   * A 的 cut-in：場景自己的畫布貼圖、放它的 Image（畫面座標）、還原成原尺寸的 5 層。
+   * shown＝上次畫的進度；draws、totalMs、maxMs＝這個場景重畫＋上傳了幾次、花了多少毫秒（開發模式看）
+   */
+  cutin: { texture: Phaser.Textures.CanvasTexture; image: Phaser.GameObjects.Image; layers: CutinLayers; shown: number | null; draws: number; totalMs: number; maxMs: number };
   private mpText: Phaser.GameObjects.Text;
   /** HUD 上次畫的 HP、MP；沒變就不重畫 */
   private hudShown: string;
@@ -282,9 +287,17 @@ export class Stage extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(900);
     this.drawHud();
-    // A 的 cut-in 畫在畫面座標、蓋在 HUD 上面，平常藏起來
-    this.cutinLines = this.add.graphics().setScrollFactor(0).setDepth(960).setVisible(false);
-    this.cutinImage = this.add.image(0, this.scale.height / 2, 'art', 'cutin/cutin_00').setScrollFactor(0).setDepth(961).setVisible(false);
+    // A 的 cut-in：整張畫在場景自己的畫布上，放在畫面左下、等比放大到畫面寬，蓋在 HUD 上面；面向哪邊都不翻，平常藏起來
+    const layers = Object.fromEntries(CUTIN_PARTS.map((part) => [part, this.unpackFrame(`cutin/cutin_${part}`)])) as CutinLayers;
+    const texture = this.textures.createCanvas(CUTIN_TEXTURE, CUTIN_SIZE.width, CUTIN_SIZE.height)!;
+    const image = this.add
+      .image(0, this.scale.height, CUTIN_TEXTURE)
+      .setOrigin(0, 1)
+      .setScale(this.scale.width / CUTIN_SIZE.width)
+      .setScrollFactor(0)
+      .setDepth(960)
+      .setVisible(false);
+    this.cutin = { texture, image, layers, shown: null, draws: 0, totalMs: 0, maxMs: 0 };
 
     // 鏡頭只水平跟隨
     this.cameras.main.setBounds(0, 0, WORLD_WIDTH, this.scale.height);
@@ -309,11 +322,12 @@ export class Stage extends Phaser.Scene {
     };
     this.events.on(Phaser.Scenes.Events.PAUSE, onPause);
     this.events.on(Phaser.Scenes.Events.RESUME, onResume);
-    // 死亡重來、換地圖、從關卡開頭重來：風聲連同淡出中的一起清掉
+    // 死亡重來、換地圖、從關卡開頭重來：風聲連同淡出中的一起清掉，cut-in 的畫布貼圖也拿掉
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.events.off(Phaser.Scenes.Events.PAUSE, onPause);
       this.events.off(Phaser.Scenes.Events.RESUME, onResume);
       this.sound.removeByKey('storm');
+      this.textures.remove(CUTIN_TEXTURE);
     });
 
     if (import.meta.env.DEV) installDevTools(this, manifest);
@@ -353,7 +367,7 @@ export class Stage extends Phaser.Scene {
       else b.sprite.anims.resume();
     }
     this.drawHud();
-    this.drawCutin();
+    this.updateCutin();
     const open = this.isDoorOpen();
     if (open !== this.doorShown) {
       if (open && this.doorShown === false) this.sfx('door');
@@ -532,23 +546,34 @@ export class Stage extends Phaser.Scene {
     this.mpText.setText(`${mp} / ${HERO.mpMax}`);
   }
 
-  /** A 的 cut-in：立繪在前四分之一的時間從右邊滑到畫面中央，後面的暗帶上速度線往左掃 */
-  private drawCutin() {
+  /** A 的 cut-in：進度變了才整張重畫並上傳；不在 cut-in 期間藏起來。進度跟著邏輯 tick，暫停時不變、不重畫 */
+  private updateCutin() {
+    const c = this.cutin;
     const p = cutinProgress(this.hero.logic);
-    this.cutinLines.setVisible(p !== null);
-    this.cutinImage.setVisible(p !== null);
-    if (p === null) return;
-    const { width, height } = this.scale;
-    const slide = Math.min(1, p / 0.25);
-    this.cutinImage.setX(width / 2 + (1 - slide) * width);
-    const top = height / 2 - 260;
-    const g = this.cutinLines.clear().fillStyle(0x10131c, 0.6).fillRect(0, top, width, 520).lineStyle(4, 0xffffff, 0.7);
-    for (let i = 0; i < 24; i++) {
-      const y = top + 20 + ((i * 211) % 480);
-      const len = 200 + ((i * 97) % 300);
-      const x = width - ((p * 4000 + i * 157) % (width + len));
-      g.lineBetween(x, y, x + len, y);
+    c.image.setVisible(p !== null);
+    if (p === null) {
+      c.shown = null;
+      return;
     }
+    if (p === c.shown) return;
+    const start = performance.now();
+    drawCutin(c.texture.context, c.layers, p);
+    c.texture.refresh();
+    const ms = performance.now() - start;
+    c.shown = p;
+    c.draws++;
+    c.totalMs += ms;
+    c.maxMs = Math.max(c.maxMs, ms);
+  }
+
+  /** atlas 的一格還原成裁切透明邊之前的原尺寸，放回原本的位置、畫在一張自己的小畫布上（直接拉伸裁切後的圖會移動筆鋒） */
+  private unpackFrame(name: string) {
+    const frame = this.textures.getFrame('art', name);
+    const canvas = document.createElement('canvas');
+    canvas.width = frame.realWidth;
+    canvas.height = frame.realHeight;
+    canvas.getContext('2d')!.drawImage(frame.source.image!, frame.cutX, frame.cutY, frame.cutWidth, frame.cutHeight, frame.x, frame.y, frame.cutWidth, frame.cutHeight);
+    return canvas;
   }
 
   /** 斬擊在判定格打雜兵；劍氣整段飛行都會打 */

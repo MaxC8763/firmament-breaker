@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import beamData from '../art/a_beam/a_beam.json' with { type: 'json' };
 import { overlaps, toWorld, type Box } from '../src/combat/hitbox';
-import { DASH, ENEMIES, SUPER_A, SUPER_S, ticks } from '../src/data/tuning';
+import sharp from 'sharp';
+import { DASH, ENEMIES, SUPER, SUPER_A, SUPER_S, ticks } from '../src/data/tuning';
+import { CUTIN_SIZE } from '../src/scenes/cutin';
 import type { GameState } from '../src/dev/devTools';
 import { shotPath } from './env';
 import hitboxes from '../src/data/hitboxes.json' with { type: 'json' };
@@ -139,14 +141,21 @@ test('暴風圈的風聲：有暴風圈就循環播放，暫停選單打開時�
   expect((await state(page)).wind).toBeNull();
 });
 
-test('MP 不足時按 A：不發動，MP 沒有變少', async ({ page }) => {
+test('MP 不足時按 A：不發動、沒有 cut-in，MP 沒有變少', async ({ page }) => {
   const before = await state(page);
   expect(before.hero.mp).toBeLessThan(300);
-  await watch(page, `if (s.hero.move === 'a_slash') r.cast = true;`);
+  await watch(page, `
+    if (s.hero.move === 'a_slash') r.cast = true;
+    if (s.hero.cutin !== null || s.cutinView.visible) r.cutin = true;
+  `);
   await page.keyboard.press('a');
   await until(page, `s.tick > ${before.tick + 30}`);
-  expect((await rec(page)).cast).toBeUndefined();
-  expect((await state(page)).hero.mp).toBeGreaterThanOrEqual(before.hero.mp);
+  const r = await rec(page);
+  expect(r.cast).toBeUndefined();
+  expect(r.cutin).toBeUndefined();
+  const after = await state(page);
+  expect(after.hero.mp).toBeGreaterThanOrEqual(before.hero.mp);
+  expect(after.cutinView.draws).toBe(0);
 });
 
 // 長條劍氣：預期值由測試自己照時間表（art/a_beam/a_beam.json）與判定框算
@@ -247,6 +256,248 @@ async function standOnMap3(page: Page, x: number, dir: 1 | -1) {
   if (dir < 0) await pressOnce(page, 'ArrowLeft', 's.hero.facing === -1');
   await until(page, `s.hero.state === 'Idle' && s.hero.facing === ${dir}`);
 }
+
+// A 的 cut-in：白閃之後 CUTIN 個 tick。畫布等比放大到畫面寬（1920），左下角貼著畫面左下（1080），
+// 不跟鏡頭捲動、蓋在 HUD 上面、面向哪邊都不翻
+const CUTIN = ticks(SUPER_A.cutinMs);
+const FLASH = ticks(SUPER.flashMs);
+const CUTIN_SCALE = 1920 / CUTIN_SIZE.width;
+const CUTIN_PLACE = { x: 0, y: 1080, originX: 0, originY: 1, scaleX: CUTIN_SCALE, scaleY: CUTIN_SCALE, scrollFactorX: 0, scrollFactorY: 0, depth: 960, flipX: false };
+type CutinView = GameState['cutinView'];
+const placeOf = (v: CutinView) => Object.fromEntries(Object.keys(CUTIN_PLACE).map((k) => [k, v[k as keyof CutinView]]));
+/** cut-in 的第幾個 tick；不在 cut-in 是 null */
+const kOf = (s: GameState) => (s.hero.cutin === null ? null : Math.round(s.hero.cutin * CUTIN));
+/** 兩張一樣大的截圖：RGB 有一個通道差超過 48 的像素佔幾成 */
+async function changedShare(a: Buffer, b: Buffer) {
+  const [x, y] = await Promise.all([a, b].map((png) => sharp(png).removeAlpha().raw().toBuffer()));
+  let n = 0;
+  for (let i = 0; i < x.length; i += 3) if ([0, 1, 2].some((c) => Math.abs(x[i + c] - y[i + c]) > 48)) n++;
+  return n / (x.length / 3);
+}
+
+test.describe('A 的 cut-in', () => {
+  // 逐 tick 取樣的時候一幀只跑一個 tick，比平常慢
+  test.describe.configure({ timeout: 120_000 });
+
+  test('地面、面向右：白閃後的 36 個 tick 蓋在畫面左下，每個 tick 重畫一次，前後都看不到；截 k3、k13、k24、k30 與之後劍氣的 f17', async ({ page }) => {
+    // 站在 1200：鏡頭已經往右捲動過。截圖不要判定框
+    await standOnMap3(page, 1200, 1);
+    if ((await state(page)).devShown) await pressOnce(page, 'Backquote', '!s.devShown');
+    // 鏡頭跟上主角再按 A。k0（畫布還是空的）、k3、k13、k24、k30 與劍氣的 f17 各定格一次
+    await beamWatch(page, `
+      if (!r.pressed && Math.abs(s.cameraX - r.cam) < 0.01) { r.pressed = true; game.oneTickPerFrame(true); press('a', 'KeyA', 65); }
+      r.cam = s.cameraX;
+      const at = s.hero.cutin !== null ? 'k' + Math.round(s.hero.cutin * ${CUTIN}) : s.beams[0]?.age === 17 ? 'f17' : null;
+      r.stops ??= [];
+      if (['k0', 'k3', 'k13', 'k24', 'k30', 'f17'].includes(at) && !r.stops.includes(at)) {
+        r.stops.push(at);
+        game.pause();
+      }
+    `);
+    const shots: Record<string, Buffer> = {};
+    for (const [at, name] of [['k0', ''], ['k3', 'in'], ['k13', 'hold'], ['k24', 'exit'], ['k30', 'line'], ['f17', 'beam']]) {
+      await untilRec(page, `r.stops.includes('${at}')`);
+      await until(page, 's.paused');
+      const s = await state(page);
+      if (at === 'f17') expect(s.beams[0].age).toBe(17);
+      else {
+        expect(kOf(s)).toBe(Number(at.slice(1)));
+        expect(s.cutinView.shown).toBe(s.hero.cutin);
+      }
+      shots[at] = await page.screenshot(name ? { path: shotPath(`skills-a-cutin-${name}`) } : {});
+      await resumeGame(page);
+    }
+    // k0 什麼都還沒畫；k13 的墨框與立繪真的出現在畫面上（畫布有上傳）
+    const share = await changedShare(shots.k0, shots.k13);
+    console.log(`k13 和 k0 相比 ${(share * 100).toFixed(1)}% 的像素不同`);
+    expect(share).toBeGreaterThan(0.05);
+
+    const log = await beamLog(page);
+    const cast = log.find((s) => s.hero.move === 'a_slash')!;
+    const shown = log.filter((s) => s.hero.cutin !== null);
+    // 白閃之後連續 36 個 tick，進度是 0、1/36、…、35/36
+    expect(shown[0].tick - cast.tick).toBe(FLASH);
+    expect(shown.map((s) => s.tick)).toEqual(shown.map((_, k) => shown[0].tick + k));
+    expect(shown.map(kOf)).toEqual([...Array(CUTIN).keys()]);
+    shown.forEach((s, k) => expect(s.hero.cutin).toBeCloseTo(k / CUTIN, 9));
+    // 只有這 36 個 tick 看得到，擺法固定；鏡頭捲動過也一樣貼著畫面左下
+    for (const s of log) expect(s.cutinView.visible, `tick ${s.tick}`).toBe(s.hero.cutin !== null);
+    for (const s of shown) expect(placeOf(s.cutinView)).toEqual(CUTIN_PLACE);
+    expect(shown[0].cameraX).toBeGreaterThan(0);
+    // 每個 tick 重畫一次，之後到劍氣收掉都不再重畫
+    const first = log.indexOf(shown[0]);
+    expect(log.slice(0, first).every((s) => s.cutinView.draws === 0)).toBe(true);
+    expect(shown.map((s) => s.cutinView.draws)).toEqual(shown.map((_, k) => k + 1));
+    expect(new Set(log.slice(first + CUTIN).map((s) => s.cutinView.draws))).toEqual(new Set([CUTIN]));
+    // 主角停在同一格；發動音效只播一次
+    expect(new Set(shown.map((s) => s.hero.frame)).size).toBe(1);
+    expect(log.at(-1)!.sounds.super).toHaveLength(1);
+    const { avgMs, maxMs } = log.at(-1)!.cutinView;
+    console.log(`重畫＋上傳平均 ${avgMs.toFixed(2)} ms、最長 ${maxMs.toFixed(2)} ms`);
+  });
+
+  test('跳到最高點、面向左施放：一樣在畫面左下、不翻；施放中停在空中；每幀畫的都是當下的進度', async ({ page }) => {
+    await standOnMap3(page, 3000, -1);
+    if ((await state(page)).devShown) await pressOnce(page, 'Backquote', '!s.devShown');
+    // 按住 Z 起跳，開始往下掉的那一幀放開 Z、按 A；cut-in 期間每幀記一筆，k13 以後的第一幀定格截圖
+    await watch(page, `
+      const press = ${PRESS};
+      const key = (type, k, code, keyCode) => window.dispatchEvent(new KeyboardEvent(type, { key: k, code, keyCode }));
+      if (!r.jumped) { r.jumped = true; key('keydown', 'z', 'KeyZ', 90); }
+      if (s.hero.vy < 0) r.rising = true;
+      if (!r.pressed && r.rising && s.hero.vy >= 0) {
+        r.pressed = true;
+        key('keyup', 'z', 'KeyZ', 90);
+        press('a', 'KeyA', 65);
+      }
+      if (s.hero.cutin !== null && !s.paused) (r.frames ??= []).push(s);
+      if (s.hero.cutin === null && r.frames) r.after = s.cutinView;
+      if (!r.shot && s.hero.cutin >= 13 / ${CUTIN}) {
+        r.shot = true;
+        window.__game.pause();
+      }
+    `);
+    await untilRec(page, 'r.shot');
+    await until(page, 's.paused');
+    const at = await state(page);
+    await page.screenshot({ path: shotPath('skills-a-cutin-air-left') });
+    await resumeGame(page);
+    await untilRec(page, 'r.after');
+    const { frames, after } = (await rec(page)) as { frames: GameState[]; after: CutinView };
+    console.log(`cut-in 期間取樣 ${frames.length} 幀，重畫 ${after.draws} 次；第 ${kOf(at)} tick 截圖`);
+    expect(kOf(at)).toBeGreaterThanOrEqual(13);
+    expect(frames.length).toBeGreaterThan(5);
+    // 每幀：畫面上的就是當下的進度，擺法和地面面向右一樣
+    for (const s of frames) {
+      expect(s.cutinView.shown).toBe(s.hero.cutin);
+      expect(s.cutinView.visible).toBe(true);
+      expect(placeOf(s.cutinView)).toEqual(CUTIN_PLACE);
+    }
+    // 進度跟著 tick 走：每幀的 tick 減掉 k 都一樣
+    expect(new Set(frames.map((s) => s.tick - kOf(s)!)).size).toBe(1);
+    // 面向左，停在空中
+    expect(frames.every((s) => s.hero.facing === -1 && s.hero.vy === 0)).toBe(true);
+    expect(new Set(frames.map((s) => s.hero.y)).size).toBe(1);
+    expect(frames[0].groundY - frames[0].hero.y).toBeGreaterThan(200);
+    // 播完藏起來；一般速度下一幀可能跑好幾個 tick，重畫次數最多 36
+    expect(after.visible).toBe(false);
+    expect(after.draws).toBeLessThanOrEqual(CUTIN);
+  });
+
+  test('停留中、退場中各按一次 Esc：暫停選單開著時進度與重畫次數都不變，關掉後接著播；逐 tick 的進度不缺不重', async ({ page }) => {
+    await standOnMap3(page, 1200, 1);
+    // 逐 tick 記進度；k10、k24 在網頁裡按 Esc，暫停選單開著的每一幀記進度、重畫次數、畫的進度、看不看得到
+    await watch(page, `
+      const press = ${PRESS};
+      if (!r.pressed) { r.pressed = true; window.__game.oneTickPerFrame(true); press('a', 'KeyA', 65); }
+      if (s.tick !== r.last) {
+        r.last = s.tick;
+        if (s.hero.cutin === null && r.ks?.at(-1) != null) r.ended = true;
+        (r.ks ??= []).push(s.hero.cutin);
+      }
+      const k = s.hero.cutin === null ? null : Math.round(s.hero.cutin * ${CUTIN});
+      if ((k === 10 || k === 24) && !r['esc' + k]) {
+        r['esc' + k] = [];
+        r.open = 'esc' + k;
+        press('Escape', 'Escape', 27);
+      }
+      if (s.paused && r.open) r[r.open].push([s.hero.cutin, s.cutinView.draws, s.cutinView.shown, s.cutinView.visible]);
+    `);
+    for (const at of [10, 24]) {
+      await untilRec(page, `r.esc${at}?.length >= 20`);
+      await pressOnce(page, 'Escape', '!s.paused');
+    }
+    await untilRec(page, 'r.ended');
+    const r = await rec(page);
+    for (const [at, phase, before] of [[10, '停留', 19], [24, '退場', 28]] as const) {
+      const paused: [number, number, number, boolean][] = r[`esc${at}`];
+      const k = Math.round(paused[0][0] * CUTIN);
+      console.log(`${phase}中第 ${k} tick 打開暫停選單，開著的 ${paused.length} 幀進度與重畫次數都不變`);
+      expect(k).toBeGreaterThanOrEqual(at);
+      expect(k).toBeLessThan(before);
+      expect(new Set(paused.map((p) => JSON.stringify(p))).size).toBe(1);
+      expect(paused[0]).toEqual([paused[0][0], k + 1, paused[0][0], true]);
+    }
+    const ks = (r.ks as (number | null)[]).filter((c) => c !== null);
+    expect(ks.map((c) => Math.round(c * CUTIN))).toEqual([...Array(CUTIN).keys()]);
+  });
+
+  test('S、D 都沒有 cut-in，也不重畫', async ({ page }) => {
+    // 站在 480：前方的小兵在畫面內，S 發動得了。S 放完補滿 MP 再放 D，整段每幀看 cut-in
+    await standOnMap3(page, 480, 1);
+    await watch(page, `
+      const press = ${PRESS};
+      if (s.hero.cutin !== null || s.cutinView.visible) r.cutin = true;
+      r.draws = s.cutinView.draws;
+      const move = s.hero.move ?? '';
+      if (!r.step) { r.step = 's'; return press('s', 'KeyS', 83); }
+      if (r.step === 's' && move.startsWith('s_')) r.step = 's casting';
+      if (r.step === 's casting' && !move) { r.step = 'refill'; return press('1', 'Digit1', 49); }
+      if (r.step === 'refill' && s.hero.mp === 300) { r.step = 'd'; return press('d', 'KeyD', 68); }
+      if (r.step === 'd' && move === 'd_slash') r.step = 'd casting';
+      if (r.step === 'd casting' && !move) r.step = 'done';
+    `);
+    await untilRec(page, "r.step === 'done'", 60_000);
+    const r = await rec(page);
+    expect(r.cutin).toBeUndefined();
+    expect(r.draws).toBe(0);
+  });
+
+  test('退場中換到同一張地圖：新的場景看不到 cut-in，貼圖與畫布都沒有多出來，也沒有錯誤；連放兩次，每次都完整播完再藏起來', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    page.on('pageerror', (e) => errors.push(e.message));
+    await standOnMap3(page, 1200, 1);
+    // k24 換到同一張地圖：換之前的場景主角開著無敵，新的場景沒開
+    await watch(page, `
+      const press = ${PRESS};
+      if (!r.pressed) { r.pressed = true; press('a', 'KeyA', 65); }
+      if (!r.before && s.hero.cutin >= 24 / ${CUTIN}) {
+        r.before = s.cutinView;
+        window.__game.enter(2);
+      }
+      if (r.before && !s.hero.invincible) (r.after ??= []).push(s.cutinView);
+    `);
+    await untilRec(page, 'r.after?.length >= 30');
+    const { before, after } = (await rec(page)) as { before: CutinView; after: CutinView[] };
+    console.log(`換地圖前畫布池 ${before.canvasPool} 張，換之後 ${after.at(-1)!.canvasPool} 張`);
+    expect([before.visible, before.textures]).toEqual([true, 1]);
+    for (const v of after) expect([v.visible, v.draws, v.textures]).toEqual([false, 0, 1]);
+    expect(after.at(-1)!.canvasPool).toBe(before.canvasPool);
+    expect(errors).toEqual([]);
+
+    // 連放兩次：第一次施放中補滿 MP，施放一結束就再按 A；逐 tick 記。
+    // standOnMap3 靠「舊的場景主角開著無敵」認出新的場景，換地圖後的主角沒開，先開起來
+    await pressOnce(page, '3', 's.hero.invincible');
+    await standOnMap3(page, 480, 1);
+    await watch(page, `
+      const press = ${PRESS};
+      if (!r.pressed) { r.pressed = true; window.__game.oneTickPerFrame(true); press('a', 'KeyA', 65); }
+      if (s.tick === r.last) return;
+      r.last = s.tick;
+      (r.ticks ??= []).push([s.hero.cutin, s.cutinView.visible, s.cutinView.draws]);
+      const casting = s.hero.move === 'a_slash';
+      if (casting && !r.was) r.casts = (r.casts ?? 0) + 1;
+      if (casting && r.casts === 1 && s.hero.mp < 300 && !r.refilled) { r.refilled = true; press('1', 'Digit1', 49); }
+      if (!casting && r.was && r.casts === 1) press('a', 'KeyA', 65);
+      if (!casting && r.was && r.casts === 2) r.done = true;
+      r.was = casting;
+    `);
+    await untilRec(page, 'r.done', 60_000);
+    const log: [number | null, boolean, number][] = (await rec(page)).ticks;
+    const runs: number[][] = [];
+    log.forEach(([cutin], i) => {
+      if (cutin === null) return;
+      if (i === 0 || log[i - 1][0] === null) runs.push([]);
+      runs.at(-1)!.push(Math.round(cutin * CUTIN));
+    });
+    const all = [...Array(CUTIN).keys()];
+    expect(runs).toEqual([all, all]);
+    for (const [cutin, visible] of log) expect(visible).toBe(cutin !== null);
+    expect(log.at(-1)![2]).toBe(2 * CUTIN);
+    expect(errors).toEqual([]);
+  });
+});
 
 test.describe('長條劍氣', () => {
   // 逐 tick 取樣的時候一幀只跑一個 tick，比平常慢

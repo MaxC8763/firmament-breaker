@@ -10,7 +10,7 @@ import type { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { cutinProgress, heroView, HeroState, phaseOf, type Attack, type XMoveStats } from '../entities/heroLogic';
 import { CREDITS_KEY } from '../scenes/Pause';
-import { FLASH_FRAME, HIT_EVENT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
+import { CUTIN_TEXTURE, FLASH_FRAME, HIT_EVENT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
 const COLOR = { hurtbox: 0x2f7bff, attack: 0xff3040, wave: 0xff9a1f, enemyAttack: 0x9b30ff, cross: 0xe0218a };
@@ -59,6 +59,30 @@ export interface GameState {
     invincible: boolean;
     /** A 的 cut-in 進行到哪（0～1）；不在 cut-in 是 null */
     cutin: number | null;
+  };
+  /**
+   * A 的 cut-in 的畫布：Image 的擺法（畫面座標）、上次畫的進度、這個場景重畫＋上傳了幾次與花的毫秒、
+   * 5 層還原後的尺寸、貼圖管理器裡 cut-in 的貼圖有幾張、Phaser 畫布池裡有幾張畫布
+   */
+  cutinView: {
+    visible: boolean;
+    x: number;
+    y: number;
+    originX: number;
+    originY: number;
+    scaleX: number;
+    scaleY: number;
+    scrollFactorX: number;
+    scrollFactorY: number;
+    depth: number;
+    flipX: boolean;
+    shown: number | null;
+    draws: number;
+    avgMs: number;
+    maxMs: number;
+    layers: Record<string, [number, number]>;
+    textures: number;
+    canvasPool: number;
   };
   /** id＝這張地圖裡的編號，對得上長條劍氣的 hits */
   enemies: { id: number; kind: string; x: number; y: number; state: string; facing: number; hp: number; armor: { left: number; max: number; broken: number } }[];
@@ -305,6 +329,26 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
           mp: hero.logic.mp,
           invincible: hero.logic.invincible,
           cutin: cutinProgress(hero.logic),
+        },
+        cutinView: {
+          visible: scene.cutin.image.visible,
+          x: scene.cutin.image.x,
+          y: scene.cutin.image.y,
+          originX: scene.cutin.image.originX,
+          originY: scene.cutin.image.originY,
+          scaleX: scene.cutin.image.scaleX,
+          scaleY: scene.cutin.image.scaleY,
+          scrollFactorX: scene.cutin.image.scrollFactorX,
+          scrollFactorY: scene.cutin.image.scrollFactorY,
+          depth: scene.cutin.image.depth,
+          flipX: scene.cutin.image.flipX,
+          shown: scene.cutin.shown,
+          draws: scene.cutin.draws,
+          avgMs: scene.cutin.draws ? scene.cutin.totalMs / scene.cutin.draws : 0,
+          maxMs: scene.cutin.maxMs,
+          layers: Object.fromEntries(Object.entries(scene.cutin.layers).map(([part, l]) => [part, [l.width, l.height]])),
+          textures: scene.textures.getTextureKeys().filter((k) => k.startsWith(CUTIN_TEXTURE)).length,
+          canvasPool: Phaser.Display.Canvas.CanvasPool.total(),
         },
         enemies: scene.enemies.map((e) => ({
           id: idOf(e),
