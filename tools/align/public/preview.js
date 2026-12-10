@@ -82,17 +82,3 @@ export function drawDialog(ctx, scale, { layers, canvas: [W, H], anchor: [ax, ay
   ctx.fillRect(x - 14, SCREEN.h - 4, 28, 4);
   ctx.fillRect(x - 2, SCREEN.h - 30, 4, 30);
 }
-
-/** cut-in：畫面變暗，中間一條和 cut-in 圖同高的帶狀區域，圖的錨點放在畫面中央 */
-export function drawCutin(ctx, scale, { img, canvas: [W, H], anchor: [ax, ay] }) {
-  screen(ctx, scale, '#cfe3ef');
-  ctx.fillStyle = '#3b4a3f';
-  ctx.fillRect(0, SCREEN.ground, SCREEN.w, SCREEN.h - SCREEN.ground);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-  ctx.fillRect(0, 0, SCREEN.w, SCREEN.h);
-  const cx = SCREEN.w / 2;
-  const cy = SCREEN.h / 2;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-  ctx.fillRect(0, cy - H / 2, SCREEN.w, H);
-  if (img) ctx.drawImage(img, cx - ax, cy - ay, W, H);
-}

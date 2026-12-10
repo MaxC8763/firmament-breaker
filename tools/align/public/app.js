@@ -1,7 +1,7 @@
 // 美術對齊工具：畫出每一格和腳底、地平線、佔位圖、判定框的關係（Canvas 2D，不靠遊戲引擎）；判定框可以直接拖拉、打數字修改
 import { bodyWarning, checkFrame, worst } from './checks.js';
 import { boxesOf, drag, fieldValue, fieldsOf, get, handlesOf, hitTest, joinFrame, setField, sharedBy, splitFrame, toLocal } from './edit.js';
-import { drawCutin, drawDialog, drawGame, drawHandles, drawShape } from './preview.js';
+import { drawDialog, drawGame, drawHandles, drawShape } from './preview.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('stage');
@@ -225,7 +225,6 @@ function draw() {
   $('exprs').hidden = state.mode !== 'portrait';
   $('edit').hidden = state.mode !== 'action';
   if (state.mode === 'portrait') drawPortraitMode();
-  else if (state.mode === 'cutin') drawCutinMode();
   else drawActionMode();
 }
 
@@ -436,22 +435,6 @@ function drawPortraitMode() {
     `立繪 ${state.expression}：${keys.map((k) => `${k.split('/')[1]}（${sourceOf(k) ?? '沒有圖'}）`).join(' + ')}`,
     ...errorsOf(keys).map((w) => ({ level: 'bad', text: `⚠ ${w.text}` })),
   ]);
-}
-
-function drawCutinMode() {
-  const m = meta('cutin');
-  const k = Object.keys(state.manifest.images).find((key) => key.startsWith('cutin/'));
-  if (!m || !k) return;
-  const img = built(k);
-  const t = prepare(m.canvas);
-  if (img) ctx.drawImage(img, 0, 0, ...m.canvas);
-  ctx.strokeStyle = '#5b6573';
-  ctx.lineWidth = t;
-  ctx.strokeRect(t / 2, t / 2, m.canvas[0] - t, m.canvas[1] - t);
-  cross(m.anchor[0], m.anchor[1], t);
-  drawCutin(pctx, PREVIEW_SCALE, { img, canvas: m.canvas, anchor: m.anchor });
-  state.drawn = img ? k : null;
-  info([`cut-in：${k}（${sourceOf(k)}）　帶狀區域高 ${m.canvas[1]} px`, ...errorsOf([k]).map((w) => ({ level: 'bad', text: `⚠ ${w.text}` }))]);
 }
 
 // ---------- 播放：照 hold 以 fps 播 ----------
