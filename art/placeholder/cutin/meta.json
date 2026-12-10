@@ -1,11 +1,40 @@
 {
-  "canvas": [
-    960,
-    480
-  ],
-  "anchor": [
-    480,
-    240
-  ],
-  "scale": 2
+  "scale": 1,
+  "parts": {
+    "portrait": {
+      "file": "cutin_portrait",
+      "canvas": [
+        703,
+        562
+      ]
+    },
+    "top": {
+      "file": "cutin_top",
+      "canvas": [
+        719,
+        112
+      ]
+    },
+    "bottom": {
+      "file": "cutin_bottom",
+      "canvas": [
+        977,
+        112
+      ]
+    },
+    "side": {
+      "file": "cutin_side",
+      "canvas": [
+        895,
+        112
+      ]
+    },
+    "line": {
+      "file": "cutin_line",
+      "canvas": [
+        1043,
+        112
+      ]
+    }
+  }
 }
