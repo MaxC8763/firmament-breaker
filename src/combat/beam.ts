@@ -55,6 +55,9 @@ export const BEAM_EMITTER = { x: BOX.x, y: BOX.y + BOX.h / 2 };
 export const BEAM_PRE = ticks(SUPER_A.beam.preRollMs);
 export const BEAM_LIFE = ticks(SUPER_A.beam.lifeMs);
 
+/** 第 page 頁圖集的貼圖鍵 */
+export const beamTexture = (page: number) => `a_beam_${page}`;
+
 /** 第 f 個 tick 的那一格；播完是 undefined */
 export const keyAt = (f: number) => BEAM.keys.find((k) => k.start <= f && f < k.start + k.hold);
 

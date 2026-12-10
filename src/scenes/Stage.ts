@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { addMp, hitSoundDue, multiHit, newAttack, strike, type AttackInstance, type HitResult } from '../combat/attack';
+import { BEAM, BEAM_EMITTER, BEAM_LIFE, BEAM_PRE, BEAM_SCALE, beamBox as beamBoxAt, beamTexture, keyAt, type BeamKey } from '../combat/beam';
 import { resolveDash } from '../combat/dash';
 import { MOVE_HIT } from '../combat/moves';
 import { stepProjectile, type Projectile } from '../combat/projectile';
@@ -44,14 +45,47 @@ export interface Storm {
   attack: AttackInstance;
 }
 
-/** 爆破疾風斬的長條劍氣：固定在發動的位置（腳底 x、y 與面向） */
+/** 爆破疾風斬的長條劍氣：固定在生成的位置（施放時的腳底 x、y 與面向）；age＝生成後第幾個 tick */
 export interface Beam {
+  /** 放在發射點，放大到遊戲的大小；面向左時左右鏡射 */
   view: Phaser.GameObjects.Container;
+  /** 依序畫：風眼在發射點右邊的部分、束身、白齒 ×4、風眼在發射點左邊的部分 */
+  parts: Phaser.GameObjects.Image[];
   x: number;
   y: number;
   dir: 1 | -1;
   age: number;
   attack: AttackInstance;
+}
+
+/**
+ * 照時間表的一格擺好長條劍氣的每張圖：位置是相對發射點、面向右的圖 px（容器負責放大與鏡射）。
+ * 風眼切成發射點左右兩半，白齒只畫發射點與前端之間的欄
+ */
+function showBeam(parts: Phaser.GameObjects.Image[], k: BeamKey) {
+  const [eyeRight, body, ...rest] = parts;
+  const eyeLeft = rest.pop()!;
+  const place = (image: Phaser.GameObjects.Image, name: string | null, dx = 0, alpha = 1) => {
+    image.setVisible(name !== null);
+    if (name === null) return null;
+    const f = BEAM.frames[name];
+    image.setTexture(beamTexture(f.page), name).setPosition(dx + f.at[0], f.at[1]).setAlpha(alpha);
+    return f;
+  };
+  place(body, k.body);
+  const eye = place(eyeRight, k.eye, 0, k.eyeAlpha);
+  place(eyeLeft, k.eye, 0, k.eyeAlpha);
+  if (eye) {
+    const [, , w, h] = eye.rect;
+    const cut = Math.min(Math.max(-eye.at[0], 0), w);
+    eyeRight.setCrop(cut, 0, w - cut, h);
+    eyeLeft.setCrop(0, 0, cut, h);
+  }
+  rest.forEach((image, i) => {
+    const c = k.crests[i];
+    const f = place(image, c?.frame ?? null, c?.x, c?.alpha);
+    if (f) image.setCrop(c.from, 0, c.to - c.from, f.rect[3]);
+  });
 }
 
 /** 飛劍追擊的對象：刺 hurtbox 的中心 */
@@ -549,8 +583,9 @@ export class Stage extends Phaser.Scene {
     return toWorld(hitboxes.projectiles.x3_wave, w.sprite.x, w.sprite.y, w.dir);
   }
 
-  beamBox(b: Beam): Box {
-    return toWorld(hitboxes.attacks.a_beam, b.x, b.y, b.dir);
+  /** 長條劍氣這個 tick 的判定框（也用來消彈）；不在傷害期間是 null */
+  beamBox(b: Beam): Box | null {
+    return beamBoxAt(b.age, b.x, b.y, b.dir);
   }
 
   stormArea(s: Storm): Area {
@@ -679,34 +714,31 @@ export class Stage extends Phaser.Scene {
   }
 
   /**
-   * 爆破疾風斬的斬擊判定開始：在發動的位置生成長條劍氣。圖是頭、重複的中段、尾接起來，
-   * 整條拉到判定框的長度（約 2880 px），面向左時左右鏡射
+   * 爆破疾風斬：斬擊的判定開始之前，在發射點（施放時的腳底往前、往上）生成長條劍氣，之後主角怎麼動它都留在原地。
+   * 圖照時間表每個 tick 換；整束放在一個容器裡放大，面向左時左右鏡射
    */
   private spawnBeam() {
     const { x, y } = this.hero;
     const dir = this.hero.logic.facing;
-    const box = hitboxes.attacks.a_beam;
-    const parts = ['start', ...Array<string>(10).fill('mid'), 'end'];
-    const view = this.add.container(x + dir * box.x, y + box.y + box.h / 2);
-    let left = 0;
-    for (const part of parts) {
-      const image = this.add.image(left, 0, 'art', `effects/a_beam/a_beam_${part}`).setOrigin(0, 0.5);
-      view.add(image);
-      left += image.frame.realWidth;
-    }
-    view.setScale((dir * box.w) / left, 1);
-    this.beams.push({ view, x, y, dir, age: 0, attack: newAttack(multiHit(beam)) });
+    const parts = Array.from({ length: 7 }, () => this.add.image(0, 0, beamTexture(0)).setOrigin(0, 0).setVisible(false));
+    const view = this.add.container(x + dir * BEAM_EMITTER.x, y + BEAM_EMITTER.y, parts).setScale(dir * BEAM_SCALE, BEAM_SCALE);
+    this.beams.push({ view, parts, x, y, dir, age: -1, attack: newAttack(multiHit(beam)) });
   }
 
-  /** 長條劍氣：每個 tick 打碰到的雜兵（多段、不停頓），lifeMs 後消失 */
+  /**
+   * 長條劍氣：每個 tick 照時間表換圖；傷害期間打前端以內碰到的雜兵（多段、不停頓），傷害結束時攻擊實例也結束。
+   * 之後的收尾只是畫面，播完才移除
+   */
   private tickBeams() {
     for (const b of this.beams) {
-      this.hitAll(b.attack, this.beamBox(b), b.dir);
-      if (++b.age < ticks(beam.lifeMs)) continue;
-      b.view.destroy();
-      b.attack.ended = true;
+      const f = ++b.age;
+      const box = this.beamBox(b);
+      if (box) this.hitAll(b.attack, box, b.dir);
+      if (f === BEAM_PRE + BEAM_LIFE) b.attack.ended = true;
+      if (f < BEAM.clearAt) showBeam(b.parts, keyAt(f)!);
+      else b.view.destroy();
     }
-    this.beams = this.beams.filter((b) => !b.attack.ended);
+    this.beams = this.beams.filter((b) => b.age < BEAM.clearAt);
   }
 
   /** 暴風圈：每個 tick 打碰到的雜兵（多段、不停頓、不傷主角），時間到就消失 */
@@ -775,7 +807,7 @@ export class Stage extends Phaser.Scene {
     const cuts: Area[] = [
       ...(slash && !dSlash ? [slash] : []),
       ...this.waves.map((w) => this.waveBox(w)),
-      ...this.beams.map((b) => this.beamBox(b)),
+      ...this.beams.flatMap((b) => this.beamBox(b) ?? []),
       ...(this.sword ? [this.swordBox(this.sword)] : []),
     ];
     const mirrors: Area[] = [...(slash && dSlash ? [slash] : []), ...this.storms.map((s) => this.stormArea(s))];

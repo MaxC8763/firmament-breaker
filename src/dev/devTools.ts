@@ -56,8 +56,8 @@ export interface GameState {
   bullets: { x: number; y: number; reflected: boolean }[];
   /** 旋風刀的暴風圈（中心）；hits＝它對同一個敵人最多造成了幾段傷害 */
   storms: { x: number; y: number; hits: number }[];
-  /** 爆破疾風斬的長條劍氣（發動時的腳底 x）；enemies＝它打中過幾隻敵人 */
-  beams: { x: number; enemies: number }[];
+  /** 爆破疾風斬的長條劍氣（發動時的腳底 x）；age＝生成後第幾個 tick；enemies＝它打中過幾隻敵人 */
+  beams: { x: number; age: number; enemies: number }[];
   /**
    * 御劍術的飛劍；returning＝不再攻擊、正在飛回手上；hits＝刺中了幾下；
    * to＝現在飛向的點（目標敵人的刺擊點，飛回時是接住格裡那把劍的位置），穿過敵人的途中是 null；rotation＝圖的角度（弧度）
@@ -152,7 +152,10 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     if (attack) area(attack, COLOR.attack, true);
     for (const w of scene.waves) rect(scene.waveBox(w), COLOR.wave, true);
     for (const s of scene.storms) area(scene.stormArea(s), COLOR.wave, true);
-    for (const b of scene.beams) rect(scene.beamBox(b), COLOR.wave, true);
+    for (const b of scene.beams) {
+      const box = scene.beamBox(b);
+      if (box) rect(box, COLOR.wave, true);
+    }
     if (scene.sword) rect(scene.swordBox(scene.sword), COLOR.wave, true);
     for (const b of scene.bullets) rect(scene.bulletBox(b.p), b.p.attack ? COLOR.wave : COLOR.enemyAttack, true);
     for (const e of scene.enemies) if (swingActive(e.logic)) rect(e.attackBox()!, COLOR.enemyAttack, true);
@@ -278,7 +281,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         mpFromHits,
         bullets: scene.bullets.map((b) => ({ x: b.p.x, y: b.p.y, reflected: b.p.attack !== undefined })),
         storms: scene.storms.map((s) => ({ x: s.sprite.x, y: s.sprite.y, hits: Math.max(0, ...[...s.attack.contacts.values()].map((c) => c.count)) })),
-        beams: scene.beams.map((b) => ({ x: b.x, enemies: [...b.attack.contacts.values()].filter((c) => c.count > 0).length })),
+        beams: scene.beams.map((b) => ({ x: b.x, age: b.age, enemies: [...b.attack.contacts.values()].filter((c) => c.count > 0).length })),
         sword: scene.sword && {
           x: scene.sword.s.x,
           y: scene.sword.s.y,
