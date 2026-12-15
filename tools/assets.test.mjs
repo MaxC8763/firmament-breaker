@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { creditLine, creditLines, OWN, parseCsv } from '../src/data/credits.ts';
+import { SFX_EVENTS } from '../src/data/tuning.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const ASSETS = path.join(ROOT, 'assets');
@@ -40,6 +41,10 @@ describe('外部素材與授權清單', () => {
 
   test('素材的檔名一律小寫（正式站分大小寫）', () => {
     for (const f of assetFiles()) expect(f).toBe(f.toLowerCase());
+  });
+
+  test('音效事件用到的每個檔名在 assets/sfx/ 都有檔案', () => {
+    for (const key of Object.values(SFX_EVENTS).flatMap((e) => e.keys)) expect(existsSync(path.join(ASSETS, 'sfx', `${key}.ogg`)), key).toBe(true);
   });
 });
 

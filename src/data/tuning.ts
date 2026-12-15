@@ -172,6 +172,41 @@ export const SLASH = {
 /** 音效：同一個攻擊實例的命中音效至少隔 hitGapMs 才再播；暴風圈都消失後，風聲在 windFadeMs 內淡出 */
 export const SOUND = { hitGapMs: 80, windFadeMs: 150 };
 
+/** 有自己一組音效的事件 */
+export type SfxEvent = 'swing' | 'slash_hit' | 'hero_hurt' | 'a_beam_wind' | 'a_beam_cut' | 'd_storm_hit';
+
+/**
+ * 一個事件的音效：keys 是 assets/sfx/ 的檔名，照順序輪流播；gain 是播放的音量（0～1）。
+ * 命中類可以另外給攻擊實例第一聲的音量 firstGain，與連打（距上一聲不到 SFX_MIX.rapidBelowTicks）的音量 rapidGain
+ */
+export interface SfxEventSpec {
+  keys: readonly string[];
+  gain: number;
+  firstGain?: number;
+  rapidGain?: number;
+}
+
+export const SFX_EVENTS: Record<SfxEvent, SfxEventSpec> = {
+  /** X1～X3 揮砍（地面與空中），揮空也播 */
+  swing: { keys: ['swing_a_01', 'swing_a_02', 'swing_a_03'], gain: 0.74 },
+  /** X 連段與爆破疾風斬的斬擊命中 */
+  slash_hit: { keys: ['slash_hit_a_01', 'slash_hit_a_02', 'slash_hit_a_03'], gain: 0.92 },
+  /** 主角受傷；被反射的彈丸打中敵人也播這一組 */
+  hero_hurt: { keys: ['hero_hurt_cut_a_01', 'hero_hurt_cut_a_02', 'hero_hurt_cut_a_03', 'hero_hurt_cut_a_04'], gain: 1 },
+  /** 長條劍氣生成時的風聲（播一次、不循環） */
+  a_beam_wind: { keys: ['a_beam_wind_b'], gain: 0.95 },
+  /** 長條劍氣命中 */
+  a_beam_cut: { keys: ['a_beam_cut_c1_01', 'a_beam_cut_c1_02', 'a_beam_cut_c1_03', 'a_beam_cut_c1_04'], gain: 0.92, firstGain: 0.96, rapidGain: 0.75 },
+  /** 暴風圈命中 */
+  d_storm_hit: { keys: ['d_storm_hit_b1_01', 'd_storm_hit_b1_02', 'd_storm_hit_b1_03', 'd_storm_hit_b1_04'], gain: 0.87, firstGain: 0.93, rapidGain: 0.69 },
+};
+
+/**
+ * 音效的時機與混音：距上一聲不到 rapidBelowTicks 算連打；揮劍在第一個判定格的 swingLeadTicks 前播；
+ * 同一個 tick 有斬擊命中，又有長條劍氣的第一聲時，兩者改用 overlap 的音量
+ */
+export const SFX_MIX = { rapidBelowTicks: 8, swingLeadTicks: 3, overlap: { slash: 0.45, firstCut: 0.74 } };
+
 /** 地圖上的道具：碰到就吃掉，超過上限的部分捨去 */
 export const ITEM = { hp: 300, mp: 100 };
 
