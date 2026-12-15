@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { HERO } from '../src/data/tuning';
 import { shotPath } from './env';
-import { state, until, watch, rec, untilRec, pressOnce, doubleTap, xxx, CLOSE_ENOUGH, freezeWhenWaveFlies, shootFrozen, ready, walkRightUntil } from './helpers';
+import { state, until, watch, rec, untilRec, pressOnce, doubleTap, xxx, CLOSE_ENOUGH, freezeWhenWaveFlies, shootFrozen, ready, soundTicks, walkRightUntil } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 60_000 });
@@ -49,7 +49,7 @@ test('按住 Z 起跳，腳底最高離地 300 px（±10）', async ({ page }) =
   expect(Math.abs(rise - 300)).toBeLessThanOrEqual(10);
 });
 
-test('空中按 X 顯示空中版的動作，地面按 X 照舊顯示地面版', async ({ page }) => {
+test('空中按 X 顯示空中版的動作，地面按 X 照舊顯示地面版；揮空也有揮劍音效', async ({ page }) => {
   // 每幀記下 X1 顯示的格：腳底離地超過 40 px 的算空中
   await watch(page, `
     if (s.hero.move === 'x1') (r[s.hero.y < s.groundY - 40 ? 'air' : 'ground'] ??= []).push(s.hero.frame);
@@ -67,6 +67,9 @@ test('空中按 X 顯示空中版的動作，地面按 X 照舊顯示地面版',
   console.log(`地面 ${ground.length} 幀、空中 ${air.length} 幀，空中的第一格是 ${air[0]}`);
   expect(ground.every((f: string) => f.startsWith('hero/x1/'))).toBe(true);
   expect(air.every((f: string) => f.startsWith('hero/x1_air/'))).toBe(true);
+  const { sounds } = await state(page);
+  expect(soundTicks(sounds, 'swing_')).toHaveLength(2);
+  expect(soundTicks(sounds, 'slash_hit_')).toEqual([]);
 });
 
 test('XXX：三招依序出完，X3 生成劍氣往前飛 480 px 後消失', async ({ page }) => {
@@ -120,10 +123,19 @@ test('XXX 打倒 1 隻小兵，MP 增加 16–20（斬擊 3 段各 5，加上劍
   expect(gained).toBeLessThanOrEqual(20);
 });
 
-test('被小兵撞到：HP −50、往後退、硬直結束後恢復行動', async ({ page }) => {
+test('被小兵撞到：HP −50、播一次受傷音效、往後退、硬直結束後恢復行動', async ({ page }) => {
+  // 走近小兵後每幀只跑一個 tick，受擊的第一個 tick 才量得到；受擊當下就在網頁裡放開 →，硬直結束時不會又往前走
   await watch(page, `
-    if (s.hero.state === 'Hurt' && !r.hurt) r.hurt = { hp: s.hero.hp, x: s.hero.x };
-    if (r.hurt && !r.after && s.hero.state !== 'Hurt') r.after = { x: s.hero.x, state: s.hero.state };
+    if (!r.slow && s.enemies.some((e) => e.hp > 0 && Math.abs(e.x - s.hero.x) < 300)) { r.slow = true; window.__game.oneTickPerFrame(true); }
+    if (s.hero.state === 'Hurt' && !r.hurt) {
+      r.hurt = { hp: s.hero.hp, x: s.hero.x };
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39 }));
+    }
+    if (r.hurt && !r.after && s.hero.state !== 'Hurt') {
+      const hurtSounds = Object.entries(s.sounds).filter(([key]) => key.startsWith('hero_hurt_')).flatMap(([, ticks]) => ticks);
+      r.after = { x: s.hero.x, state: s.hero.state, hurtSounds };
+      window.__game.oneTickPerFrame(false);
+    }
   `);
   await page.keyboard.down('ArrowRight');
   await untilRec(page, 'r.hurt');
@@ -133,10 +145,11 @@ test('被小兵撞到：HP −50、往後退、硬直結束後恢復行動', asy
   expect(hurt.hp).toBe(950);
   expect(hurt.x - after.x).toBeGreaterThan(80);
   expect(after.state).not.toBe('Dead');
+  expect(after.hurtSounds).toHaveLength(1);
   await page.screenshot({ path: shotPath('play-hurt') });
 });
 
-test('開發模式：作弊鍵 1 MP 全滿、2 HP 全滿、3 無敵、` 切換判定框與傷害數字', async ({ page }) => {
+test('開發模式：作弊鍵 1 MP 全滿、2 HP 全滿、3 無敵（碰到小兵不受傷、不播受傷音效）、` 切換判定框與傷害數字', async ({ page }) => {
   expect((await state(page)).devShown).toBe(true);
   await pressOnce(page, '1', 's.hero.mp === 300');
   await pressOnce(page, '3', 's.hero.invincible');
@@ -145,11 +158,20 @@ test('開發模式：作弊鍵 1 MP 全滿、2 HP 全滿、3 無敵、` 切換�
   await walkRightUntil(page, 's.enemies.some((e) => e.x - s.hero.x < 400)');
   await xxx(page, CLOSE_ENOUGH);
   await shootFrozen(page, 'play-dev');
-  // 關掉無敵，往右走到被下一隻小兵撞到，再用 2 補滿
+  // 無敵中往右走過下一隻小兵：一定碰得到，但不受傷、不播受傷音效
+  await page.keyboard.down('ArrowRight');
+  await until(page, 's.enemies.some((e) => e.hp > 0 && e.x < s.hero.x - 100)');
+  await page.keyboard.up('ArrowRight');
+  let s = await state(page);
+  expect(s.hero.hp).toBe(1000);
+  expect(soundTicks(s.sounds, 'hero_hurt_')).toEqual([]);
+  // 關掉無敵，往右走到被小兵撞到，再用 2 補滿
   await pressOnce(page, '3', '!s.hero.invincible');
   await page.keyboard.down('ArrowRight');
   await until(page, 's.hero.hp < 1000');
   await page.keyboard.up('ArrowRight');
+  s = await state(page);
+  expect(soundTicks(s.sounds, 'hero_hurt_')).toHaveLength(1);
   await pressOnce(page, '2', 's.hero.hp === 1000');
   await pressOnce(page, 'Backquote', '!s.devShown');
   await pressOnce(page, 'Backquote', 's.devShown');

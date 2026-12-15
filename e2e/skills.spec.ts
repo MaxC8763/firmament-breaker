@@ -676,7 +676,7 @@ test.describe('長條劍氣', () => {
     expect(at(cut).bullets).toEqual([]);
   });
 
-  test('暫停選單打開時停住、關掉後接著放完；收尾中換地圖，新地圖沒有劍氣，也沒有錯誤', async ({ page }) => {
+  test('暫停選單打開時停住、關掉後接著放完（風聲也是）；收尾中換地圖，新地圖沒有劍氣；風聲播放中換地圖，風聲也停了；都沒有錯誤', async ({ page }) => {
     const errors: string[] = [];
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     page.on('pageerror', (e) => errors.push(e.message));
@@ -685,17 +685,23 @@ test.describe('長條劍氣', () => {
     await beamWatch(page, `
       if (!r.pressed) { r.pressed = true; press('a', 'KeyA', 65); }
       const b = s.beams[0];
-      if (b?.age >= 30 && r.esc === undefined) { r.esc = b.age; press('Escape', 'Escape', 27); }
-      if (s.paused && b) (r.pausedAt ??= []).push(b.age);
+      // 風聲照牆上的時間播，headless 的遊戲時間比較慢：傷害期間一開始、風聲還在播就按
+      if (b?.age >= ${BEAM_FROM} && s.beamWind === 'playing' && r.esc === undefined) { r.esc = b.age; r.windBefore = s.beamWind; press('Escape', 'Escape', 27); }
+      if (s.paused && b) { (r.pausedAt ??= []).push(b.age); (r.windPaused ??= []).push(s.beamWind); }
+      if (r.pausedAt && !s.paused) (r.windAfter ??= []).push(s.beamWind);
     `);
     await untilRec(page, 'r.pausedAt?.length >= 30');
     await pressOnce(page, 'Escape', '!s.paused');
     const [{ seen }] = beamsIn(await beamLog(page));
-    const { pausedAt } = await rec(page);
+    const { pausedAt, windBefore, windPaused, windAfter } = await rec(page);
     console.log(`第 ${pausedAt[0]} tick 打開暫停選單，開著的 ${pausedAt.length} 幀劍氣都停在這個 tick`);
     expect(pausedAt[0]).toBeLessThan(BEAM_END);
     expect(new Set(pausedAt).size).toBe(1);
     expect(seen.at(-1)!.age).toBeGreaterThan(BEAM_END);
+    // 暫停與恢復排到下一幀才生效，剛切換的那一幀風聲可能還沒跟上：看暫停中的最後一幀、恢復後有沒有接著播
+    console.log(`風聲：按 Esc 前 ${windBefore}、暫停中 ${[...new Set(windPaused)]}、關掉後的前幾幀 ${windAfter?.slice(0, 5)}`);
+    expect([windBefore, windPaused.at(-1), windAfter?.includes('playing')]).toEqual(['playing', 'paused', true]);
+    expect(soundTicks((await state(page)).sounds, 'a_beam_wind_')).toHaveLength(1);
 
     // 再放一次，收尾中換到第 1 張：新地圖一直沒有劍氣
     await pressOnce(page, '1', 's.hero.mp === 300');
@@ -708,6 +714,16 @@ test.describe('長條劍氣', () => {
     const r = await rec(page);
     console.log(`第 ${r.left} tick 換地圖`);
     expect(r.after.every((n: number) => n === 0)).toBe(true);
+
+    // 風聲還在播的時候換地圖：新地圖聽不到上一張的風聲。headless 的遊戲時間比牆上的時間慢，收尾時風聲多半已經播完，所以另放一次
+    await pressOnce(page, '1', 's.hero.mp === 300');
+    await beamWatch(page, `
+      if (!r.pressed) { r.pressed = true; press('a', 'KeyA', 65); }
+      if (!r.left && s.map === 0 && s.beamWind === 'playing') { r.left = true; game.enter(1); }
+      if (r.left && s.map === 1) (r.winds ??= []).push(s.beamWind);
+    `);
+    await untilRec(page, 'r.winds?.length >= 30');
+    expect((await rec(page)).winds.every((w: string | null) => w === null)).toBe(true);
     expect(errors).toEqual([]);
   });
 
@@ -926,7 +942,7 @@ test('飛劍轉向時的十字閃光：一邊放大一邊轉，放到最大時�
   expect(full.at(-1).alpha).toBeLessThan(1);
 });
 
-test('XXX 打小兵：斬擊命中播斬擊的那一組音效、不播 hit；劍氣的多段命中音效，相鄰兩次至少隔 5 tick', async ({ page }) => {
+test('XXX 打小兵：每招一聲揮劍音效；斬擊命中播斬擊的那一組音效、不播 hit；劍氣的多段命中音效，相鄰兩次至少隔 5 tick', async ({ page }) => {
   await pressOnce(page, '3', 's.hero.invincible');
   await walkRightUntil(page, 's.enemies.some((e) => e.x - s.hero.x < 400)');
   await xxx(page, CLOSE_ENOUGH);
@@ -935,6 +951,7 @@ test('XXX 打小兵：斬擊命中播斬擊的那一組音效、不播 hit；劍
   const hits = soundTicks(first, 'slash_hit_');
   expect(hits.length).toBeGreaterThanOrEqual(1);
   expect(first.hit).toBeUndefined();
+  expect(soundTicks(first, 'swing_')).toHaveLength(3);
 
   // 劍氣每 50 ms 接觸一次，比音效的間隔短：讓它穿過不會被擊退的重甲兵，接觸好幾次。
   // 主角站在重甲兵左邊 400 px 出 XXX，X2、X3 往前之後，劍氣生成在重甲兵身上

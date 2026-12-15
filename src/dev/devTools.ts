@@ -130,6 +130,8 @@ export interface GameState {
   sounds: Record<string, number[]>;
   /** 暴風圈的風聲，看音效管理器裡實際的音效：有在播是 'playing'，都暫停中是 'paused'，沒有是 null */
   wind: 'playing' | 'paused' | null;
+  /** 長條劍氣的風聲，看法同上 */
+  beamWind: 'playing' | 'paused' | null;
   /** 正在出的 X 招：往前、被往後推的累計，最後一個 tick 的 mode 與間距；不在 X 是 null */
   xMove: XMoveView | null;
   /** 已結束的 X 各招，舊的在前：網頁一幀可能跑好幾個 tick，每一招的最終值看這裡 */
@@ -398,6 +400,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         credits: scene.registry.get(CREDITS_KEY) ?? null,
         sounds,
         wind: windState(scene.sound.getAll('storm')),
+        beamWind: windState(scene.sound.getAll('a_beam_wind_b')),
         xMove: hero.logic.attack?.xm ? { action: hero.logic.attack.move, phase: phaseOf(hero.logic), ...hero.logic.attack.xm, modes: [...hero.logic.attack.xm.modes] } : null,
         xMoveLog: [...xMoveLog],
         contactHits: scene.contactHits,

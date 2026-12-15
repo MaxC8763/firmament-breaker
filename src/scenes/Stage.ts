@@ -16,7 +16,7 @@ import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
 import { enemyHarmful, EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { Hero } from '../entities/Hero';
-import { activeFrame, casting, cutinProgress, eatItem, HeroState, hurtHero, type Attack, type Move, type XSpace } from '../entities/heroLogic';
+import { activeFrame, casting, cutinProgress, eatItem, HeroState, hurtHero, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
 import { noButtons, type Button, type InputFrame } from '../input/input';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
 
@@ -25,6 +25,8 @@ const { storm } = SUPER_D;
 const { beam } = SUPER_A;
 /** 被反射的彈丸染成主角陣營的顏色 */
 const REFLECTED_TINT = 0xffe14d;
+/** 跟著關卡停住、換場時清掉的音效：暴風圈的循環風聲、長條劍氣的風聲（其他音效都很短，照常播完） */
+const STAGE_SOUNDS = ['storm', ...SFX_EVENTS.a_beam_wind.keys];
 
 /** 命中時播斬擊那一組音效的招式（裂空刃、旋風刀的斬擊照舊播 hit） */
 const SLASH_HIT_MOVES: readonly Move[] = ['x1', 'x2', 'x3', 'a_slash'];
@@ -324,11 +326,13 @@ export class Stage extends Phaser.Scene {
       this.scene.pause();
     });
     // 風聲跟著關卡停住、繼續。不用 pauseAll：從暫停選單重來不會有 RESUME，其他音效會一直停著
-    const onPause = () => this.sound.getAll('storm').forEach((s) => s.pause());
+    // 播完、被清掉的音效會在清單裡多留一幀，對它呼叫 pause、resume 會出錯，所以跳過
+    const stageSounds = () => STAGE_SOUNDS.flatMap((key) => this.sound.getAll(key)).filter((s) => !s.pendingRemove);
+    const onPause = () => stageSounds().forEach((s) => s.pause());
     const onResume = () => {
       this.elapsed = 0;
       this.pressed = noButtons();
-      this.sound.getAll('storm').forEach((s) => s.resume());
+      stageSounds().forEach((s) => s.resume());
     };
     this.events.on(Phaser.Scenes.Events.PAUSE, onPause);
     this.events.on(Phaser.Scenes.Events.RESUME, onResume);
@@ -336,7 +340,7 @@ export class Stage extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.events.off(Phaser.Scenes.Events.PAUSE, onPause);
       this.events.off(Phaser.Scenes.Events.RESUME, onResume);
-      this.sound.removeByKey('storm');
+      for (const key of STAGE_SOUNDS) this.sound.removeByKey(key);
       this.textures.remove(CUTIN_TEXTURE);
     });
 
@@ -400,6 +404,7 @@ export class Stage extends Phaser.Scene {
       this.sfx('super');
     }
     if (this.hero.logic.attack?.move === 'c_dash' && this.hero.logic.attack.t === 0) this.sfx('dash');
+    if (swingSoundDue(this.hero.logic)) this.playEvent('swing');
     // 必殺技施放中：敵人的邏輯、動畫與敵方發射物都停住
     this.frozen = casting(this.hero.logic);
     const heroBox = this.heroHurtbox();
@@ -487,7 +492,7 @@ export class Stage extends Phaser.Scene {
   private finish() {
     this.complete = true;
     // 之後不再跑 tick，風聲連同淡出中的一起清掉
-    this.sound.removeByKey('storm');
+    for (const key of STAGE_SOUNDS) this.sound.removeByKey(key);
     const { width, height } = this.scale;
     this.add.graphics().setScrollFactor(0).setDepth(950).fillStyle(0x000000, 0.55).fillRect(0, 0, width, height);
     const text = (y: number, s: string, size: number) =>
@@ -513,11 +518,10 @@ export class Stage extends Phaser.Scene {
 
   /** 重甲兵揮擊的判定格碰到主角：一次揮擊只打中一次（主角無敵就不算打中） */
   private swingHits() {
-    const hero = this.hero;
     const box = this.heroHurtbox();
     for (const e of this.enemies) {
       if (!swingActive(e.logic) || e.logic.swingHit || !overlaps(e.attackBox()!, box)) continue;
-      e.logic.swingHit = hurtHero(hero.logic, ENEMIES.heavy.swingDamage, e.logic.facing);
+      e.logic.swingHit = this.hurt(ENEMIES.heavy.swingDamage, e.logic.facing);
     }
   }
 
@@ -527,7 +531,7 @@ export class Stage extends Phaser.Scene {
     const box = this.heroHurtbox();
     for (const e of this.enemies) {
       if (!enemyHarmful(e.logic) || !overlaps(box, e.hurtbox())) continue;
-      if (hurtHero(hero.logic, ENEMY.contactDamage, Math.sign(hero.x - e.x) || -hero.logic.facing)) {
+      if (this.hurt(ENEMY.contactDamage, Math.sign(hero.x - e.x) || -hero.logic.facing)) {
         this.contactHits++;
         break;
       }
@@ -731,6 +735,13 @@ export class Stage extends Phaser.Scene {
     this.events.emit(SOUND_EVENT, key);
   }
 
+  /** 主角受到攻擊：真的受傷（不是無敵中、施放中）才播受傷音效。回傳有沒有受傷 */
+  private hurt(damage: number, dir: number): boolean {
+    const hurt = hurtHero(this.hero.logic, damage, dir);
+    if (hurt) this.playEvent('hero_hurt');
+    return hurt;
+  }
+
   /** tick 結尾：一起播這個 tick 的命中音效（同一個 tick 疊在一起的照混音規則改音量） */
   private playHitSounds() {
     for (const s of mixTick(this.hitSounds)) this.playEvent(s.event, s.volume);
@@ -785,6 +796,8 @@ export class Stage extends Phaser.Scene {
     const parts = Array.from({ length: 7 }, () => this.add.image(0, 0, beamTexture(0)).setOrigin(0, 0).setVisible(false));
     const view = this.add.container(x + dir * BEAM_EMITTER.x, y + BEAM_EMITTER.y, parts).setScale(dir * BEAM_SCALE, BEAM_SCALE);
     this.beams.push({ view, parts, x, y, dir, age: -1, attack: newAttack(multiHit(beam)) });
+    // 風聲播一次就停（約 1.9 秒，含前面的預備與後面的餘風）；每道劍氣各播各的
+    this.playEvent('a_beam_wind');
   }
 
   /**
@@ -882,7 +895,7 @@ export class Stage extends Phaser.Scene {
       }
       const hit = p.attack ? this.targets().find((e) => overlaps(this.bulletBox(p), e.hurtbox())) : undefined;
       if (hit) this.strikeEnemy(p.attack!, hit, Math.sign(p.vx), 'hero_hurt');
-      const gone = hit || result === 'wall' || result === 'cut' || (result === 'hero' && hurtHero(this.hero.logic, p.damage, Math.sign(p.vx)));
+      const gone = hit || result === 'wall' || result === 'cut' || (result === 'hero' && this.hurt(p.damage, Math.sign(p.vx)));
       if (!gone) {
         sprite.x = p.x;
         return true;
