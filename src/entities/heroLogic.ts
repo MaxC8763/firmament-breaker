@@ -3,7 +3,7 @@ import { addMp } from '../combat/attack';
 import type { Box } from '../combat/hitbox';
 import { resolveXMove, type XFoe, type XMoveMode } from '../combat/resolveXMove';
 import type { ArtFrame, ArtGroup } from '../data/manifest';
-import { DASH, GRAVITY, HERO, ITEM, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, X_SPACING, ticks } from '../data/tuning';
+import { DASH, GRAVITY, HERO, ITEM, SFX_MIX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, X_SPACING, ticks } from '../data/tuning';
 import {
   anyButton,
   bufferPresses,
@@ -662,6 +662,15 @@ function dashOutput(h: HeroLogic, input: HeroInput, g: ArtGroup, frame: ArtFrame
 }
 
 /** 判定中的那一格：招式、是不是空中招、格名；不在判定期間是 null */
+/** X1～X3（地面與空中）的揮劍音效在這個 tick 播：第一個判定格的 swingLeadTicks 前，預備比這短就在招式開始時；揮空也播 */
+export function swingSoundDue(h: HeroLogic): boolean {
+  const a = h.attack;
+  if (!a || !isX(a.move)) return false;
+  let first = 0;
+  for (let f = moveFrame(h, a.move, 0); f && f.phase !== 'active'; f = moveFrame(h, a.move, ++first));
+  return a.t === Math.max(0, first - SFX_MIX.swingLeadTicks);
+}
+
 export function activeFrame(h: HeroLogic): { move: Move; air: boolean; file: string } | null {
   const a = h.attack;
   if (!a) return null;

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { creditLine, parseCsv } from '../src/data/credits';
+import { creditLines, parseCsv } from '../src/data/credits';
 import { DOOR, HIGH, LOW, MAPS } from '../src/data/maps';
 import { ENEMIES, ITEM } from '../src/data/tuning';
 import { shotPath } from './env';
@@ -239,7 +239,7 @@ test('重甲兵吃 7 段不硬直、第 8 段破甲並硬直', async ({ page }) 
   expect(r.broke.state).toBe('Hurt');
 });
 
-test('暫停選單的 Credits 列出外部素材授權清單的每一列，Esc 回到選單', async ({ page }) => {
+test('暫停選單的 Credits 列出外部素材授權清單裡第三方素材的每一列，Esc 回到選單', async ({ page }) => {
   const rows = parseCsv(readFileSync('assets/LICENSES.csv', 'utf8'));
   await page.keyboard.press('Escape');
   await until(page, 's.paused');
@@ -247,7 +247,7 @@ test('暫停選單的 Credits 列出外部素材授權清單的每一列，Esc �
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('z');
   await until(page, 's.credits !== null');
-  expect((await state(page)).credits).toEqual(rows.map(creditLine));
+  expect((await state(page)).credits).toEqual(creditLines(rows));
   await page.screenshot({ path: shotPath('level-credits') });
   await page.keyboard.press('Escape');
   await until(page, 's.credits === null && s.paused');

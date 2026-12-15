@@ -26,3 +26,22 @@ assets/sfx/pickup.ogg,https://kenney.nl/assets/interface-sounds,Kenney (www.kenn
 assets/sfx/door.ogg,https://kenney.nl/assets/sci-fi-sounds,Kenney (www.kenney.nl),CC0 1.0,https://creativecommons.org/publicdomain/zero/1.0/,"Kenney (www.kenney.nl) - Sci-fi Sounds, CC0 1.0",2026-11-30,assets/licenses/kenney_sci-fi-sounds.txt,no,Audio/doorOpen_000.ogg：開門
 assets/sfx/stab.ogg,https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes,StarNinjas,CC0 1.0,https://creativecommons.org/publicdomain/zero/1.0/,"StarNinjas (https://opengameart.org/users/starninjas) - 20 Sword Sound Effects (Attacks and Clashes) (OpenGameArt), CC0 1.0",2026-12-09,assets/licenses/opengameart_20-sword-sound-effects-attacks-and-clashes.txt,no,sword_clash_-_starninjas.zip/sword_clash.10.ogg：飛劍刺中
 assets/sfx/storm.ogg,https://opengameart.org/content/wind-whoosh-loop,SketchMan3,CC0 1.0,https://creativecommons.org/publicdomain/zero/1.0/,"SketchMan3 - wind whoosh loop (OpenGameArt), CC0 1.0",2026-12-09,assets/licenses/opengameart_wind-whoosh-loop.txt,no,wind woosh loop.ogg：暴風圈的風聲（循環播放）；取材自 JaggedStone 的 Loopable Dungeon Ambience（CC0）
+assets/sfx/swing_a_01.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,揮劍（X1～X3，地面與空中）
+assets/sfx/swing_a_02.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,揮劍（X1～X3，地面與空中）
+assets/sfx/swing_a_03.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,揮劍（X1～X3，地面與空中）
+assets/sfx/slash_hit_a_01.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,斬擊命中（X 連段、A 的斬擊）
+assets/sfx/slash_hit_a_02.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,斬擊命中（X 連段、A 的斬擊）
+assets/sfx/slash_hit_a_03.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,斬擊命中（X 連段、A 的斬擊）
+assets/sfx/hero_hurt_cut_a_01.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,主角受傷、被反射的彈丸打中敵人
+assets/sfx/hero_hurt_cut_a_02.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,主角受傷、被反射的彈丸打中敵人
+assets/sfx/hero_hurt_cut_a_03.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,主角受傷、被反射的彈丸打中敵人
+assets/sfx/hero_hurt_cut_a_04.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,主角受傷、被反射的彈丸打中敵人
+assets/sfx/a_beam_wind_b.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,A 生成長條劍氣時的風聲
+assets/sfx/a_beam_cut_c1_01.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,長條劍氣命中
+assets/sfx/a_beam_cut_c1_02.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,長條劍氣命中
+assets/sfx/a_beam_cut_c1_03.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,長條劍氣命中
+assets/sfx/a_beam_cut_c1_04.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,長條劍氣命中
+assets/sfx/d_storm_hit_b1_01.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,暴風圈命中
+assets/sfx/d_storm_hit_b1_02.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,暴風圈命中
+assets/sfx/d_storm_hit_b1_03.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,暴風圈命中
+assets/sfx/d_storm_hit_b1_04.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,暴風圈命中

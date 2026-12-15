@@ -4,9 +4,9 @@ import type { XFoe } from '../combat/resolveXMove';
 import slashMeta from '../../art/placeholder/hero/a_slash/meta.json';
 import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup } from '../data/manifest';
-import { DASH, ENEMIES, GRAVITY, HERO, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, X_SPACING, ticks } from '../data/tuning';
+import { DASH, ENEMIES, GRAVITY, HERO, SFX_MIX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, X_SPACING, ticks } from '../data/tuning';
 import { frameOf, type Button } from '../input/input';
-import { activeFrame, casting, cutinProgress, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, tickHero, type HeroLogic, type HeroMoves } from './heroLogic';
+import { activeFrame, casting, cutinProgress, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, swingSoundDue, tickHero, type HeroLogic, type HeroMoves } from './heroLogic';
 
 // 和佔位圖同樣的格數；測試只依賴這份，不讀美術檔
 const group = (frames: ArtGroup['frames']): ArtGroup => ({ canvas: [768, 512], fps: 12, loop: false, frames });
@@ -1647,5 +1647,50 @@ describe('空中版的動作', () => {
     w.swordHome = true;
     w.step();
     expect(heroView(w.h).anim).toBe('hero/s_catch_air');
+  });
+});
+
+describe('揮劍音效的時機', () => {
+  /** 跑到招式結束，記下揮劍音效要播的每個 tick：[招式, 出招後第幾個 tick] */
+  function swings(w: World, pressAt: number[] = [], held: Button[] = []) {
+    const due: [string, number][] = [];
+    for (let i = 0; i < 200 && (i === 0 || w.h.state === HeroState.Attack); i++) {
+      w.step(held, pressAt.includes(i) ? ['attack'] : []);
+      if (swingSoundDue(w.h)) due.push([w.h.attack!.move, w.h.attack!.t]);
+    }
+    return due;
+  }
+  const lead = SFX_MIX.swingLeadTicks;
+
+  test('X1～X3 各播一次，在第一個判定格的前幾個 tick', () => {
+    // X1、X2 的預備 5 tick、X3 的預備 10 tick；連按 X 接成 XXX
+    expect(swings(new World(), [0, 3, 18])).toEqual([
+      ['x1', X1.startup - lead],
+      ['x2', X1.startup - lead],
+      ['x3', X3.startup - lead],
+    ]);
+  });
+
+  test('空中出招和地面在同一個 tick 播', () => {
+    const w = new World();
+    w.step(['jump'], ['jump']);
+    for (let i = 0; i < 8; i++) w.step(['jump']);
+    expect(swings(w, [0], ['jump'])).toEqual([['x1', X1.startup - lead]]);
+  });
+
+  test('預備比提前的 tick 數短：招式開始的那一 tick 就播', () => {
+    // fps 30：每格 2 tick，預備只有 2 tick
+    const w = new World({ ...MOVES, 'hero/x1': { ...MOVES['hero/x1'], fps: 30 } });
+    expect(swings(w, [0])).toEqual([['x1', 0]]);
+  });
+
+  test('X 以外的招式不播', () => {
+    const w = new World();
+    w.h.mp = 300;
+    w.step([], ['dash']);
+    for (let i = 0; i < 60; i++) {
+      expect(swingSoundDue(w.h)).toBe(false);
+      w.step();
+    }
   });
 });
