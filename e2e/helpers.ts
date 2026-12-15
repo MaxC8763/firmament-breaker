@@ -11,6 +11,13 @@ export async function ready(page: Page) {
 }
 
 export const state = (page: Page) => page.evaluate(() => (window as any).__game.getState());
+
+/** 一組音效（檔名開頭是 prefix 的那幾個檔輪流播）播放的每個 tick，照先後排；sounds 是 getState().sounds */
+export const soundTicks = (sounds: Record<string, number[]>, prefix: string) =>
+  Object.entries(sounds)
+    .filter(([key]) => key.startsWith(prefix))
+    .flatMap(([, ticks]) => ticks)
+    .sort((a, b) => a - b);
 export const until = (page: Page, fn: string, timeout = 30_000) =>
   page.waitForFunction(`(() => { const s = window.__game.getState(); return ${fn}; })()`, null, { timeout });
 
