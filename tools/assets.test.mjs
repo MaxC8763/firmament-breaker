@@ -2,7 +2,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { creditLine, parseCsv } from '../src/data/credits.ts';
+import { creditLine, creditLines, OWN, parseCsv } from '../src/data/credits.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const ASSETS = path.join(ROOT, 'assets');
@@ -26,9 +26,10 @@ describe('外部素材與授權清單', () => {
     expect(rows.map((r) => r.file).sort()).toEqual(assetFiles().sort());
   });
 
-  test('授權只有 CC0 或 CC BY；CC BY 一定要有標示文字', () => {
+  test('授權只有 CC0、CC BY，或作者自己做的（保留所有權利）；CC BY 一定要有標示文字', () => {
     for (const r of rows) {
-      expect(r.license, r.file).toMatch(/^(CC0 1\.0|CC BY \d\.\d)$/);
+      if (r.license === OWN.license) expect(r.author, r.file).toBe(OWN.author);
+      else expect(r.license, r.file).toMatch(/^(CC0 1\.0|CC BY \d\.\d)$/);
       if (r.license.startsWith('CC BY')) expect(r.attribution_text, r.file).not.toBe('');
     }
   });
@@ -50,5 +51,11 @@ describe('授權清單的解析', () => {
   test('Credits 的一行：素材、作者、授權、標示文字', () => {
     expect(creditLine({ file: 'assets/sfx/hit.ogg', author: 'A', license: 'CC BY 4.0', attribution_text: '"Hit" by A' })).toBe('sfx/hit.ogg　A　CC BY 4.0　"Hit" by A');
     expect(creditLine({ file: 'assets/sfx/hit.ogg', author: 'A', license: 'CC0 1.0', attribution_text: '' })).toBe('sfx/hit.ogg　A　CC0 1.0');
+  });
+
+  test('Credits 只列第三方素材，作者自己做的不列', () => {
+    const third = { file: 'assets/sfx/hit.ogg', author: 'A', license: 'CC0 1.0', attribution_text: '' };
+    const own = { file: 'assets/sfx/swing.ogg', author: OWN.author, license: OWN.license, attribution_text: '' };
+    expect(creditLines([own, third, own])).toEqual(['sfx/hit.ogg　A　CC0 1.0']);
   });
 });

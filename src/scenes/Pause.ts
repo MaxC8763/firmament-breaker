@@ -1,13 +1,13 @@
 import Phaser from 'phaser';
 import licenses from '../../assets/LICENSES.csv?raw';
-import { creditLine, parseCsv } from '../data/credits';
+import { creditLines, parseCsv } from '../data/credits';
 import { LEVEL_START } from '../data/maps';
 import { onKey } from './Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
 const OPTIONS = ['繼續', '從關卡開頭重來', 'Credits'];
-/** Credits：外部素材授權清單的每一列（建置時就讀進來）。開著時也記在 registry，開發模式讀得到 */
-const CREDITS = parseCsv(licenses).map(creditLine);
+/** Credits：外部素材授權清單裡第三方素材的每一列（建置時就讀進來）。開著時也記在 registry，開發模式讀得到 */
+const CREDITS = creditLines(parseCsv(licenses));
 export const CREDITS_KEY = 'credits';
 
 // 暫停選單：疊在關卡場景上面；關卡場景停住，邏輯、物理、動畫都不前進

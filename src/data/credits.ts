@@ -36,3 +36,9 @@ export function parseCsv(text: string): LicenseRow[] {
 /** Credits 的一行：素材（assets/ 底下的路徑）、作者、授權，有標示文字就接在後面 */
 export const creditLine = (r: LicenseRow) =>
   [r.file.replace(/^assets\//, ''), r.author, r.license, r.attribution_text].filter(Boolean).join('　');
+
+/** 作者自己做的素材：保留所有權利，不是第三方素材 */
+export const OWN = { author: 'MaxC8763', license: 'All rights reserved' };
+
+/** Credits 的每一行：只列第三方素材，作者自己做的不列 */
+export const creditLines = (rows: LicenseRow[]) => rows.filter((r) => r.license !== OWN.license).map(creditLine);
