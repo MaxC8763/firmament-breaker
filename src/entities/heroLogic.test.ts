@@ -1338,7 +1338,7 @@ describe('A 爆破疾風斬', () => {
     expect(w.h.mpFlash).toBeGreaterThan(0);
   });
 
-  test('各段長度：閃光與 cut-in 停在第一格 → 斬擊照 meta → 判定開始前 0.1 秒生成長條劍氣 → 收招格停到劍氣不再造成傷害（約 1.8 秒）', () => {
+  test('各段長度：閃光與 cut-in 停在第一格 → 斬擊照 meta → 判定開始前 0.1 秒生成長條劍氣 → 收招格停到劍氣不再造成傷害（約 2.1 秒）', () => {
     const w = new World();
     w.h.mp = 300;
     const log: { frame?: string; active: boolean; beam?: boolean; cutin: number | null; flash?: boolean }[] = [];
@@ -1350,7 +1350,7 @@ describe('A 爆破疾風斬', () => {
     }
     const beamTicks = ticks(SUPER_A.beam.lifeMs);
     expect(log.length).toBe(PRE + A.startup + beamTicks);
-    expect((log.length / TICK_HZ).toFixed(2)).toBe('1.77');
+    expect((log.length / TICK_HZ).toFixed(2)).toBe('2.07');
     expect(log[0].flash).toBe(true);
     expect(log.slice(0, PRE).every((l) => l.frame === 'a_slash_00' && !l.active)).toBe(true);
     // cut-in 在閃光之後開始、閃光與 cut-in 結束時收掉

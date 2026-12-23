@@ -265,6 +265,9 @@ async function standOnMap3(page: Page, x: number, dir: 1 | -1) {
 // A 的 cut-in：白閃之後 CUTIN 個 tick。畫布等比放大到畫面寬（1920），左下角貼著畫面左下（1080），
 // 不跟鏡頭捲動、蓋在 HUD 上面、面向哪邊都不翻
 const CUTIN = ticks(SUPER_A.cutinMs);
+/** 退場中、收成一條線的取樣點：從結尾往回算，停留多長都一樣 */
+const EXIT = CUTIN - 12;
+const LINE = CUTIN - 6;
 const FLASH = ticks(SUPER.flashMs);
 const CUTIN_SCALE = 1920 / CUTIN_SIZE.width;
 const CUTIN_PLACE = { x: 0, y: 1080, originX: 0, originY: 1, scaleX: CUTIN_SCALE, scaleY: CUTIN_SCALE, scrollFactorX: 0, scrollFactorY: 0, depth: 960, flipX: false };
@@ -284,23 +287,23 @@ test.describe('A 的 cut-in', () => {
   // 逐 tick 取樣的時候一幀只跑一個 tick，比平常慢
   test.describe.configure({ timeout: 120_000 });
 
-  test('地面、面向右：白閃後的 36 個 tick 蓋在畫面左下，每個 tick 重畫一次，前後都看不到；截 k3、k13、k24、k30 與之後劍氣的 f17', async ({ page }) => {
+  test('地面、面向右：白閃後的每個 tick 都蓋在畫面左下、各重畫一次，前後都看不到；截飛入、停留、退場、收成一條線與之後劍氣的 f17', async ({ page }) => {
     // 站在 1200：鏡頭已經往右捲動過。截圖不要判定框
     await standOnMap3(page, 1200, 1);
     if ((await state(page)).devShown) await pressOnce(page, 'Backquote', '!s.devShown');
-    // 鏡頭跟上主角再按 A。k0（畫布還是空的）、k3、k13、k24、k30 與劍氣的 f17 各定格一次
+    // 鏡頭跟上主角再按 A。k0（畫布還是空的）、k3、k13、退場、收成一條線與劍氣的 f17 各定格一次
     await beamWatch(page, `
       if (!r.pressed && Math.abs(s.cameraX - r.cam) < 0.01) { r.pressed = true; game.oneTickPerFrame(true); press('a', 'KeyA', 65); }
       r.cam = s.cameraX;
       const at = s.hero.cutin !== null ? 'k' + Math.round(s.hero.cutin * ${CUTIN}) : s.beams[0]?.age === 17 ? 'f17' : null;
       r.stops ??= [];
-      if (['k0', 'k3', 'k13', 'k24', 'k30', 'f17'].includes(at) && !r.stops.includes(at)) {
+      if (['k0', 'k3', 'k13', 'k${EXIT}', 'k${LINE}', 'f17'].includes(at) && !r.stops.includes(at)) {
         r.stops.push(at);
         game.pause();
       }
     `);
     const shots: Record<string, Buffer> = {};
-    for (const [at, name] of [['k0', ''], ['k3', 'in'], ['k13', 'hold'], ['k24', 'exit'], ['k30', 'line'], ['f17', 'beam']]) {
+    for (const [at, name] of [['k0', ''], ['k3', 'in'], ['k13', 'hold'], [`k${EXIT}`, 'exit'], [`k${LINE}`, 'line'], ['f17', 'beam']]) {
       await untilRec(page, `r.stops.includes('${at}')`);
       await until(page, 's.paused');
       const s = await state(page);
@@ -320,12 +323,12 @@ test.describe('A 的 cut-in', () => {
     const log = await beamLog(page);
     const cast = log.find((s) => s.hero.move === 'a_slash')!;
     const shown = log.filter((s) => s.hero.cutin !== null);
-    // 白閃之後連續 36 個 tick，進度是 0、1/36、…、35/36
+    // 白閃之後連續 CUTIN 個 tick，進度從 0 起每個 tick 加 1/CUTIN
     expect(shown[0].tick - cast.tick).toBe(FLASH);
     expect(shown.map((s) => s.tick)).toEqual(shown.map((_, k) => shown[0].tick + k));
     expect(shown.map(kOf)).toEqual([...Array(CUTIN).keys()]);
     shown.forEach((s, k) => expect(s.hero.cutin).toBeCloseTo(k / CUTIN, 9));
-    // 只有這 36 個 tick 看得到，擺法固定；鏡頭捲動過也一樣貼著畫面左下
+    // 只有這些 tick 看得到，擺法固定；鏡頭捲動過也一樣貼著畫面左下
     for (const s of log) expect(s.cutinView.visible, `tick ${s.tick}`).toBe(s.hero.cutin !== null);
     for (const s of shown) expect(placeOf(s.cutinView)).toEqual(CUTIN_PLACE);
     expect(shown[0].cameraX).toBeGreaterThan(0);
@@ -384,14 +387,14 @@ test.describe('A 的 cut-in', () => {
     expect(frames.every((s) => s.hero.facing === -1 && s.hero.vy === 0)).toBe(true);
     expect(new Set(frames.map((s) => s.hero.y)).size).toBe(1);
     expect(frames[0].groundY - frames[0].hero.y).toBeGreaterThan(200);
-    // 播完藏起來；一般速度下一幀可能跑好幾個 tick，重畫次數最多 36
+    // 播完藏起來；一般速度下一幀可能跑好幾個 tick，重畫次數最多 CUTIN
     expect(after.visible).toBe(false);
     expect(after.draws).toBeLessThanOrEqual(CUTIN);
   });
 
   test('停留中、退場中各按一次 Esc：暫停選單開著時進度與重畫次數都不變，關掉後接著播；逐 tick 的進度不缺不重', async ({ page }) => {
     await standOnMap3(page, 1200, 1);
-    // 逐 tick 記進度；k10、k24 在網頁裡按 Esc，暫停選單開著的每一幀記進度、重畫次數、畫的進度、看不看得到
+    // 逐 tick 記進度；停留中（k10）與退場中在網頁裡按 Esc，暫停選單開著的每一幀記進度、重畫次數、畫的進度、看不看得到
     await watch(page, `
       const press = ${PRESS};
       if (!r.pressed) { r.pressed = true; window.__game.oneTickPerFrame(true); press('a', 'KeyA', 65); }
@@ -401,20 +404,20 @@ test.describe('A 的 cut-in', () => {
         (r.ks ??= []).push(s.hero.cutin);
       }
       const k = s.hero.cutin === null ? null : Math.round(s.hero.cutin * ${CUTIN});
-      if ((k === 10 || k === 24) && !r['esc' + k]) {
+      if ((k === 10 || k === ${EXIT}) && !r['esc' + k]) {
         r['esc' + k] = [];
         r.open = 'esc' + k;
         press('Escape', 'Escape', 27);
       }
       if (s.paused && r.open) r[r.open].push([s.hero.cutin, s.cutinView.draws, s.cutinView.shown, s.cutinView.visible]);
     `);
-    for (const at of [10, 24]) {
+    for (const at of [10, EXIT]) {
       await untilRec(page, `r.esc${at}?.length >= 20`);
       await pressOnce(page, 'Escape', '!s.paused');
     }
     await untilRec(page, 'r.ended');
     const r = await rec(page);
-    for (const [at, phase, before] of [[10, '停留', 19], [24, '退場', 28]] as const) {
+    for (const [at, phase, before] of [[10, '停留', EXIT - 5], [EXIT, '退場', EXIT + 4]] as const) {
       const paused: [number, number, number, boolean][] = r[`esc${at}`];
       const k = Math.round(paused[0][0] * CUTIN);
       console.log(`${phase}中第 ${k} tick 打開暫停選單，開著的 ${paused.length} 幀進度與重畫次數都不變`);

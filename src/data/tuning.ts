@@ -99,7 +99,8 @@ export const SUPER = { flashMs: 100 };
 /** A 爆破疾風斬：閃光 → cut-in → 斬擊；斬擊判定開始時生成長條劍氣，固定在發動的位置，劍氣消失＝施放結束 */
 export const SUPER_A = {
   cost: 300,
-  cutinMs: 600,
+  /** 飛入與退場固定佔 600，多出來的都是立繪停住的時間（不能小於 600） */
+  cutinMs: 900,
   damage: 40,
   mp: 5,
   hitstopMs: 60,
