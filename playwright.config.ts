@@ -4,6 +4,10 @@ import { ALIGN_HITBOXES, ALIGN_PORT, ALIGN_TMP, ALIGN_URL } from './e2e/env';
 
 export default defineConfig({
   testDir: 'e2e',
+  // 每支測試各自分給 worker：以檔案為單位時，skills 一個檔就占一半的時間，後段只剩一個 worker 在跑
+  fullyParallel: true,
+  // 和 CI 一樣開 2 個。預設是核心數的一半，核心多的電腦會同時開太多個遊戲，連載入都逾時
+  workers: 2,
   forbidOnly: !!process.env.CI,
   reporter: 'list',
   use: { baseURL: 'http://localhost:5173' },
