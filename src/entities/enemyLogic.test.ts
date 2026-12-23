@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { armored } from '../combat/armor';
-import { newAttack, strike } from '../combat/attack';
+import { multiHit, newAttack, strike } from '../combat/attack';
 import type { ArtGroup } from '../data/manifest';
-import { ENEMIES, ENEMY, TICK_HZ, ticks } from '../data/tuning';
+import { ENEMIES, ENEMY, SUPER_D, TICK_HZ, ticks } from '../data/tuning';
 import { enemyHarmful, EnemyState, hurtEnemy, newEnemy, swingActive, tickEnemy, type EnemyLogic } from './enemyLogic';
 
 const DEATH_TICKS = 40;
@@ -223,6 +223,58 @@ describe('重甲兵', () => {
       hurtEnemy(e, 1, true);
       expect(e.state).toBe(EnemyState.Hurt);
     }
+  });
+});
+
+describe('擊退的距離跟著攻擊走', () => {
+  /** 硬直到結束：退了多遠、硬直幾個 tick */
+  const recoil = (e: EnemyLogic) => {
+    let moved = 0;
+    let n = 0;
+    do {
+      moved += tickEnemy(e, 900).vx / TICK_HZ;
+      n++;
+    } while (e.state === EnemyState.Hurt);
+    return { moved, n };
+  };
+  const { knockback } = multiHit(SUPER_D.storm);
+
+  test('暴風圈的擊退比其他攻擊短，硬直一樣長', () => {
+    expect(knockback).toBe(10);
+    const g = newEnemy('grunt', 1000, DEATH_TICKS);
+    hurtEnemy(g, 1, true, knockback);
+    const { moved, n } = recoil(g);
+    expect(moved).toBeCloseTo(10, 0);
+    expect(n).toBe(ticks(ENEMY.hurtMs));
+  });
+
+  test('接連被不同的攻擊打中，以最後一下的擊退為準', () => {
+    const g = newEnemy('grunt', 1000, DEATH_TICKS);
+    hurtEnemy(g, 1);
+    tickEnemy(g, 900);
+    hurtEnemy(g, 1, true, knockback);
+    expect(recoil(g).moved).toBeCloseTo(10, 0);
+    hurtEnemy(g, 1, true, knockback);
+    tickEnemy(g, 900);
+    hurtEnemy(g, 1);
+    expect(recoil(g).moved).toBeCloseTo(ENEMY.knockback, 0);
+  });
+
+  test('靜止中被打：解除後用最後一下的擊退', () => {
+    const g = newEnemy('grunt', 1000, DEATH_TICKS);
+    tickEnemy(g, 900, false, true);
+    hurtEnemy(g, 1);
+    hurtEnemy(g, 1, true, knockback);
+    expect(recoil(g).moved).toBeCloseTo(10, 0);
+  });
+
+  test('待死亡時也照打中牠那一下的擊退', () => {
+    const g = newEnemy('grunt', 1000, DEATH_TICKS);
+    strike(newAttack({ maxHits: 1, intervalTicks: Infinity, damage: ENEMIES.grunt.hp, mp: 5 }), g, 0);
+    hurtEnemy(g, 1, true, knockback);
+    let moved = 0;
+    for (let t = 0; t < 60; t++) moved += tickEnemy(g, 900).vx / TICK_HZ;
+    expect(moved).toBeCloseTo(10, 0);
   });
 });
 

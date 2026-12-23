@@ -9,6 +9,8 @@ export interface AttackSpec {
   damage: number;
   /** 每段傷害回多少 MP */
   mp: number;
+  /** 打中時把敵人往後推多遠（px）；沒給就照 ENEMY.knockback */
+  knockback?: number;
 }
 
 /** 被打的一方：HP、是不是待死亡、被哪些攻擊實例打過 */
@@ -37,11 +39,12 @@ export const newAttack = (spec: AttackSpec): AttackInstance => ({ spec, contacts
 export const singleHit = (n: { damage: number; mp: number }): AttackSpec => ({ maxHits: 1, intervalTicks: Infinity, damage: n.damage, mp: n.mp });
 
 /** 多段攻擊（劍氣、暴風圈、長條劍氣）：段數上限與判定間隔照 tuning 的數值 */
-export const multiHit = (n: { maxHits: number; intervalMs: number; damage: number; mp: number }): AttackSpec => ({
+export const multiHit = (n: { maxHits: number; intervalMs: number; damage: number; mp: number; knockback?: number }): AttackSpec => ({
   maxHits: n.maxHits,
   intervalTicks: ticks(n.intervalMs),
   damage: n.damage,
   mp: n.mp,
+  knockback: n.knockback,
 });
 export const newTarget = (hp: number): Target => ({ hp, dying: false, hitBy: new Set() });
 

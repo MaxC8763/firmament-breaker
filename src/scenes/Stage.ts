@@ -765,7 +765,7 @@ export class Stage extends Phaser.Scene {
       else this.sfx('hit');
     }
     this.hero.logic.mp = addMp(this.hero.logic.mp, mp);
-    hurtEnemy(e.logic, dir, result === 'damage');
+    hurtEnemy(e.logic, dir, result === 'damage', attack.spec.knockback);
     e.flash();
     this.events.emit(HIT_EVENT, e, result, result === 'damage' ? attack.spec.damage : 0, attack);
     return result;
