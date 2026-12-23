@@ -10,7 +10,11 @@ export default defineConfig({
   workers: 2,
   forbidOnly: !!process.env.CI,
   reporter: 'list',
-  use: { baseURL: 'http://localhost:5173' },
+  use: {
+    baseURL: 'http://localhost:5173',
+    // 失敗的測試留下操作與 console 的紀錄；不錄畫面，一直擷取畫面會拖慢測試
+    trace: { mode: 'retain-on-failure', screenshots: false, snapshots: false },
+  },
   projects: [
     {
       name: 'chromium',
