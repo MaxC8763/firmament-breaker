@@ -7,7 +7,7 @@ import { shotPath } from './env';
 /** 等遊戲起來 */
 export async function ready(page: Page) {
   await page.goto('/');
-  await page.waitForFunction(() => document.body.dataset.game === 'ready', null, { timeout: 30_000 });
+  await page.waitForFunction(() => document.body.dataset.game === 'ready', null, { timeout: 60_000 });
 }
 
 export const state = (page: Page) => page.evaluate(() => (window as any).__game.getState());
@@ -18,7 +18,7 @@ export const soundTicks = (sounds: Record<string, number[]>, prefix: string) =>
     .filter(([key]) => key.startsWith(prefix))
     .flatMap(([, ticks]) => ticks)
     .sort((a, b) => a - b);
-export const until = (page: Page, fn: string, timeout = 30_000) =>
+export const until = (page: Page, fn: string, timeout = 60_000) =>
   page.waitForFunction(`(() => { const s = window.__game.getState(); return ${fn}; })()`, null, { timeout });
 
 /** 在網頁裡每幀跑一次 body（s＝getState()、r＝紀錄），之後用 untilRec／rec 讀紀錄。開始新的 watch 時，舊的就停掉 */
@@ -36,7 +36,7 @@ export async function watch(page: Page, body: string) {
   }, body);
 }
 export const rec = (page: Page) => page.evaluate(() => (window as any).__rec);
-export const untilRec = (page: Page, fn: string, timeout = 30_000) =>
+export const untilRec = (page: Page, fn: string, timeout = 60_000) =>
   page.waitForFunction(`(() => { const r = window.__rec; return ${fn}; })()`, null, { timeout });
 
 /**
@@ -108,7 +108,7 @@ export async function xxx(page: Page, startWhen = 'true') {
     };
     loop();
   }, startWhen);
-  await page.waitForFunction(() => (window as any).__xxx, null, { timeout: 30_000 });
+  await page.waitForFunction(() => (window as any).__xxx, null, { timeout: 60_000 });
 }
 
 /**

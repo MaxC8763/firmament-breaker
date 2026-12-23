@@ -10,7 +10,7 @@ import hitboxes from '../src/data/hitboxes.json' with { type: 'json' };
 import { CLOSE_ENOUGH, pressOnce, ready, rec, resumeGame, soundTicks, state, until, untilRec, walkRightUntil, watch, xxx } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
-test.describe.configure({ timeout: 60_000 });
+test.describe.configure({ timeout: 120_000 });
 
 test.beforeEach(({ page }) => ready(page));
 
@@ -233,7 +233,7 @@ const beamWatch = (page: Page, body: string) =>
   `);
 /** 等劍氣都收掉，讀回每個 tick 的紀錄 */
 async function beamLog(page: Page): Promise<GameState[]> {
-  await untilRec(page, 'r.done', 90_000);
+  await untilRec(page, 'r.done', 180_000);
   return (await rec(page)).log;
 }
 /** 紀錄裡的每一道劍氣，依生成的先後：seen＝記到的每個 tick 的樣子，spawn＝生成的 tick */
@@ -285,7 +285,7 @@ async function changedShare(a: Buffer, b: Buffer) {
 
 test.describe('A 的 cut-in', () => {
   // 逐 tick 取樣的時候一幀只跑一個 tick，比平常慢
-  test.describe.configure({ timeout: 120_000 });
+  test.describe.configure({ timeout: 240_000 });
 
   test('地面、面向右：白閃後的每個 tick 都蓋在畫面左下、各重畫一次，前後都看不到；截飛入、停留、退場、收成一條線與之後劍氣的 f17', async ({ page }) => {
     // 站在 1200：鏡頭已經往右捲動過。截圖不要判定框
@@ -445,7 +445,7 @@ test.describe('A 的 cut-in', () => {
       if (r.step === 'd' && move === 'd_slash') r.step = 'd casting';
       if (r.step === 'd casting' && !move) r.step = 'done';
     `);
-    await untilRec(page, "r.step === 'done'", 60_000);
+    await untilRec(page, "r.step === 'done'", 120_000);
     const r = await rec(page);
     expect(r.cutin).toBeUndefined();
     expect(r.draws).toBe(0);
@@ -491,7 +491,7 @@ test.describe('A 的 cut-in', () => {
       if (!casting && r.was && r.casts === 2) r.done = true;
       r.was = casting;
     `);
-    await untilRec(page, 'r.done', 60_000);
+    await untilRec(page, 'r.done', 120_000);
     const log: [number | null, boolean, number][] = (await rec(page)).ticks;
     const runs: number[][] = [];
     log.forEach(([cutin], i) => {
@@ -509,7 +509,7 @@ test.describe('A 的 cut-in', () => {
 
 test.describe('長條劍氣', () => {
   // 逐 tick 取樣的時候一幀只跑一個 tick，比平常慢
-  test.describe.configure({ timeout: 120_000 });
+  test.describe.configure({ timeout: 240_000 });
 
   test('前端射到敵人的那個 tick 才打中，之前都打不到；命中播長條劍氣的那一組音效，同一個 tick 打中好幾隻也只播一聲', async ({ page }) => {
     // 主角在 480 面向右：四隻敵人都在劍氣最遠的範圍裡，但前端分幾步才射到，越遠的越晚打中
