@@ -243,6 +243,22 @@ test('往前走的暴風圈也會反射彈丸', async ({ page }) => {
   expect(at!.storm.x - log[0].storm.x).toBeGreaterThan(100);
 });
 
+test('被 D 打倒的小兵：暴風圈還碰得到時維持受擊，離開之後就倒下，不用等暴風圈消失', async ({ page }) => {
+  await pressOnce(page, '3', 's.hero.invincible');
+  const { log } = await stormLog(page, 's.enemies[0].x - 130');
+  const id = log[0].enemies[0].id;
+  const seen = log.flatMap((s) => s.enemies.filter((e) => e.id === id).map((e) => ({ t: s.tick - log[0].tick, state: e.state, ahead: s.storm.x - e.x })));
+  const dying = seen.filter((e) => e.state === 'Dying');
+  const death = seen.find((e) => e.state === 'Death');
+  console.log(`第 ${dying[0]?.t} tick 被打倒，${death ? `第 ${death.t} tick 倒下，暴風圈在牠前方 ${Math.round(death.ahead)} px` : '暴風圈消失前都沒倒下'}`);
+  expect(dying.length).toBeGreaterThan(0);
+  expect(death).toBeDefined();
+  // 圓碰到 hurtbox 的最遠距離：半徑加上小兵的半寬
+  const reach = STORM_R + hitboxes.enemies.grunt.hurtbox.w / 2;
+  for (const e of dying) expect(e.ahead).toBeLessThan(reach + STORM_STEP * 3);
+  expect(death!.ahead).toBeGreaterThan(reach - STORM_STEP * 10);
+});
+
 test('暴風圈的風聲：有暴風圈就循環播放，暫停選單打開時停住、關掉接著播；暴風圈消失後停止，換地圖時也停止', async ({ page }) => {
   await pressOnce(page, '3', 's.hero.invincible');
   await pressOnce(page, '1', 's.hero.mp === 300');

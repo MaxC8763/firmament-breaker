@@ -821,6 +821,8 @@ export class Stage extends Phaser.Scene {
     const { r } = hitboxes.projectiles.d_storm;
     for (const s of this.storms) {
       this.hitAll(s.attack, this.stormArea(s), s.dir, 'd_storm_hit');
+      // 已經離開的敵人不算還在被它打：HP 歸零的不用等它消失就能倒下（再碰到會重新算進來）
+      for (const e of this.targets()) if (!touches(this.stormArea(s), e.hurtbox())) e.logic.hitBy.delete(s.attack);
       const room = s.dir > 0 ? WORLD_WIDTH - WALL - r - s.sprite.x : s.sprite.x - WALL - r;
       s.sprite.x += s.dir * Math.max(0, Math.min(storm.speed / TICK_HZ, room));
       if (++s.age < ticks(storm.lifeMs)) continue;
