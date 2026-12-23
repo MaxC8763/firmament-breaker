@@ -51,16 +51,18 @@ test('按住 Z 起跳，腳底最高離地 300 px（±10）', async ({ page }) =
 });
 
 test('空中按 X 顯示空中版的動作，地面按 X 照舊顯示地面版；揮空也有揮劍音效', async ({ page }) => {
-  // 每幀記下 X1 顯示的格：腳底離地超過 40 px 的算空中
+  // 每幀記下 X1 顯示的格：腳底離地超過 40 px 的算空中。空中那一下在網頁裡按：Playwright 一來一回，主角可能已經落地
   await watch(page, `
+    if (!r.airX && s.hero.y < s.groundY - 150) {
+      r.airX = true;
+      for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { key: 'x', code: 'KeyX', keyCode: 88 }));
+    }
     if (s.hero.move === 'x1') (r[s.hero.y < s.groundY - 40 ? 'air' : 'ground'] ??= []).push(s.hero.frame);
   `);
   await page.keyboard.press('x');
   await untilRec(page, 'r.ground?.length > 0');
   await until(page, "s.hero.state === 'Idle'");
   await page.keyboard.down('z');
-  await until(page, 's.hero.y < s.groundY - 150');
-  await page.keyboard.press('x');
   await untilRec(page, 'r.air?.length > 0');
   await page.keyboard.up('z');
   await until(page, "s.hero.state === 'Idle'");

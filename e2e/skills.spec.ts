@@ -414,7 +414,8 @@ test.describe('A 的 cut-in', () => {
     `);
     for (const at of [10, EXIT]) {
       await untilRec(page, `r.esc${at}?.length >= 20`);
-      await pressOnce(page, 'Escape', '!s.paused');
+      // 不等「沒有暫停」：關掉後半秒內就會打開下一次，晚一步看就等不到。有沒有接著播看後面的紀錄
+      await page.keyboard.press('Escape');
     }
     await untilRec(page, 'r.ended');
     const r = await rec(page);

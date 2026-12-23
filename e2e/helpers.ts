@@ -149,8 +149,15 @@ export async function shootFrozen(page: Page, name: string) {
   await resumeGame(page);
 }
 
-/** 讓定格的關卡繼續：Phaser 4 的 resume 排到下一幀才生效，等關卡真的在跑再往下，不然緊接著按的鍵會在關卡還停著時被吃掉 */
+/**
+ * 讓定格的關卡繼續：Phaser 4 的 resume 排到下一幀才生效，等關卡真的在跑再往下，不然緊接著按的鍵會在關卡還停著時被吃掉。
+ * 在網頁裡每幀看：下一個定格可能只隔幾個 tick，Playwright 一來一回再看時已經又停住了
+ */
 export async function resumeGame(page: Page) {
-  await page.evaluate(() => (window as any).__game.resume());
-  await until(page, '!s.paused');
+  await page.evaluate(() => new Promise<void>((done) => {
+    const game = (window as any).__game;
+    game.resume();
+    const loop = () => (game.getState().paused ? requestAnimationFrame(loop) : done());
+    loop();
+  }));
 }
