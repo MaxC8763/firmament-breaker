@@ -239,8 +239,9 @@ describe('擊退的距離跟著攻擊走', () => {
   };
   const { knockback } = multiHit(SUPER_D.storm);
 
-  test('暴風圈的擊退比其他攻擊短，硬直一樣長', () => {
+  test('暴風圈的擊退比其他攻擊短，也比它前進的速度慢；硬直一樣長', () => {
     expect(knockback).toBe(10);
+    expect(knockback! / (ENEMY.hurtMs / 1000)).toBeLessThan(SUPER_D.storm.speed);
     const g = newEnemy('grunt', 1000, DEATH_TICKS);
     hurtEnemy(g, 1, true, knockback);
     const { moved, n } = recoil(g);
