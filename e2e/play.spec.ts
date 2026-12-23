@@ -91,7 +91,7 @@ test('XXX：三招依序出完，X3 生成劍氣往前飛 480 px 後消失', asy
   await until(page, "s.hero.state === 'Idle'");
 });
 
-test('開機有 3 隻小兵在待機；主角靠近到 600 px 內，小兵朝主角走過來', async ({ page }) => {
+test('開機有 3 隻敵人在待機；主角靠近到 600 px 內，小兵朝主角走過來', async ({ page }) => {
   const s = await state(page);
   expect(s.enemies).toHaveLength(3);
   expect(s.enemies.every((e: any) => e.state === 'Idle' && e.y === s.groundY)).toBe(true);
