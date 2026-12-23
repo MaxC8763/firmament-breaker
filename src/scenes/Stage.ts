@@ -43,7 +43,7 @@ const BACKDROP = { farScale: 1.45, midScale: 0.7, groundScale: 1.5, platformBoar
 /** HUD 的位置與大小（畫面座標） */
 const HUD = { x: 48, hpY: 40, hpWidth: 480, mpY: 84, mpWidth: 360 };
 
-/** 旋風刀的暴風圈：原地停留，對碰到的敵人多段傷害，碰到敵方彈丸就反射 */
+/** 旋風刀的暴風圈：往 dir 前進，對碰到的敵人多段傷害，碰到敵方彈丸就反射 */
 export interface Storm {
   sprite: Phaser.GameObjects.Sprite;
   /** 發動時的面向：擊退的方向 */
@@ -765,7 +765,7 @@ export class Stage extends Phaser.Scene {
       else this.sfx('hit');
     }
     this.hero.logic.mp = addMp(this.hero.logic.mp, mp);
-    hurtEnemy(e.logic, dir, result === 'damage');
+    hurtEnemy(e.logic, dir, result === 'damage', attack.spec.knockback);
     e.flash();
     this.events.emit(HIT_EVENT, e, result, result === 'damage' ? attack.spec.damage : 0, attack);
     return result;
@@ -778,7 +778,7 @@ export class Stage extends Phaser.Scene {
     return damaged;
   }
 
-  /** 旋風刀的斬擊判定結束：在扇形的圓心生成暴風圈，原地停留 */
+  /** 旋風刀的斬擊判定結束：在扇形的圓心生成暴風圈，往施放時的面向前進 */
   private spawnStorm() {
     const dir = this.hero.logic.facing;
     const c = hitboxes.attacks.d_slash;
@@ -816,10 +816,15 @@ export class Stage extends Phaser.Scene {
     this.beams = this.beams.filter((b) => b.age < BEAM.clearAt);
   }
 
-  /** 暴風圈：每個 tick 打碰到的雜兵（多段、不停頓、不傷主角），時間到就消失 */
+  /** 暴風圈：每個 tick 打碰到的雜兵（多段、不停頓、不傷主角）再往前走，前緣碰到牆就停在牆邊；時間到就消失 */
   private tickStorms() {
+    const { r } = hitboxes.projectiles.d_storm;
     for (const s of this.storms) {
       this.hitAll(s.attack, this.stormArea(s), s.dir, 'd_storm_hit');
+      // 已經離開的敵人不算還在被它打：HP 歸零的不用等它消失就能倒下（再碰到會重新算進來）
+      for (const e of this.targets()) if (!touches(this.stormArea(s), e.hurtbox())) e.logic.hitBy.delete(s.attack);
+      const room = s.dir > 0 ? WORLD_WIDTH - WALL - r - s.sprite.x : s.sprite.x - WALL - r;
+      s.sprite.x += s.dir * Math.max(0, Math.min(storm.speed / TICK_HZ, room));
       if (++s.age < ticks(storm.lifeMs)) continue;
       s.sprite.destroy();
       s.attack.ended = true;

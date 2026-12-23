@@ -29,6 +29,13 @@ describe('關卡流程', () => {
 });
 
 describe('地圖資料', () => {
+  test('第 1 張就有一隻重甲兵；第 3 張照樣有', () => {
+    const kinds = MAPS.map((m) => m.enemies.map((e) => e.kind));
+    expect(kinds[0]).toEqual(['grunt', 'heavy', 'grunt']);
+    expect(kinds[1]).toEqual(['gunner', 'grunt', 'grunt', 'gunner']);
+    expect(kinds[2]).toEqual(['grunt', 'grunt', 'gunner', 'heavy']);
+  });
+
   test('3 張地圖，每張 3–5 個平台：離地 200 或 400、寬是 240 的倍數、不蓋到門', () => {
     expect(MAPS).toHaveLength(3);
     for (const map of MAPS) {

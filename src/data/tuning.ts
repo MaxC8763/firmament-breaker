@@ -144,8 +144,12 @@ export const SUPER_D = {
   damage: 40,
   mp: 5,
   hitstopMs: 60,
-  /** 暴風圈：原地停留 lifeMs，對同一個敵人最多 maxHits 段、每段間隔 intervalMs；不傷主角 */
-  storm: { lifeMs: 2000, maxHits: 10, intervalMs: 200, damage: 10, mp: 1 },
+  /**
+   * 暴風圈：往施放時的面向以 speed（px/s）前進 lifeMs，對同一個敵人最多 maxHits 段、每段間隔 intervalMs；不傷主角。
+   * speed 比 X 連段往前的平均速度（約 206 px/s）快一點，邊走邊打的主角跟得上。
+   * knockback＝每次命中的擊退距離，比其他攻擊的 ENEMY.knockback 短：暴風圈會穿過敵人，敵人留在 X 連段打得到的地方
+   */
+  storm: { lifeMs: 2000, maxHits: 10, intervalMs: 200, damage: 10, mp: 1, speed: 240, knockback: 10 },
 };
 
 /** 真空切劍氣：X3 判定開始時在主角前方生成，往前飛 */

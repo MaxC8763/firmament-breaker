@@ -29,8 +29,8 @@ export interface EnemyLogic extends Target {
   facing: 1 | -1;
   /** 目前狀態還剩幾個 tick（硬直、死亡動畫） */
   ticks: number;
-  /** 被擊退的方向 */
-  knockDir: number;
+  /** 被擊退的水平速度（px/s，+＝往右） */
+  knockVx: number;
   /** 死亡動畫的長度（tick） */
   deathTicks: number;
   /** 攻擊動作的 meta；小兵沒有 */
@@ -45,7 +45,7 @@ export interface EnemyLogic extends Target {
   swingHit: boolean;
   /** 必殺技的靜止中：邏輯不前進（移動、計時、破甲時間都停），被打的硬直等解除才生效 */
   frozen: boolean;
-  /** 靜止中被打：解除時往這個方向硬直、擊退；沒有是 null */
+  /** 靜止中被打：解除時才硬直，用這個速度擊退；沒有是 null */
   pendingHurt: number | null;
 }
 
@@ -62,7 +62,7 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   x,
   facing: -1,
   ticks: 0,
-  knockDir: 0,
+  knockVx: 0,
   deathTicks,
   attack,
   attackT: 0,
@@ -73,28 +73,27 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   pendingHurt: null,
 });
 
-/** 擊退速度：硬直期間等速退完擊退距離 */
-const KNOCK_SPEED = ENEMY.knockback / (ENEMY.hurtMs / 1000);
-
 /**
  * 被打中（damaged＝這一段有造成傷害；命中但不計段是 false）：硬直、往 dir 擊退，正在做的攻擊中斷、砲手的計時重來；
+ * knockback＝擊退的距離，硬直期間等速退完；接連被打中時以最後一下為準；
  * HP 已歸零就進入待死亡。霸體中只扣血：不硬直、不被擊退、出招照常；造成傷害的段才計入霸體段數，打破霸體的那一擊照正常受擊。
  * 靜止中：傷害照算（呼叫前已經扣了）、姿勢不變，解除靜止才硬直，被打幾次都只硬直一次
  */
-export function hurtEnemy(e: EnemyLogic, dir: number, damaged = true): void {
+export function hurtEnemy(e: EnemyLogic, dir: number, damaged = true, knockback: number = ENEMY.knockback): void {
   if (e.state === EnemyState.Death || e.state === EnemyState.Gone) return;
   if (!e.dying) {
     if (damaged) armorDamage(e.armor, ticks(ENEMIES[e.kind].breakMs));
     if (armored(e.armor)) return;
   }
-  if (e.frozen) e.pendingHurt = dir;
-  else stagger(e, dir);
+  const vx = (dir * knockback) / (ENEMY.hurtMs / 1000);
+  if (e.frozen) e.pendingHurt = vx;
+  else stagger(e, vx);
 }
 
-function stagger(e: EnemyLogic, dir: number) {
+function stagger(e: EnemyLogic, vx: number) {
   e.state = e.dying ? EnemyState.Dying : EnemyState.Hurt;
   e.ticks = ticks(ENEMY.hurtMs);
-  e.knockDir = dir;
+  e.knockVx = vx;
   e.timer = 0;
 }
 
@@ -124,14 +123,14 @@ export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false, fro
   switch (e.state) {
     case EnemyState.Hurt:
       if (--e.ticks <= 0) e.state = EnemyState.Idle;
-      return { vx: e.knockDir * KNOCK_SPEED };
+      return { vx: e.knockVx };
     case EnemyState.Dying:
       if (canDie(e)) {
         e.state = EnemyState.Death;
         e.ticks = e.deathTicks;
         return { vx: 0 };
       }
-      return { vx: e.ticks-- > 0 ? e.knockDir * KNOCK_SPEED : 0 };
+      return { vx: e.ticks-- > 0 ? e.knockVx : 0 };
     case EnemyState.Death:
       if (--e.ticks <= 0) e.state = EnemyState.Gone;
       return { vx: 0 };

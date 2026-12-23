@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import beamData from '../art/a_beam/a_beam.json' with { type: 'json' };
 import { overlaps, toWorld, type Box } from '../src/combat/hitbox';
 import sharp from 'sharp';
-import { DASH, ENEMIES, SUPER, SUPER_A, SUPER_S, ticks } from '../src/data/tuning';
+import { DASH, ENEMIES, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, ticks, WORLD_WIDTH } from '../src/data/tuning';
 import { CUTIN_SIZE } from '../src/scenes/cutin';
 import type { GameState } from '../src/dev/devTools';
 import { shotPath } from './env';
@@ -121,6 +121,142 @@ test('暴風圈對同一隻小兵造成多段傷害，每一段播暴風圈命�
   expect(soundTicks(sounds, 'd_storm_hit_').length).toBeGreaterThanOrEqual(2);
   await shoot(page, { path: shotPath('skills-storm') });
   await resumeGame(page);
+});
+
+/** 暴風圈每個 tick 前進多少 px、總共活幾個 tick */
+const STORM_STEP = SUPER_D.storm.speed / TICK_HZ;
+const STORM_LIFE = ticks(SUPER_D.storm.lifeMs);
+const STORM_R = hitboxes.projectiles.d_storm.r;
+
+type StormTick = Pick<GameState, 'tick' | 'hero' | 'enemies' | 'bullets'> & { storm: GameState['storms'][number] };
+
+/**
+ * 把主角放到 x（可以用 s 算，例如敵人旁邊），when 成立就放 D，之後一幀只跑一個 tick，記下暴風圈在場的每個 tick。
+ * body 每幀跟著跑（s、r、press、key）；回傳紀錄，和暴風圈從第一次看到到消失隔幾個 tick
+ */
+async function stormLog(page: Page, x: string, { when = 'true', body = '' } = {}): Promise<{ log: StormTick[]; life: number }> {
+  await pressOnce(page, '1', 's.hero.mp === 300');
+  await watch(page, `
+    const press = ${PRESS};
+    const key = (type, k, keyCode) => window.dispatchEvent(new KeyboardEvent(type, { key: k, code: k, keyCode }));
+    if (r.done) return;
+    if (!r.placed) {
+      r.placed = true;
+      r.log = [];
+      window.__game.placeHero(${x});
+    }
+    if (!r.pressed && s.hero.state === 'Idle' && (${when})) {
+      r.pressed = true;
+      window.__game.oneTickPerFrame(true);
+      return press('d', 'KeyD', 68);
+    }
+    const storm = s.storms[0];
+    if (storm && r.log.at(-1)?.tick !== s.tick) r.log.push({ tick: s.tick, hero: s.hero, enemies: s.enemies, bullets: s.bullets, storm });
+    ${body}
+    if (!storm && r.log.length > 0) {
+      r.life = s.tick - r.log[0].tick;
+      r.done = true;
+      window.__game.oneTickPerFrame(false);
+    }
+  `);
+  await untilRec(page, 'r.done');
+  const { log, life } = await rec(page);
+  return { log, life };
+}
+
+test('暴風圈往施放時的面向等速前進，左右對稱，主角轉身也不影響；前緣碰到牆就停在牆邊，存活的時間一樣', async ({ page }) => {
+  // 作弊鍵 4 清掉敵人；鍵盤轉向之後才放 D，放出去之後往反方向走
+  await pressOnce(page, '3', 's.hero.invincible');
+  await pressOnce(page, '4', 's.enemies.length === 0');
+  const wall = 24;
+  for (const { name, from, dir, stop } of [
+    { name: '空地往右', from: 1000, dir: 1, stop: Infinity },
+    { name: '空地往左', from: 2000, dir: -1, stop: -Infinity },
+    { name: '左牆', from: 260, dir: -1, stop: wall + STORM_R },
+    { name: '右牆', from: WORLD_WIDTH - 260, dir: 1, stop: WORLD_WIDTH - wall - STORM_R },
+  ]) {
+    const [ahead, back] = dir > 0 ? ['ArrowRight', 'ArrowLeft'] : ['ArrowLeft', 'ArrowRight'];
+    await pressOnce(page, ahead, `s.hero.facing === ${dir} && s.hero.state === 'Idle'`);
+    const { log, life } = await stormLog(page, String(from), {
+      body: `
+        if (r.log.length === 5) key('keydown', '${back}', ${back === 'ArrowLeft' ? 37 : 39});
+        if (r.log.length === 60 || !storm) key('keyup', '${back}', ${back === 'ArrowLeft' ? 37 : 39});
+      `,
+    });
+    const first = log[0];
+    const limit = (x: number) => (dir > 0 ? Math.min(x, stop) : Math.max(x, stop));
+    console.log(`${name}：${first.storm.x} → ${log.at(-1)!.storm.x}，${life} tick`);
+    expect(log.length, name).toBeGreaterThan(100);
+    for (const s of log) {
+      expect(s.storm.x, `${name} 第 ${s.tick - first.tick} tick`).toBeCloseTo(limit(first.storm.x + dir * STORM_STEP * (s.tick - first.tick)), 3);
+      expect(s.storm.y).toBe(first.storm.y);
+    }
+    // 第一次看到時已經過了 1 個 tick
+    expect(life, name).toBe(STORM_LIFE - 1);
+    expect(log.some((s) => s.hero.facing === -dir), name).toBe(true);
+  }
+});
+
+test('貼近重甲兵只放 D：暴風圈穿過牠，一路打、消失前就破甲', async ({ page }) => {
+  // 不讓牠揮擊：牠會一直往主角走，和暴風圈反方向，是碰得最短的情況
+  await pressOnce(page, '3', 's.hero.invincible');
+  await game(page, 'enemyAttacks(false)');
+  const { log } = await stormLog(page, "s.enemies.find((e) => e.kind === 'heavy').x - 150");
+  const heavy = (s: StormTick) => s.enemies.find((e) => e.kind === 'heavy')!;
+  const broke = log.find((s) => heavy(s).armor.broken > 0);
+  console.log(`暴風圈打中 ${log.at(-1)!.storm.hits} 段，${broke ? `第 ${broke.tick - log[0].tick} tick 破甲` : `霸體還剩 ${heavy(log.at(-1)!).armor.left}`}`);
+  expect(log[0].storm.x).toBeLessThan(heavy(log[0]).x);
+  expect(log.at(-1)!.storm.x).toBeGreaterThan(heavy(log.at(-1)!).x);
+  expect(log.at(-1)!.storm.hits).toBeGreaterThanOrEqual(7);
+  expect(broke).toBeDefined();
+});
+
+test('對重甲兵放 D 之後馬上出 XXX：三下斬擊都打中', async ({ page }) => {
+  await pressOnce(page, '3', 's.hero.invincible');
+  // 待機、X1、X2 時各按一次 X，和手動連按一樣
+  const { log } = await stormLog(page, "s.enemies.find((e) => e.kind === 'heavy').x - 150", {
+    body: `
+      const move = s.hero.move ?? 'none';
+      if (storm && ['none', 'x1', 'x2'].includes(move) && !(r.moves ??= []).includes(move)) {
+        r.moves.push(move);
+        press('x', 'KeyX', 88);
+      }
+      if (storm) r.slashes = Object.entries(s.sounds).filter(([k]) => k.startsWith('slash_hit_')).flatMap(([, t]) => t).length;
+    `,
+  });
+  const { slashes } = await rec(page);
+  const end = log.at(-1)!;
+  const heavy = end.enemies.find((e) => e.kind === 'heavy');
+  console.log(`斬擊打中 ${slashes} 下；暴風圈消失時主角在 ${Math.round(end.hero.x)}、重甲兵在 ${heavy && Math.round(heavy.x)}（HP ${heavy?.hp}）`);
+  expect(slashes).toBe(3);
+});
+
+test('往前走的暴風圈也會反射彈丸', async ({ page }) => {
+  // 第 2 張的入口：砲手在 660 px 外，彈丸剛射出來就放 D，斬擊碰不到，暴風圈走出去才遇到
+  await game(page, 'enter(1, 1000, 0)');
+  await until(page, 's.map === 1');
+  await pressOnce(page, '3', 's.hero.invincible');
+  const { log } = await stormLog(page, '240', { when: 's.bullets.some((b) => !b.reflected && b.x - s.hero.x > 450)' });
+  const at = log.find((s) => s.bullets.some((b) => b.reflected));
+  console.log(`暴風圈走了 ${at && at.storm.x - log[0].storm.x} px 時反射彈丸`);
+  expect(at).toBeDefined();
+  expect(at!.storm.x - log[0].storm.x).toBeGreaterThan(100);
+});
+
+test('被 D 打倒的小兵：暴風圈還碰得到時維持受擊，離開之後就倒下，不用等暴風圈消失', async ({ page }) => {
+  await pressOnce(page, '3', 's.hero.invincible');
+  const { log } = await stormLog(page, 's.enemies[0].x - 130');
+  const id = log[0].enemies[0].id;
+  const seen = log.flatMap((s) => s.enemies.filter((e) => e.id === id).map((e) => ({ t: s.tick - log[0].tick, state: e.state, ahead: s.storm.x - e.x })));
+  const dying = seen.filter((e) => e.state === 'Dying');
+  const death = seen.find((e) => e.state === 'Death');
+  console.log(`第 ${dying[0]?.t} tick 被打倒，${death ? `第 ${death.t} tick 倒下，暴風圈在牠前方 ${Math.round(death.ahead)} px` : '暴風圈消失前都沒倒下'}`);
+  expect(dying.length).toBeGreaterThan(0);
+  expect(death).toBeDefined();
+  // 圓碰到 hurtbox 的最遠距離：半徑加上小兵的半寬
+  const reach = STORM_R + hitboxes.enemies.grunt.hurtbox.w / 2;
+  for (const e of dying) expect(e.ahead).toBeLessThan(reach + STORM_STEP * 3);
+  expect(death!.ahead).toBeGreaterThan(reach - STORM_STEP * 10);
 });
 
 test('暴風圈的風聲：有暴風圈就循環播放，暫停選單打開時停住、關掉接著播；暴風圈消失後停止，換地圖時也停止', async ({ page }) => {
@@ -778,12 +914,14 @@ test('畫面內沒有敵人時按 S：不發動、不扣 MP', async ({ page }) =
 });
 
 test('畫面內有敵人時按 S：出手格放出飛劍，在畫面內的敵人之間來回刺到都倒下（刺中播刺擊音效），再朝著飛行方向飛回高舉的手上', async ({ page }) => {
-  // 第 1 張：主角（無敵）站在 2250，鏡頭跟過去後畫面裡有 1600、2400 兩隻小兵，3300 那隻在畫面外。
-  // 2400 那隻會追過來；1600 那隻在追擊範圍外不動，飛劍最後一下刺它，飛回超過 7 個 tick：一幀最多跑 6 個 tick，逐幀取樣一定看得到飛回
+  // 第 2 張：主角（無敵）站在 2150，鏡頭跟過去後畫面裡有 1500、2600 兩隻小兵，兩隻砲手在畫面外。
+  // 2600 那隻會追過來；1500 那隻在追擊範圍外不動，飛劍最後一下刺它，飛回超過 7 個 tick：一幀最多跑 6 個 tick，逐幀取樣一定看得到飛回
   const CATCH = SUPER_S.hands.ground.catch;
+  await game(page, 'enter(1, 1000, 0)');
+  await until(page, 's.map === 1');
   await pressOnce(page, '3', 's.hero.invincible');
   await pressOnce(page, 'Backquote', '!s.devShown');
-  await game(page, 'placeHero(2250)');
+  await game(page, 'placeHero(2150)');
   await until(page, 's.cameraX > 1000');
   await pressOnce(page, '1', 's.hero.mp === 300');
   await watch(page, `

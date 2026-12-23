@@ -50,7 +50,7 @@ export const MAPS: MapData[] = [
     ],
     enemies: [
       { kind: 'grunt', x: 1600 },
-      { kind: 'grunt', x: 2400 },
+      { kind: 'heavy', x: 2400 },
       { kind: 'grunt', x: 3300 },
     ],
     items: [
