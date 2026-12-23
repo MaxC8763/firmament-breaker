@@ -1,12 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { HERO } from '../src/data/tuning';
 import { shotPath } from './env';
-import { state, until, watch, rec, untilRec, pressOnce, doubleTap, xxx, CLOSE_ENOUGH, freezeWhenWaveFlies, shootFrozen, ready, soundTicks, walkRightUntil } from './helpers';
+import { state, until, watch, rec, untilRec, pressOnce, doubleTap, xxx, CLOSE_ENOUGH, freezeWhenWaveFlies, shoot, shootFrozen, ready, soundTicks, walkRightUntil, shootFailure } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
 
 test.beforeEach(({ page }) => ready(page));
+test.afterEach(shootFailure);
 
 test('連按兩下 → 跑，鏡頭跟著主角捲動；放開後滑行一小段才停', async ({ page }) => {
   // 先開無敵：會跑過第一隻小兵，被撞到就不跑了
@@ -29,7 +30,7 @@ test('連按兩下 → 跑，鏡頭跟著主角捲動；放開後滑行一小段
   // 主角留在畫面裡
   expect(released.screenX).toBeGreaterThan(0);
   expect(released.screenX).toBeLessThan(1920);
-  await page.screenshot({ path: shotPath('play-run') });
+  await shoot(page, { path: shotPath('play-run') });
   console.log(`放開後滑了 ${Math.round(to - from)} px`);
   expect(to).toBeGreaterThan(from);
 });
@@ -50,16 +51,18 @@ test('按住 Z 起跳，腳底最高離地 300 px（±10）', async ({ page }) =
 });
 
 test('空中按 X 顯示空中版的動作，地面按 X 照舊顯示地面版；揮空也有揮劍音效', async ({ page }) => {
-  // 每幀記下 X1 顯示的格：腳底離地超過 40 px 的算空中
+  // 每幀記下 X1 顯示的格：腳底離地超過 40 px 的算空中。空中那一下在網頁裡按：Playwright 一來一回，主角可能已經落地
   await watch(page, `
+    if (!r.airX && s.hero.y < s.groundY - 150) {
+      r.airX = true;
+      for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { key: 'x', code: 'KeyX', keyCode: 88 }));
+    }
     if (s.hero.move === 'x1') (r[s.hero.y < s.groundY - 40 ? 'air' : 'ground'] ??= []).push(s.hero.frame);
   `);
   await page.keyboard.press('x');
   await untilRec(page, 'r.ground?.length > 0');
   await until(page, "s.hero.state === 'Idle'");
   await page.keyboard.down('z');
-  await until(page, 's.hero.y < s.groundY - 150');
-  await page.keyboard.press('x');
   await untilRec(page, 'r.air?.length > 0');
   await page.keyboard.up('z');
   await until(page, "s.hero.state === 'Idle'");
@@ -101,7 +104,7 @@ test('開機有 3 隻小兵在待機；主角靠近到 600 px 內，小兵朝主
   expect(chaser.facing).toBe(-1);
   expect(Math.abs(chaser.x - t.hero.x)).toBeLessThanOrEqual(600);
   await until(page, `s.enemies.some((e) => e.x < ${first - 20})`);
-  await page.screenshot({ path: shotPath('play-grunt') });
+  await shoot(page, { path: shotPath('play-grunt') });
 });
 
 test('XXX 打倒 1 隻小兵，MP 增加 16–20（斬擊 3 段各 5，加上劍氣 1–5 段各 1）', async ({ page }) => {
@@ -146,7 +149,7 @@ test('被小兵撞到：HP −50、播一次受傷音效、往後退、硬直結
   expect(hurt.x - after.x).toBeGreaterThan(80);
   expect(after.state).not.toBe('Dead');
   expect(after.hurtSounds).toHaveLength(1);
-  await page.screenshot({ path: shotPath('play-hurt') });
+  await shoot(page, { path: shotPath('play-hurt') });
 });
 
 test('開發模式：作弊鍵 1 MP 全滿、2 HP 全滿、3 無敵（碰到小兵不受傷、不播受傷音效）、` 切換判定框與傷害數字', async ({ page }) => {

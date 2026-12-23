@@ -2,12 +2,13 @@ import { expect, test, type Page } from '@playwright/test';
 import { LOW, MAPS } from '../src/data/maps';
 import { HERO, TICK_HZ, X_SPACING } from '../src/data/tuning';
 import hitboxes from '../src/data/hitboxes.json' with { type: 'json' };
-import { rec, ready, state, until, walkRightUntil, watch, xxx } from './helpers';
+import { rec, ready, state, until, walkRightUntil, watch, xxx, shootFailure } from './helpers';
 
 // X 連段出招時和前方的敵人保持間距。CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 180_000 });
 
 test.beforeEach(({ page }) => ready(page));
+test.afterEach(shootFailure);
 
 const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
 
