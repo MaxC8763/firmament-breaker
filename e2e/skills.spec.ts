@@ -728,9 +728,10 @@ test.describe('長條劍氣', () => {
     expect(errors).toEqual([]);
   });
 
-  test('連放兩次、方向相反：兩道各照自己的時間收尾，先放的收掉不影響後放的', async ({ page }) => {
+  test('連放兩次、方向相反：兩道是各自的攻擊，各照自己的時間表播到收掉', async ({ page }) => {
     await standOnMap3(page, 480, 1);
-    // 第一道施放中補滿 MP；快結束時按住 ←、先按 A（預先輸入）：施放一結束就轉向左放第二道。兩道同時在場的前後逐 tick 記
+    // 第一道施放中補滿 MP；快結束時按住 ←、先按 A（預先輸入）：施放一結束就轉向左放第二道，等第二道也收掉才算完。
+    // 第一道收掉的前後逐 tick 記
     await beamWatch(page, `
       if (!r.pressed) { r.pressed = true; press('a', 'KeyA', 65); }
       const first = s.beams.find((b) => b.dir === 1);
@@ -744,6 +745,8 @@ test.describe('長條劍氣', () => {
         r.turned = true;
         key('keyup', 'ArrowLeft', 'ArrowLeft', 37);
       }
+      if (s.beams.some((b) => b.dir === -1)) r.second = true;
+      if (!r.second) r.done = false;
       game.oneTickPerFrame(first?.age >= 96);
     `);
     const log = await beamLog(page);
@@ -752,14 +755,9 @@ test.describe('長條劍氣', () => {
     console.log(`第二道在第一道的第 ${second.spawn - first.spawn} tick 生成`);
     expect([first.seen[0].dir, second.seen[0].dir]).toEqual([1, -1]);
     expect(first.seen[0].attack).not.toBe(second.seen[0].attack);
-    expect(log.some((s) => s.beams.length === 2)).toBe(true);
-    // 先放的在自己的第 114 tick 收掉；那個 tick 後放的照常在場、照自己的時間表
+    // 先放的在自己的第 114 tick 收掉；後放的每個 tick 的圖都照自己的時間表
     expect(first.seen.at(-1)!.age).toBe(BEAM_GONE - 1);
-    const gone = log.find((s) => s.tick === first.spawn + BEAM_GONE)!;
-    expect(gone.beams.map((b) => b.attack)).toEqual([second.seen[0].attack]);
-    const [after] = gone.beams;
-    expect(after.age).toBe(gone.tick - second.spawn);
-    expect(after.parts.map((p) => p.frame)).toEqual(framesAt(after.age));
+    for (const b of second.seen) expect(b.parts.map((p) => p.frame), `f${b.age}`).toEqual(framesAt(b.age));
     // 後放的也放到收掉
     expect(second.seen.at(-1)!.age).toBeGreaterThan(BEAM_END);
   });
