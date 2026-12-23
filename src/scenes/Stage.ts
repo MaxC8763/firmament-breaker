@@ -119,8 +119,8 @@ export const FLASH_FRAME = 'effects/s_flash/s_flash_00';
 /** A 的 cut-in 畫在這張場景自己的畫布貼圖上；場景結束時拿掉，下一個場景重建一張 */
 export const CUTIN_TEXTURE = 'cutin_canvas';
 
-/** 單獨一個檔的音效（assets/sfx/ 的檔名）：裂空刃與旋風刀的斬擊命中、劍氣的多段命中、飛劍刺中、暴風圈的風聲、技能與事件。有一組檔輪流播的見 SFX_EVENTS */
-export type Sfx = 'hit' | 'multi_hit' | 'stab' | 'storm' | 'dash' | 'super' | 'armor_break' | 'armor_recover' | 'gunner_shot' | 'reflect' | 'pickup' | 'door';
+/** 單獨一個檔的音效（assets/sfx/ 的檔名）：裂空刃與旋風刀的斬擊命中、飛劍刺中、暴風圈的風聲、技能與事件。有一組檔輪流播的見 SFX_EVENTS */
+export type Sfx = 'hit' | 'stab' | 'storm' | 'dash' | 'super' | 'armor_break' | 'armor_recover' | 'gunner_shot' | 'reflect' | 'pickup' | 'door';
 /** 音效管理器建立的音效（瀏覽器支援哪一種就是哪一種） */
 type GameSound = Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound | Phaser.Sound.NoAudioSound;
 
@@ -608,7 +608,7 @@ export class Stage extends Phaser.Scene {
       this.hitstop = ticks(MOVE_HIT[this.slash.move.move].hitstopMs);
       this.slash.stopped = true;
     }
-    for (const w of this.waves) this.hitAll(w.attack, this.waveBox(w), w.dir);
+    for (const w of this.waves) this.hitAll(w.attack, this.waveBox(w), w.dir, 'd_storm_hit');
   }
 
   /** 主角在判定格的攻擊範圍（世界座標，矩形或扇形）；不在判定期間是 null */
@@ -751,7 +751,7 @@ export class Stage extends Phaser.Scene {
   /**
    * 攻擊實例接觸一隻雜兵：段數上限與判定間隔內才造成傷害、回 MP；dir 是擊退方向。
    * 命中（含超過段數上限的接觸）播命中音效，同一個攻擊實例至少隔 80 ms：sound 是事件時播那一組，音量照第一聲、連打調整，
-   * 留到 tick 結尾一起播；沒給就照段數上限選斬擊或多段命中。sound 是 { every }（飛劍的刺擊）時每一下都播：
+   * 留到 tick 結尾一起播；沒給就播 hit。sound 是 { every }（飛劍的刺擊）時每一下都播：
    * 飛劍來回刺同一隻時兩下只隔約 4 個 tick，套 80 ms 的間隔會每隔一下就沒聲音
    */
   private strikeEnemy(attack: AttackInstance, e: Enemy, dir: number, sound?: SfxEvent | { every: Sfx }): HitResult {
@@ -762,7 +762,7 @@ export class Stage extends Phaser.Scene {
     if (typeof sound === 'object') this.sfx(sound.every);
     else if (hitSoundDue(attack, tick, ticks(SOUND.hitGapMs))) {
       if (sound) this.hitSounds.push({ event: sound, volume: hitVolume(sound, prev, tick), first: prev === undefined });
-      else this.sfx(attack.spec.maxHits > 1 ? 'multi_hit' : 'hit');
+      else this.sfx('hit');
     }
     this.hero.logic.mp = addMp(this.hero.logic.mp, mp);
     hurtEnemy(e.logic, dir, result === 'damage');

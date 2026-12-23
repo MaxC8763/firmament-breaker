@@ -197,7 +197,7 @@ export const SFX_EVENTS: Record<SfxEvent, SfxEventSpec> = {
   a_beam_wind: { keys: ['a_beam_wind_b'], gain: 0.95 },
   /** 長條劍氣命中 */
   a_beam_cut: { keys: ['a_beam_cut_c1_01', 'a_beam_cut_c1_02', 'a_beam_cut_c1_03', 'a_beam_cut_c1_04'], gain: 0.92, firstGain: 0.96, rapidGain: 0.75 },
-  /** 暴風圈命中 */
+  /** 暴風圈與真空切劍氣命中 */
   d_storm_hit: { keys: ['d_storm_hit_b1_01', 'd_storm_hit_b1_02', 'd_storm_hit_b1_03', 'd_storm_hit_b1_04'], gain: 0.87, firstGain: 0.93, rapidGain: 0.69 },
 };
 

@@ -118,7 +118,6 @@ test('暴風圈對同一隻小兵造成多段傷害，每一段播暴風圈命�
   await until(page, 's.paused');
   const { sounds } = await state(page);
   expect(soundTicks(sounds, 'd_storm_hit_').length).toBeGreaterThanOrEqual(2);
-  expect(sounds.multi_hit).toBeUndefined();
   await page.screenshot({ path: shotPath('skills-storm') });
   await resumeGame(page);
 });
@@ -536,7 +535,6 @@ test.describe('長條劍氣', () => {
     expect(new Set(cuts).size).toBe(cuts.length);
     expect(crowded.length).toBeGreaterThanOrEqual(1);
     for (const f of crowded) expect(cuts.filter((t) => t === spawn + f).length).toBeLessThanOrEqual(1);
-    expect(sounds.multi_hit).toBeUndefined();
   });
 
   test('施放結束起的收尾餘光不造成傷害，圖留到收尾結束的那個 tick 才收掉', async ({ page }) => {
@@ -791,7 +789,6 @@ test('畫面內有敵人時按 S：出手格放出飛劍，在畫面內的敵人
       r.pressed = true;
       r.inView = s.enemies.filter((e) => e.x > s.cameraX && e.x < s.cameraX + 1920).length;
       r.total = s.enemies.length;
-      r.multiBefore = (s.sounds.multi_hit ?? []).length;
       return press('s', 'KeyS', 83);
     }
     if (s.sword) {
@@ -817,7 +814,7 @@ test('畫面內有敵人時按 S：出手格放出飛劍，在畫面內的敵人
     }
     if (r.thrown && !s.sword && s.hero.frame.endsWith('/s_catch_02')) r.caught = true;
     if (r.thrown && !s.sword && s.hero.move === null && !r.done) {
-      r.done = { alive: s.enemies.filter((e) => e.hp > 0).length, stab: (s.sounds.stab ?? []).length, multi: (s.sounds.multi_hit ?? []).length };
+      r.done = { alive: s.enemies.filter((e) => e.hp > 0).length, stab: (s.sounds.stab ?? []).length };
     }
   `);
   await untilRec(page, 'r.shot');
@@ -833,9 +830,8 @@ test('畫面內有敵人時按 S：出手格放出飛劍，在畫面內的敵人
   expect(r.hits).toBeGreaterThanOrEqual(r.inView);
   expect(r.returning).toBe(true);
   expect(r.done.alive).toBe(r.total - r.inView);
-  // 刺中播刺擊音效，不播多段命中的
+  // 刺中播刺擊音效
   expect(r.done.stab).toBeGreaterThan(0);
-  expect(r.done.multi).toBe(r.multiBefore);
   // 出手格就放出飛劍：第一次看到飛劍時還在擲劍
   expect(r.firstMove).toBe('s_throw');
   // 飛回：往接劍點飛、劍的角度和飛行方向相同，主角舉手等劍
@@ -942,7 +938,7 @@ test('飛劍轉向時的十字閃光：一邊放大一邊轉，放到最大時�
   expect(full.at(-1).alpha).toBeLessThan(1);
 });
 
-test('XXX 打小兵：每招一聲揮劍音效；斬擊命中播斬擊的那一組音效、不播 hit；劍氣的多段命中音效，相鄰兩次至少隔 5 tick', async ({ page }) => {
+test('XXX 打小兵：每招一聲揮劍音效；斬擊命中播斬擊的那一組音效、不播 hit；劍氣命中播暴風圈命中的那一組，相鄰兩次至少隔 5 tick', async ({ page }) => {
   await pressOnce(page, '3', 's.hero.invincible');
   await walkRightUntil(page, 's.enemies.some((e) => e.x - s.hero.x < 400)');
   await xxx(page, CLOSE_ENOUGH);
@@ -963,8 +959,8 @@ test('XXX 打小兵：每招一聲揮劍音效；斬擊命中播斬擊的那一�
   await until(page, `s.hero.state === 'Idle' && Math.abs(s.hero.x - ${heavyX - 400}) < 1`);
   await xxx(page);
   await until(page, 's.wavesSpawned > 0 && s.waves.length === 0');
-  const multi: number[] = (await state(page)).sounds.multi_hit ?? [];
-  console.log(`斬擊命中 ${hits.length} 次；劍氣穿過重甲兵時多段命中音效在 tick ${multi.join('、')}`);
-  expect(multi.length).toBeGreaterThanOrEqual(2);
-  expect(multi.slice(1).every((t, i) => t - multi[i] >= 5)).toBe(true);
+  const wave = soundTicks((await state(page)).sounds, 'd_storm_hit_');
+  console.log(`斬擊命中 ${hits.length} 次；劍氣穿過重甲兵時命中音效在 tick ${wave.join('、')}`);
+  expect(wave.length).toBeGreaterThanOrEqual(2);
+  expect(wave.slice(1).every((t, i) => t - wave[i] >= 5)).toBe(true);
 });
