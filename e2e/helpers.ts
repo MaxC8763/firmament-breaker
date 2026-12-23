@@ -1,13 +1,30 @@
-import type { Page } from '@playwright/test';
+import type { Page, TestInfo } from '@playwright/test';
 import { shotPath } from './env';
 
 // 各支瀏覽器測試共用的函式。遊戲邏輯是固定 tick，幀率低只是一幀補跑幾個 tick：一律等狀態變了再做下一步，不用固定秒數等。
 // 機器很忙時，Playwright 的每個指令都可能慢到錯過只持續幾百毫秒的狀態，所以短暫的事件交給網頁裡的 watch 每幀記錄。
 
-/** 等遊戲起來 */
+/** 等遊戲起來，之後不算繪：軟體算繪太慢，會拖慢遊戲的時間。要看畫面時用 shoot */
 export async function ready(page: Page) {
   await page.goto('/');
   await page.waitForFunction(() => document.body.dataset.game === 'ready', null, { timeout: 60_000 });
+  await page.evaluate(() => (window as any).__game.render(false));
+}
+
+/** 截圖：打開算繪，等兩幀確定畫過了再拍，拍完關掉 */
+export async function shoot(page: Page, options: Parameters<Page['screenshot']>[0] = {}) {
+  await page.evaluate(() => new Promise<void>((done) => {
+    (window as any).__game.render(true);
+    requestAnimationFrame(() => requestAnimationFrame(() => done()));
+  }));
+  const png = await page.screenshot(options);
+  await page.evaluate(() => (window as any).__game.render(false));
+  return png;
+}
+
+/** 測試失敗時拍下當時的畫面（內建的失敗截圖拍到的會是停止算繪前的舊畫面）。遊戲沒起來就拍不了，不要蓋掉原本的錯誤 */
+export async function shootFailure({ page }: { page: Page }, info: TestInfo) {
+  if (info.status !== info.expectedStatus) await shoot(page, { path: info.outputPath('failed.png') }).catch(() => {});
 }
 
 export const state = (page: Page) => page.evaluate(() => (window as any).__game.getState());
@@ -128,7 +145,7 @@ export const freezeWhenWaveFlies = (page: Page) =>
 
 export async function shootFrozen(page: Page, name: string) {
   await untilRec(page, 'r.frozen');
-  await page.screenshot({ path: shotPath(name) });
+  await shoot(page, { path: shotPath(name) });
   await resumeGame(page);
 }
 

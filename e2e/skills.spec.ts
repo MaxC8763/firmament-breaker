@@ -7,12 +7,13 @@ import { CUTIN_SIZE } from '../src/scenes/cutin';
 import type { GameState } from '../src/dev/devTools';
 import { shotPath } from './env';
 import hitboxes from '../src/data/hitboxes.json' with { type: 'json' };
-import { CLOSE_ENOUGH, pressOnce, ready, rec, resumeGame, soundTicks, state, until, untilRec, walkRightUntil, watch, xxx } from './helpers';
+import { CLOSE_ENOUGH, pressOnce, ready, rec, resumeGame, shoot, soundTicks, state, until, untilRec, walkRightUntil, watch, xxx, shootFailure } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
 
 test.beforeEach(({ page }) => ready(page));
+test.afterEach(shootFailure);
 
 const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
 
@@ -118,7 +119,7 @@ test('暴風圈對同一隻小兵造成多段傷害，每一段播暴風圈命�
   await until(page, 's.paused');
   const { sounds } = await state(page);
   expect(soundTicks(sounds, 'd_storm_hit_').length).toBeGreaterThanOrEqual(2);
-  await page.screenshot({ path: shotPath('skills-storm') });
+  await shoot(page, { path: shotPath('skills-storm') });
   await resumeGame(page);
 });
 
@@ -312,7 +313,7 @@ test.describe('A 的 cut-in', () => {
         expect(kOf(s)).toBe(Number(at.slice(1)));
         expect(s.cutinView.shown).toBe(s.hero.cutin);
       }
-      shots[at] = await page.screenshot(name ? { path: shotPath(`skills-a-cutin-${name}`) } : {});
+      shots[at] = await shoot(page, name ? { path: shotPath(`skills-a-cutin-${name}`) } : {});
       await resumeGame(page);
     }
     // k0 什麼都還沒畫；k13 的墨框與立繪真的出現在畫面上（畫布有上傳）
@@ -368,7 +369,7 @@ test.describe('A 的 cut-in', () => {
     await untilRec(page, 'r.shot');
     await until(page, 's.paused');
     const at = await state(page);
-    await page.screenshot({ path: shotPath('skills-a-cutin-air-left') });
+    await shoot(page, { path: shotPath('skills-a-cutin-air-left') });
     await resumeGame(page);
     await untilRec(page, 'r.after');
     const { frames, after } = (await rec(page)) as { frames: GameState[]; after: CutinView };
@@ -585,7 +586,7 @@ test.describe('長條劍氣', () => {
         await untilRec(page, `r.shots?.includes(${f})`);
         await until(page, 's.paused');
         expect((await state(page)).beams[0].age).toBe(f);
-        await page.screenshot({ path: shotPath(`skills-a-beam-${side}-f${f}`) });
+        await shoot(page, { path: shotPath(`skills-a-beam-${side}-f${f}`) });
         await resumeGame(page);
       }
       logs.push(await beamLog(page));
@@ -820,7 +821,7 @@ test('畫面內有敵人時按 S：出手格放出飛劍，在畫面內的敵人
   `);
   await untilRec(page, 'r.shot');
   await until(page, 's.paused');
-  await page.screenshot({ path: shotPath('skills-sword') });
+  await shoot(page, { path: shotPath('skills-sword') });
   await resumeGame(page);
   await untilRec(page, 'r.done');
   const r = await rec(page);
@@ -877,7 +878,7 @@ test('畫面內只有一隻敵人：飛劍刺中後穿過去、折返再刺，�
   `);
   await untilRec(page, 'r.shot');
   await until(page, 's.paused');
-  await page.screenshot({ path: shotPath('skills-sword-turn') });
+  await shoot(page, { path: shotPath('skills-sword-turn') });
   await resumeGame(page);
   await untilRec(page, 'r.done');
   const r = await rec(page);
@@ -915,7 +916,7 @@ test('飛劍轉向時的十字閃光：一邊放大一邊轉，放到最大時�
   `);
   await untilRec(page, 'r.shot');
   await until(page, 's.paused');
-  await page.screenshot({ path: shotPath('skills-sword-flash') });
+  await shoot(page, { path: shotPath('skills-sword-flash') });
   await resumeGame(page);
   await untilRec(page, 'r.gone');
   const { frames } = await rec(page);

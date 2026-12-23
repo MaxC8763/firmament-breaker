@@ -4,12 +4,13 @@ import { creditLines, parseCsv } from '../src/data/credits';
 import { DOOR, HIGH, LOW, MAPS } from '../src/data/maps';
 import { ENEMIES, ITEM } from '../src/data/tuning';
 import { shotPath } from './env';
-import { pressOnce, rec, ready, resumeGame, state, until, untilRec, walkRightUntil, watch } from './helpers';
+import { pressOnce, rec, ready, resumeGame, shoot, state, until, untilRec, walkRightUntil, watch, shootFailure } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
 
 test.beforeEach(({ page }) => ready(page));
+test.afterEach(shootFailure);
 
 const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
 
@@ -20,7 +21,7 @@ async function shootMap(page: Page, name: string) {
   await game(page, 'placeHero(2900)');
   await until(page, 's.cameraX > 1915');
   await game(page, 'pause()');
-  await page.screenshot({ path: shotPath(name) });
+  await shoot(page, { path: shotPath(name) });
   await resumeGame(page);
 }
 
@@ -108,7 +109,7 @@ test('第 3 張的門 → 關卡完成畫面（關卡停住）→ 按 Z 回到�
   await atDoor(page);
   await page.keyboard.press('ArrowUp');
   await until(page, 's.complete');
-  await page.screenshot({ path: shotPath('level-complete') });
+  await shoot(page, { path: shotPath('level-complete') });
   // 關卡停住：過 10 幀 tick 也沒有前進
   const { tick } = await state(page);
   await frames(page, 10);
@@ -143,7 +144,7 @@ test('暫停選單：Esc 停住關卡、再按 Esc 繼續；選「從關卡開�
   const { tick } = await state(page);
   await frames(page, 10);
   expect((await state(page)).tick).toBe(tick);
-  await page.screenshot({ path: shotPath('level-pause') });
+  await shoot(page, { path: shotPath('level-pause') });
   await page.keyboard.press('Escape');
   await until(page, `!s.paused && s.tick > ${tick}`);
 
@@ -162,7 +163,7 @@ test('暫停選單：Esc 停住關卡、再按 Esc 繼續；選「從關卡開�
 
 test('不動 10 秒進入打盹（頭上冒 Zzz），按 → 驚醒後往右走', async ({ page }) => {
   await until(page, "s.hero.anim === 'hero/doze'", 90_000);
-  await page.screenshot({ path: shotPath('level-doze') });
+  await shoot(page, { path: shotPath('level-doze') });
   const { x } = (await state(page)).hero;
   await watch(page, `
     if (s.hero.state === 'Wake') r.woke = true;
@@ -183,7 +184,7 @@ test('砲手的彈丸打中主角 HP −60；用 X 砍掉彈丸，命中回復�
     if (!r.shot && s.bullets.length > 0 && s.bullets[0].x - s.hero.x < 400) { r.shot = true; window.__game.pause(); }
   `);
   await untilRec(page, 'r.shot');
-  await page.screenshot({ path: shotPath('level-gunner') });
+  await shoot(page, { path: shotPath('level-gunner') });
   await resumeGame(page);
   await until(page, 's.hero.hp < 1000');
   expect((await state(page)).hero.hp).toBe(1000 - ENEMIES.gunner.bulletDamage);
@@ -231,7 +232,7 @@ test('重甲兵吃 7 段不硬直、第 8 段破甲並硬直', async ({ page }) 
   await untilRec(page, 'r.broke');
   // 定格在破甲那一幀：碎片飛散，頭上顯示破甲剩幾秒
   await until(page, 's.paused');
-  await page.screenshot({ path: shotPath('level-heavy-break') });
+  await shoot(page, { path: shotPath('level-heavy-break') });
   await resumeGame(page);
   const r = await rec(page);
   expect(r.max).toBe(8);
@@ -248,7 +249,7 @@ test('暫停選單的 Credits 列出外部素材授權清單裡第三方素材�
   await page.keyboard.press('z');
   await until(page, 's.credits !== null');
   expect((await state(page)).credits).toEqual(creditLines(rows));
-  await page.screenshot({ path: shotPath('level-credits') });
+  await shoot(page, { path: shotPath('level-credits') });
   await page.keyboard.press('Escape');
   await until(page, 's.credits === null && s.paused');
   await page.keyboard.press('Escape');
