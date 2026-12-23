@@ -682,12 +682,12 @@ test.describe('長條劍氣', () => {
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     page.on('pageerror', (e) => errors.push(e.message));
     await standOnMap3(page, 480, 1);
-    // 傷害期間按 Esc；暫停選單開著的每一幀記下劍氣的 tick
+    // 劍氣一生成、風聲開始播就按 Esc；暫停選單開著的每一幀記下劍氣的 tick
     await beamWatch(page, `
       if (!r.pressed) { r.pressed = true; press('a', 'KeyA', 65); }
       const b = s.beams[0];
-      // 風聲照牆上的時間播，headless 的遊戲時間比較慢：傷害期間一開始、風聲還在播就按
-      if (b?.age >= ${BEAM_FROM} && s.beamWind === 'playing' && r.esc === undefined) { r.esc = b.age; r.windBefore = s.beamWind; press('Escape', 'Escape', 27); }
+      // 風聲照牆上的時間播（約 1.9 秒），headless 的遊戲時間比較慢：等到傷害期間才按，風聲可能已經播完
+      if (b && s.beamWind === 'playing' && r.esc === undefined) { r.esc = b.age; r.windBefore = s.beamWind; press('Escape', 'Escape', 27); }
       if (s.paused && b) { (r.pausedAt ??= []).push(b.age); (r.windPaused ??= []).push(s.beamWind); }
       if (r.pausedAt && !s.paused) (r.windAfter ??= []).push(s.beamWind);
     `);
