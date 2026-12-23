@@ -7,7 +7,7 @@ import { shotPath } from './env';
 import { pressOnce, rec, ready, resumeGame, state, until, untilRec, walkRightUntil, watch } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
-test.describe.configure({ timeout: 60_000 });
+test.describe.configure({ timeout: 120_000 });
 
 test.beforeEach(({ page }) => ready(page));
 
@@ -161,7 +161,7 @@ test('暫停選單：Esc 停住關卡、再按 Esc 繼續；選「從關卡開�
 });
 
 test('不動 10 秒進入打盹（頭上冒 Zzz），按 → 驚醒後往右走', async ({ page }) => {
-  await until(page, "s.hero.anim === 'hero/doze'", 45_000);
+  await until(page, "s.hero.anim === 'hero/doze'", 90_000);
   await page.screenshot({ path: shotPath('level-doze') });
   const { x } = (await state(page)).hero;
   await watch(page, `

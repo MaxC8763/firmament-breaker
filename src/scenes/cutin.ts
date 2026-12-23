@@ -1,6 +1,8 @@
 // A 的 cut-in：畫面左下的粗墨斜框、框裡兩條流動的速度線亮帶、立繪飛入與退場。
 // 整張畫在 1280×728 的透明畫布上（呼叫端再等比放大）；進度由戰鬥 tick 給，同一個進度畫出來的東西都一樣。
 
+import { SUPER_A } from '../data/tuning';
+
 /** 畫布大小（設計座標） */
 export const CUTIN_SIZE = { width: 1280, height: 728 } as const;
 /** 用到的 5 層：立繪、上框、下框、斜筆、收成的線 */
@@ -13,8 +15,10 @@ type Point = [number, number];
 type Line = [Point, Point];
 type Context = CanvasRenderingContext2D;
 
-/** 整段演出照 60 fps 的 51 格設計；進度 0～1 換成第幾格（可以是小數） */
+/** 演出照 51 格設計、在 600 ms 內播完；cut-in 比 600 ms 長時，多出來的格數停在第 HOLD_AT 格（框全開、立繪還沒開始退場） */
 const FRAMES = 51;
+const HOLD_AT = 17;
+const HOLD = (FRAMES * SUPER_A.cutinMs) / 600 - FRAMES;
 
 const clamp = (n: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, n));
 const mix = (a: number, b: number, u: number) => a + (b - a) * u;
@@ -142,8 +146,8 @@ function spindle(ctx: Context, x: number, y: number, slope: number, len: number,
 }
 const slopeOf = ([a, b]: Line) => (b[1] - a[1]) / (b[0] - a[0]);
 
-/** 框裡：深藍底、兩條光暈、往前流的速度線；框開得越大越清楚 */
-function drawInterior(ctx: Context, g: InkFrame, f: number) {
+/** 框裡：深藍底、兩條光暈、往前流的速度線（flow＝流了幾格，停留時照樣前進）；框開得越大越清楚 */
+function drawInterior(ctx: Context, g: InkFrame, flow: number) {
   ctx.save();
   clipPolygon(ctx, g.polygon);
   const back = ctx.createLinearGradient(5, 344, 534, 634);
@@ -173,7 +177,7 @@ function drawInterior(ctx: Context, g: InkFrame, f: number) {
     for (const row of rows) {
       const slope = mix(mt, mb, row.pos);
       const y0 = mix(yt, yb, row.pos);
-      const head = (row.shift + f * row.speed) % row.pitch;
+      const head = (row.shift + flow * row.speed) % row.pitch;
       const w = row.width * clamp(h / 248, 0.1, 1);
       for (let x = head - row.pitch; x < 670 + row.length; x += row.pitch) {
         if (x <= -5 || x - row.length >= 640) continue;
@@ -240,9 +244,10 @@ function drawPortrait(ctx: Context, image: Bitmap, f: number) {
 export function drawCutin(ctx: Context, layers: CutinLayers, progress: number | null) {
   ctx.clearRect(0, 0, CUTIN_SIZE.width, CUTIN_SIZE.height);
   if (progress === null || !Number.isFinite(progress) || progress <= 0 || progress >= 1) return;
-  const f = progress * FRAMES;
+  const flow = progress * (FRAMES + HOLD);
+  const f = Math.max(Math.min(flow, HOLD_AT), flow - HOLD);
   const g = getFrame(f);
-  if (g.height > 0.002) drawInterior(ctx, g, f);
+  if (g.height > 0.002) drawInterior(ctx, g, flow);
   // 第 25～31 格，立繪從墨框下面換到墨框上面
   const front = phase(f, 25, 31);
   if (front < 1) drawPortrait(ctx, layers.portrait, f);

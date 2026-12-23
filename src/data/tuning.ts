@@ -99,7 +99,8 @@ export const SUPER = { flashMs: 100 };
 /** A 爆破疾風斬：閃光 → cut-in → 斬擊；斬擊判定開始時生成長條劍氣，固定在發動的位置，劍氣消失＝施放結束 */
 export const SUPER_A = {
   cost: 300,
-  cutinMs: 600,
+  /** 飛入與退場固定佔 600，多出來的都是立繪停住的時間（不能小於 600） */
+  cutinMs: 900,
   damage: 40,
   mp: 5,
   hitstopMs: 60,
@@ -197,7 +198,7 @@ export const SFX_EVENTS: Record<SfxEvent, SfxEventSpec> = {
   a_beam_wind: { keys: ['a_beam_wind_b'], gain: 0.95 },
   /** 長條劍氣命中 */
   a_beam_cut: { keys: ['a_beam_cut_c1_01', 'a_beam_cut_c1_02', 'a_beam_cut_c1_03', 'a_beam_cut_c1_04'], gain: 0.92, firstGain: 0.96, rapidGain: 0.75 },
-  /** 暴風圈命中 */
+  /** 暴風圈與真空切劍氣命中 */
   d_storm_hit: { keys: ['d_storm_hit_b1_01', 'd_storm_hit_b1_02', 'd_storm_hit_b1_03', 'd_storm_hit_b1_04'], gain: 0.87, firstGain: 0.93, rapidGain: 0.69 },
 };
 
