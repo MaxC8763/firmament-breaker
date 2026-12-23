@@ -165,16 +165,16 @@ test('開發模式：作弊鍵 1 MP 全滿、2 HP 全滿、3 無敵（碰到小�
   await page.keyboard.down('ArrowRight');
   await until(page, 's.enemies.some((e) => e.hp > 0 && e.x < s.hero.x - 100)');
   await page.keyboard.up('ArrowRight');
-  let s = await state(page);
+  const s = await state(page);
   expect(s.hero.hp).toBe(1000);
   expect(soundTicks(s.sounds, 'hero_hurt_')).toEqual([]);
-  // 關掉無敵，往右走到被小兵撞到，再用 2 補滿
+  // 關掉無敵，往右走到被撞到，再用 2 補滿。受傷的那一幀就在網頁裡記下音效：重甲兵會跟在旁邊，等 Playwright 來讀可能已經又被撞一次
+  await watch(page, `if (!r.sounds && s.hero.hp < 1000) r.sounds = s.sounds;`);
   await pressOnce(page, '3', '!s.hero.invincible');
   await page.keyboard.down('ArrowRight');
-  await until(page, 's.hero.hp < 1000');
+  await untilRec(page, 'r.sounds');
   await page.keyboard.up('ArrowRight');
-  s = await state(page);
-  expect(soundTicks(s.sounds, 'hero_hurt_')).toHaveLength(1);
+  expect(soundTicks((await rec(page)).sounds, 'hero_hurt_')).toHaveLength(1);
   await pressOnce(page, '2', 's.hero.hp === 1000');
   await pressOnce(page, 'Backquote', '!s.devShown');
   await pressOnce(page, 'Backquote', 's.devShown');
