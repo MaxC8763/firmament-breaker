@@ -1,4 +1,4 @@
-// 一關的 3 張小地圖與關卡流程：座標是世界座標，地面 y＝GROUND_Y，地圖兩端是牆，入口在左端、門在右端
+// 每一關的小地圖與關卡流程：座標是世界座標，地面 y＝GROUND_Y，地圖兩端是牆，入口在左端、門在右端
 import { GROUND_Y, HERO, WORLD_WIDTH, type EnemyKind } from './tuning';
 
 /** 單向平台：只有上緣擋得住，從下面跳得上去。x 是左緣、top 是上緣的 y，寬是一個地板方格（240）的倍數 */
@@ -40,6 +40,7 @@ export const HIGH = GROUND_Y - 400;
 /** 出口的門：每張都在右端，x 是門的中心；主角腳底在門的寬度內按 ↑ 就進門 */
 export const DOOR = { x: WORLD_WIDTH - 160, w: 160, h: 240 };
 
+/** 測試關：三種測試雜兵，招式與規則的瀏覽器測試都在這裡跑 */
 export const MAPS: MapData[] = [
   // 第 1 張：平台少而低
   {
@@ -102,15 +103,31 @@ export const MAPS: MapData[] = [
   },
 ];
 
+/** 一關：顯示的名稱與照順序走的小地圖 */
+export interface StageData {
+  name: string;
+  maps: MapData[];
+}
+
+/** 所有關卡，鍵是代號 */
+export const STAGES = {
+  test: { name: '測試關', maps: MAPS },
+} satisfies Record<string, StageData>;
+export type StageId = keyof typeof STAGES;
+
+/** 開機進哪一關 */
+export const FIRST_STAGE: StageId = 'test';
+
 /** 進入一張地圖時帶進來的值：換地圖、死亡重來、從關卡開頭重來都用它重開關卡場景 */
 export interface Entry {
+  stage: StageId;
   map: number;
   hp: number;
   mp: number;
 }
 
-/** 關卡開頭：第 1 張、HP 全滿、MP 0 */
-export const LEVEL_START: Readonly<Entry> = { map: 0, hp: HERO.hpMax, mp: 0 };
+/** 關卡開頭：那一關的第 1 張、HP 全滿、MP 0 */
+export const levelStart = (stage: StageId): Entry => ({ stage, map: 0, hp: HERO.hpMax, mp: 0 });
 
 /** 這張地圖的敵人全部 HP 歸零才開門（不等死亡動畫） */
 export const doorOpen = (enemyHp: number[]) => enemyHp.every((hp) => hp === 0);
@@ -121,5 +138,5 @@ export const doorOpen = (enemyHp: number[]) => enemyHp.every((hp) => hp === 0);
  */
 export function nextEntry(event: 'door' | 'death', entry: Entry, hero: { hp: number; mp: number }): Entry | null {
   if (event === 'death') return { ...entry };
-  return entry.map + 1 < MAPS.length ? { map: entry.map + 1, hp: hero.hp, mp: hero.mp } : null;
+  return entry.map + 1 < STAGES[entry.stage].maps.length ? { ...entry, map: entry.map + 1, hp: hero.hp, mp: hero.mp } : null;
 }

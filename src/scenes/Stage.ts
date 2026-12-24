@@ -10,7 +10,7 @@ import { hitVolume, mixTick, nextKey, type HitSound, type SfxVariants } from '..
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
-import { DOOR, doorOpen, LEVEL_START, MAPS, nextEntry, PLATFORM_THICKNESS, type Entry, type MapData } from '../data/maps';
+import { DOOR, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, STAGES, type Entry, type MapData } from '../data/maps';
 import { DASH, ENEMIES, ENEMY, GROUND_Y, HERO, SFX_EVENTS, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WAVE, WORLD_WIDTH, ticks, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
@@ -170,7 +170,7 @@ export function onKey(scene: Phaser.Scene, code: number, fn: () => void) {
 export class Stage extends Phaser.Scene {
   /** 這張地圖和進入時的 HP／MP（死亡重來用） */
   entry: Entry;
-  /** 走進第 3 張的門：關卡停住，等按 Z 再玩一次 */
+  /** 走進最後一張的門：關卡停住，等按 Z 再玩一次 */
   complete: boolean;
   hero: Hero;
   enemies: Enemy[];
@@ -231,9 +231,14 @@ export class Stage extends Phaser.Scene {
     super('Stage');
   }
 
-  /** 換地圖、死亡重來、從關卡開頭重來都用 scene.restart 帶進入口的值；開機沒帶值就是關卡開頭 */
+  /** 現在這張小地圖的資料 */
+  private get map(): MapData {
+    return STAGES[this.entry.stage].maps[this.entry.map];
+  }
+
+  /** 換地圖、死亡重來、從關卡開頭重來都用 scene.restart 帶進入口的值；開機沒帶值就是第一關的開頭 */
   init(data?: Partial<Entry>) {
-    this.entry = data?.map === undefined ? { ...LEVEL_START } : (data as Entry);
+    this.entry = data?.map === undefined ? levelStart(FIRST_STAGE) : (data as Entry);
     this.complete = false;
     this.doorShown = null;
     this.elapsed = 0;
@@ -260,7 +265,7 @@ export class Stage extends Phaser.Scene {
   }
 
   create() {
-    const map = MAPS[this.entry.map];
+    const { map } = this;
     this.drawBackground(map);
     this.physics.world.setBounds(WALL, 0, WORLD_WIDTH - WALL * 2, GROUND_Y, true, true, false, true);
     // 物理不自己跟著幀跑：每個邏輯 tick 跑一步，邏輯讀到的永遠是上一步的結果（場景重來會重新連上，所以每次都關）
@@ -353,7 +358,7 @@ export class Stage extends Phaser.Scene {
   update(_time: number, delta: number) {
     // 關卡完成：關卡停住，按 Z 從關卡開頭再玩一次
     if (this.complete) {
-      if (this.pressed.jump && !this.restarting) this.leave({ ...LEVEL_START });
+      if (this.pressed.jump && !this.restarting) this.leave(levelStart(this.entry.stage));
       return;
     }
     // 每幀只在這裡讀一次鍵盤；剛按下的鍵存到被 tick 讀到為止
@@ -463,7 +468,7 @@ export class Stage extends Phaser.Scene {
     return {
       hero: this.heroHurtbox(),
       enemies: this.enemies.filter((e) => !e.logic.dying).map((e) => ({ id: e.id, box: e.hurtbox(), vx: e.body.velocity.x })),
-      backRoom: backRoom({ x: hero.x, facing: hero.logic.facing, footY, body: hitboxes.body }, { left: WALL, right: WORLD_WIDTH - WALL }, MAPS[this.entry.map].platforms),
+      backRoom: backRoom({ x: hero.x, facing: hero.logic.facing, footY, body: hitboxes.body }, { left: WALL, right: WORLD_WIDTH - WALL }, this.map.platforms),
     };
   }
 

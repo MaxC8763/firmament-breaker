@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { DOOR, doorOpen, LEVEL_START, MAPS, nextEntry } from './maps';
+import { DOOR, doorOpen, levelStart, MAPS, nextEntry, STAGES } from './maps';
 import { GROUND_Y, HERO } from './tuning';
 
 describe('關卡流程', () => {
@@ -11,24 +11,28 @@ describe('關卡流程', () => {
   });
 
   test('走進門到下一張的入口，HP／MP 照離開時的值', () => {
-    expect(nextEntry('door', { map: 0, hp: 1000, mp: 0 }, { hp: 640, mp: 120 })).toEqual({ map: 1, hp: 640, mp: 120 });
+    expect(nextEntry('door', { stage: 'test', map: 0, hp: 1000, mp: 0 }, { hp: 640, mp: 120 })).toEqual({ stage: 'test', map: 1, hp: 640, mp: 120 });
   });
 
   test('最後一張的門是關卡完成', () => {
-    expect(nextEntry('door', { map: MAPS.length - 1, hp: 500, mp: 50 }, { hp: 500, mp: 50 })).toBeNull();
+    expect(nextEntry('door', { stage: 'test', map: STAGES.test.maps.length - 1, hp: 500, mp: 50 }, { hp: 500, mp: 50 })).toBeNull();
   });
 
   test('死亡重來：從這張的入口開始，HP／MP 是進入這張地圖時的值', () => {
-    expect(nextEntry('death', { map: 1, hp: 640, mp: 120 }, { hp: 0, mp: 300 })).toEqual({ map: 1, hp: 640, mp: 120 });
+    expect(nextEntry('death', { stage: 'test', map: 1, hp: 640, mp: 120 }, { hp: 0, mp: 300 })).toEqual({ stage: 'test', map: 1, hp: 640, mp: 120 });
   });
 
-  test('從關卡開頭重來：第 1 張、HP 1000、MP 0', () => {
-    expect(LEVEL_START).toEqual({ map: 0, hp: HERO.hpMax, mp: 0 });
+  test('從關卡開頭重來：同一關的第 1 張、HP 1000、MP 0', () => {
+    expect(levelStart('test')).toEqual({ stage: 'test', map: 0, hp: HERO.hpMax, mp: 0 });
     expect(HERO.hpMax).toBe(1000);
   });
 });
 
 describe('地圖資料', () => {
+  test('測試關就是那 3 張地圖', () => {
+    expect(STAGES.test.maps).toBe(MAPS);
+  });
+
   test('第 1 張就有一隻重甲兵；第 3 張照樣有', () => {
     const kinds = MAPS.map((m) => m.enemies.map((e) => e.kind));
     expect(kinds[0]).toEqual(['grunt', 'heavy', 'grunt']);

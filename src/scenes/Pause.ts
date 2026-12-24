@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import licenses from '../../assets/LICENSES.csv?raw';
 import { creditLines, parseCsv } from '../data/credits';
-import { LEVEL_START } from '../data/maps';
-import { onKey } from './Stage';
+import { levelStart } from '../data/maps';
+import { onKey, type Stage } from './Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
 const OPTIONS = ['繼續', '從關卡開頭重來', 'Credits'];
@@ -78,8 +78,8 @@ export class Pause extends Phaser.Scene {
   private choose() {
     if (this.selected === 0) this.resumeStage();
     else if (this.selected === 2) this.showCredits(true);
-    // 從關卡開頭重來：關掉選單、重開關卡場景（第 1 張、HP 全滿、MP 0）
-    else this.scene.start('Stage', { ...LEVEL_START });
+    // 從關卡開頭重來：關掉選單、重開關卡場景（目前這一關的第 1 張、HP 全滿、MP 0）
+    else this.scene.start('Stage', levelStart((this.scene.get('Stage') as Stage).entry.stage));
   }
 
   private resumeStage() {

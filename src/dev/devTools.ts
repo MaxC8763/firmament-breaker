@@ -115,6 +115,8 @@ export interface GameState {
   cameraX: number;
   /** 邏輯跑過的 tick 數 */
   tick: number;
+  /** 哪一關（代號） */
+  stage: string;
   /** 第幾張地圖（0 起算） */
   map: number;
   /** 進入這張地圖時的 HP／MP：死亡重來用 */
@@ -149,7 +151,7 @@ declare global {
       resume(): void;
       /** 設定主角的 HP：不用等被打很久 */
       setHp(hp: number): void;
-      /** 直接進第 map 張地圖（0 起算）的入口，HP／MP 沒給就照目前的 */
+      /** 直接進這一關第 map 張地圖（0 起算）的入口，HP／MP 沒給就照目前的 */
       enter(map: number, hp?: number, mp?: number): void;
       /** 把主角放到 (x, y)（腳底；y 沒給就是地面） */
       placeHero(x: number, y?: number): void;
@@ -396,6 +398,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         devShown: shown,
         cameraX: scene.cameras.main.scrollX,
         tick: hero.logic.tick,
+        stage: scene.entry.stage,
         map: scene.entry.map,
         entry: { hp: scene.entry.hp, mp: scene.entry.mp },
         doorOpen: scene.isDoorOpen(),
@@ -414,7 +417,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     pause: () => void scene.scene.pause(),
     resume: () => void scene.scene.resume(),
     setHp: (hp) => void (hero.logic.hp = hp),
-    enter: (map, hp = hero.logic.hp, mp = hero.logic.mp) => void scene.scene.restart({ map, hp, mp }),
+    enter: (map, hp = hero.logic.hp, mp = hero.logic.mp) => void scene.scene.restart({ ...scene.entry, map, hp, mp }),
     placeHero: (x, y = GROUND_Y) => hero.body.reset(x, y),
     enemyAttacks: (on) => void (scene.enemyAttacks = on),
     render: (on) => {
