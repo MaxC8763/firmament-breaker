@@ -285,7 +285,7 @@ test('角兔頭目長衝刺：刨地 → 壓低身體衝到牆 → 暈住，這�
     if (!e || r.done) return;
     if (/charge_0[23]$/.test(e.frame)) { r.min = Math.min(r.min ?? Infinity, e.x); r.dash = true; if (s.hero.hp < 1000) r.hp ??= s.hero.hp; }
     if (s.shaking) r.shake ??= e.frame;
-    r.sounds = Object.fromEntries(Object.entries(s.sounds).filter(([k]) => k.startsWith('large_')).map(([k, t]) => [k, t.length]));
+    r.sounds = Object.fromEntries(Object.entries(s.sounds).filter(([k]) => /^large_|_paw$/.test(k)).map(([k, t]) => [k, t.length]));
     if (e.dazed) (r.stars ??= new Set()).add(e.frame);
     if (r.stars) r.starFrames = [...r.stars];
     if (/dizzy_0[0-5]$/.test(e.frame)) r.back = e.x;
@@ -303,8 +303,8 @@ test('角兔頭目長衝刺：刨地 → 壓低身體衝到牆 → 暈住，這�
   // 撞牆時畫面震動；坐倒時往回彈 90；趴倒時頭上有星星，甩頭起身時就沒有
   expect(r.shake).toMatch(/charge_04$/);
   expect(r.back).toBeCloseTo(114 + 90, 0);
-  // 衝出去是風聲，撞牆是撞擊聲
-  expect(r.sounds).toEqual({ large_monster_dash: 1, large_monster_impact: 1 });
+  // 預備時刨地一聲，衝出去是風聲，撞牆是撞擊聲
+  expect(r.sounds).toEqual({ rabbit_chief_paw: 1, large_monster_dash: 1, large_monster_impact: 1 });
   expect(r.starFrames).toEqual(['enemies/rabbit_chief/dizzy/dizzy_01', 'enemies/rabbit_chief/dizzy/dizzy_02']);
 
   await pressOnce(page, '3', 's.hero.invincible');

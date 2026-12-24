@@ -499,6 +499,17 @@ test('頭目都有霸體，段數互不重複', () => {
   expect(new Set(hits).size).toBe(hits.length);
 });
 
+test('長衝刺的刨地聲在刨下去的那一格出現時給一次', () => {
+  const e = newEnemy('rabbit_chief', 1000, DEATH_TICKS, undefined, chargeMeta as unknown as ArtGroup, dizzyMeta as unknown as ArtGroup);
+  until(e, 400, () => e.state === EnemyState.Attack);
+  const log: { t: number; file: string }[] = [];
+  for (let t = 1; phase(e) === 'startup' && t < 1000; t++) {
+    const { sfx } = step(e, 400, true);
+    if (sfx === 'rabbit_chief_paw') log.push({ t, file: forestFrame(e)!.file });
+  }
+  expect(log).toEqual([{ t: ticks(FOREST.rabbit_chief.attacks[1].windupMs) / 2, file: 'charge_01' }]);
+});
+
 test('每一招在預備結束的那個 tick 給一次音效；長衝刺撞牆、大史萊姆落地時再給一次撞擊聲', () => {
   expect(FOREST.big_slime.attacks[0]).toMatchObject({ landSfx: 'giant_slime_body_slam' });
   for (const [kind, spec] of Object.entries(FOREST) as [ForestKind, (typeof FOREST)[ForestKind]][]) {
