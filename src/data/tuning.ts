@@ -184,7 +184,7 @@ export type Music = keyof typeof MUSIC_GAIN;
 export const MUSIC = Object.keys(MUSIC_GAIN) as Music[];
 
 /** 森林怪物出招的音效（assets/sfx/ 的檔名） */
-export type FoeSfx = 'slime_jump' | 'slime_spit' | 'monster_dash' | 'large_monster_dash' | 'large_monster_impact' | 'giant_slime_body_slam' | 'rabbit_chief_paw' | 'void_pillar_break' | 'void_emerge';
+export type FoeSfx = 'slime_jump' | 'slime_spit' | 'monster_dash' | 'large_monster_dash' | 'large_monster_impact' | 'giant_slime_body_slam' | 'rabbit_chief_paw' | 'void_pillar_break' | 'void_emerge' | 'slime_king_jump';
 
 /** 有自己一組音效的事件 */
 export type SfxEvent = 'swing' | 'slash_hit' | 'hero_hurt' | 'a_beam_wind' | 'a_beam_cut' | 'd_storm_hit';
@@ -245,11 +245,11 @@ export const WALL_SHAKE = { ms: 250, intensity: 0.006 };
 
 /**
  * 森林怪物的一招：主角在水平 range 內（有 minRange 的還要比它遠）、距上次出招的開始滿 everyMs 才出；預備 windupMs → 攻擊 → 收招 recoverMs。
- * 攻擊期間碰到主角造成 damage（取代一般的碰撞傷害），一次攻擊只打中一次。預備結束、攻擊開始的那一刻播 sfx
+ * 有 firstMs 的，開戰後先等這麼久才會用。攻擊期間碰到主角造成 damage（取代一般的碰撞傷害），一次攻擊只打中一次。預備結束、攻擊開始的那一刻播 sfx
  */
-export type ForestAttack = { minRange?: number; range: number; everyMs: number; windupMs: number; recoverMs: number; damage: number; sfx: FoeSfx } & (
-  /** 飛撲：跳到 px 遠、最高 height；aim＝落在起跳那一刻主角的位置，最遠 px；landSfx＝落地的音效 */
-  | { type: 'leap'; px: number; height: number; aim?: boolean; landSfx?: FoeSfx }
+export type ForestAttack = { minRange?: number; range: number; everyMs: number; firstMs?: number; windupMs: number; recoverMs: number; damage: number; sfx: FoeSfx } & (
+  /** 飛撲：跳到 px 遠、最高 height；aim＝落在起跳那一刻主角的位置，最遠 px；landSfx＝落地的音效；dazed＝收招時暈住，碰到不受傷 */
+  | { type: 'leap'; px: number; height: number; aim?: boolean; landSfx?: FoeSfx; dazed?: boolean }
   /** 突刺：貼地在 ms 內衝 px 遠 */
   | { type: 'dash'; px: number; ms: number }
   /**
@@ -263,6 +263,11 @@ export type ForestAttack = { minRange?: number; range: number; everyMs: number; 
    * 停下冒泡 bubbleMs，再往上竄出 riseMs（riseSfx）。一灘的時候不傷人也打不到；recoverMs 是重新成形，打得到、碰到不受傷
    */
   | { type: 'burst'; speed: number; bubbleMs: number; riseMs: number; pawSfx: FoeSfx; riseSfx: FoeSfx }
+  /**
+   * 連續泰山壓頂：預備是深蹲；trackMs 有幾項就跳幾次。每一跳：riseMs 內跳到離地 top（畫面外）→ 影子用最快 speed（px/s）跟著主角 trackMs
+   * → 影子固定 lockMs → fallMs 內落下（damage、landSfx）→ 停頓 landMs，最後一跳是暈住 recoverMs。在畫面外打不到，只有落下時傷人；每次起跳播 sfx
+   */
+  | { type: 'slam'; riseMs: number; top: number; trackMs: number[]; speed: number; lockMs: number; fallMs: number; landMs: number; landSfx: FoeSfx }
   /** 吐球：拋物線飛 flyMs，落在主角的位置、至少 minPx 遠，最高點在出手點上方 peak；出手點在腳底前方 muzzleX、上方 muzzleY。damage 是球的傷害 */
   | { type: 'spit'; flyMs: number; peak: number; minPx: number; muzzleX: number; muzzleY: number }
 );
@@ -286,7 +291,7 @@ export interface ForestFoe {
   /** 頭目：血條上顯示的名字 */
   boss?: string;
 }
-export type ForestKind = 'slime' | 'poison_slime' | 'horned_rabbit' | 'big_slime' | 'rabbit_chief' | 'void_rabbit';
+export type ForestKind = 'slime' | 'poison_slime' | 'horned_rabbit' | 'big_slime' | 'rabbit_chief' | 'void_rabbit' | 'slime_king';
 /** 角兔頭目與異空角兔共用的頂角突刺 */
 const CHIEF_STAB: ForestAttack = { type: 'dash', range: 260, everyMs: 2000, windupMs: 400, recoverMs: 500, damage: 80, sfx: 'large_monster_dash', px: 240, ms: 300 };
 export const FOREST: Record<ForestKind, ForestFoe> = {
@@ -336,6 +341,18 @@ export const FOREST: Record<ForestKind, ForestFoe> = {
     attacks: [
       CHIEF_STAB,
       { type: 'burst', minRange: 400, range: 2000, everyMs: 5000, windupMs: 800, recoverMs: 1200, damage: 150, sfx: 'large_monster_dash', speed: 900, bubbleMs: 400, riseMs: 300, pawSfx: 'rabbit_chief_paw', riseSfx: 'large_monster_dash' },
+    ],
+  },
+  /** 史萊姆王：平常撲過來重壓，每隔一陣子連續三次跳出畫面再壓下來。能用三連跳時先用，不然永遠輪不到 */
+  slime_king: {
+    boss: '史萊姆王',
+    hp: 3600, chaseRange: 2000, armorHits: 24, breakMs: 4000, breakStaggerMs: 1500,
+    hop: { px: 80, height: 20, speed: 60 },
+    gapMs: 1500,
+    wakeMs: 1000,
+    attacks: [
+      { type: 'slam', range: 2000, firstMs: 20_000, everyMs: 20_000, windupMs: 600, recoverMs: 1800, damage: 300, sfx: 'slime_king_jump', riseMs: 400, top: 1100, trackMs: [1000, 600, 600], speed: 900, lockMs: 900, fallMs: 300, landMs: 400, landSfx: 'large_monster_impact' },
+      { type: 'leap', range: 700, everyMs: 3000, windupMs: 900, recoverMs: 1000, damage: 150, sfx: 'slime_king_jump', px: 640, height: 320, aim: true, landSfx: 'giant_slime_body_slam', dazed: true },
     ],
   },
 };

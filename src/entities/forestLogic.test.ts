@@ -2,6 +2,8 @@ import { describe, expect, test } from 'vitest';
 import chargeMeta from '../../art/placeholder/enemies/rabbit_chief/charge/meta.json';
 import dizzyMeta from '../../art/placeholder/enemies/rabbit_chief/dizzy/meta.json';
 import burstMeta from '../../art/placeholder/enemies/void_rabbit/burst/meta.json';
+import kingAttackMeta from '../../art/placeholder/enemies/slime_king/attack/meta.json';
+import kingDizzyMeta from '../../art/placeholder/enemies/slime_king/dizzy/meta.json';
 import { newAttack, strike } from '../combat/attack';
 import { overlaps, toWorld } from '../combat/hitbox';
 import { MOVE_HIT } from '../combat/moves';
@@ -630,6 +632,76 @@ describe('異空角兔的融化突襲', () => {
   });
 });
 
+describe('史萊姆王的飛撲重壓', () => {
+  const { attacks, armorHits } = FOREST.slime_king;
+  const leap = attacks.find((a) => a.type === 'leap') as Extract<ForestAttack, { type: 'leap' }>;
+  /** 站在 1500，主角在 heroX：開始預備 */
+  const crouch = (heroX: number) => {
+    const e = foe('slime_king', 1500);
+    e.attack = kingAttackMeta as unknown as ArtGroup;
+    e.stun = kingDizzyMeta as unknown as ArtGroup;
+    step(e, heroX, true);
+    expect(e.move?.i).toBe(attacks.indexOf(leap));
+    return e;
+  };
+
+  test('落在起跳那一刻主角的位置，之後不追蹤；最遠 px，跳到 height 高', () => {
+    const e = crouch(2000);
+    until(e, 1900, () => phase(e) === 'active');
+    let top = e.y;
+    until(e, 1000, () => ((top = Math.min(top, e.y)), phase(e) === 'recovery'));
+    expect(e.x).toBeCloseTo(1900, 0);
+    expect(GROUND_Y - top).toBeCloseTo(leap.height, -1);
+
+    const far = crouch(1500 + leap.range);
+    until(far, 1500 + leap.range, () => phase(far) === 'recovery');
+    expect(far.x).toBeCloseTo(1500 + leap.px, 0);
+  });
+
+  test('落地後暈住：打得到、碰到不受傷，站滿收招的時間；先顯示砸扁的圖再換成暈眩', () => {
+    const e = crouch(2000);
+    until(e, 2000, () => phase(e) === 'recovery');
+    const seen: string[] = [];
+    let n = 0;
+    for (; e.state === EnemyState.Attack; step(e, 2000), n++) {
+      expect(contact(e)).toBeNull();
+      expect(hurtRect(e)).not.toBeNull();
+      const f = `${attackAction(e)}/${forestFrame(e)!.file}`;
+      if (seen.at(-1) !== f) seen.push(f);
+    }
+    expect(n).toBe(ticks(leap.recoverMs));
+    expect(seen).toEqual(['attack/attack_03', 'dizzy/dizzy_00']);
+  });
+
+  test('起跳那一刻開始往外跑就躲得開；站著會被壓到', () => {
+    const struck = (gap: number, dir: number) => {
+      let x = 1500 + gap;
+      const e = crouch(x);
+      until(e, x, () => phase(e) === 'active');
+      for (; phase(e) === 'active'; step(e, x)) {
+        const rect = hurtRect(e)!;
+        if (contact(e) && overlaps(toWorld(hitboxes.hurtbox, x, GROUND_Y, 1), toWorld(rect, e.x, e.y, e.facing))) return true;
+        x += (dir * HERO.runSpeed) / TICK_HZ;
+      }
+      return false;
+    };
+    for (let gap = 300; gap <= leap.range; gap += 20) {
+      expect({ gap, hit: struck(gap, 1) }).toEqual({ gap, hit: false });
+      if (gap <= leap.px) expect({ gap, hit: struck(gap, 0) }).toEqual({ gap, hit: true });
+    }
+  });
+
+  test('預備中被打破霸體就取消，硬直比雜兵久', () => {
+    const e = crouch(2000);
+    for (let i = 0; i < armorHits; i++) hurtEnemy(e, 0);
+    expect(e).toMatchObject({ state: EnemyState.Hurt, ticks: ticks(1500) });
+  });
+
+  test('判定框的寬不超過 560', () => {
+    for (const { w } of Object.values(hitboxes.enemies.slime_king)) expect(w).toBeLessThanOrEqual(560);
+  });
+});
+
 test('頭目破甲時的硬直不超過破甲時間', () => {
   for (const f of Object.values(FOREST)) if (f.boss) expect(f.breakStaggerMs).toBeLessThanOrEqual(f.breakMs);
 });
@@ -657,6 +729,8 @@ test('每一招在預備結束的那個 tick 給一次音效；長衝刺撞牆�
   expect(FOREST.big_slime.attacks[0]).toMatchObject({ landSfx: 'giant_slime_body_slam' });
   for (const [kind, spec] of Object.entries(FOREST) as [ForestKind, (typeof FOREST)[ForestKind]][]) {
     for (const [i, a] of spec.attacks.entries()) {
+      // 三連泰山壓頂每一跳都有音效，自己另外測
+      if (a.type === 'slam') continue;
       const e = foe(kind);
       const heroX = 1000 - (a.minRange ?? 100);
       const log: { phase?: string; sfx: string }[] = [];

@@ -69,6 +69,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.logic = newEnemy(kind, x, holdTicks((death.frames ?? []).map((f) => f.hold), death.fps), group('attack'), group('charge'), group('dizzy'));
     this.logic.mimic = mimic;
     this.logic.burst = group('burst');
+    this.logic.slam = group('slam');
 
     this.stars = Array.from({ length: this.logic.stun ? STARS.count : 0 }, () =>
       scene.add.star(x, GROUND_Y, 5, 13, 28, 0xffe14d).setStrokeStyle(4, 0x2a1a4a).setVisible(false),
@@ -102,6 +103,11 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.body.moves = !(frozen && airborne(this.logic));
     if (this.body.moves) this.body.setVelocityX(out.vx);
     if (out.vy !== undefined) this.body.setVelocityY(out.vy);
+    this.body.setAllowGravity(out.y === undefined);
+    if (out.y !== undefined) {
+      this.setY(out.y);
+      this.body.setVelocityY(0);
+    }
     if (this.flashTicks > 0) this.flashTicks--;
     if (this.breakTicks > 0 && --this.breakTicks === 0) this.shatter();
     if (!this.wasArmored && armored(this.logic.armor) && !this.logic.dying) {

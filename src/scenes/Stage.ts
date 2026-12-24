@@ -15,7 +15,7 @@ import { DASH, ENEMIES, FOREST, GROUND_Y, HERO, MUSIC, MUSIC_GAIN, SFX_EVENTS, S
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
 import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/enemyLogic';
-import { spitBall } from '../entities/forestLogic';
+import { isForest, openingCool, spitBall } from '../entities/forestLogic';
 import { isPillar, maySpawn, spawnKinds } from '../entities/pillarLogic';
 import { Hero } from '../entities/Hero';
 import { activeFrame, casting, cutinProgress, eatItem, HeroState, hurtHero, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
@@ -575,6 +575,8 @@ export class Stage extends Phaser.Scene {
       fight.state = 'over';
     } else if (fight.state === 'waiting' && this.hero.x >= arena.start) {
       fight.state = 'on';
+      const { logic } = fight.boss;
+      if (isForest(logic.kind)) logic.cool = openingCool(logic.kind);
       playMusic(this, arena.music);
       this.bounds = { left: arena.left + WALL, right: WORLD_WIDTH - WALL };
       const rect = (left: number, right: number) => new Phaser.Geom.Rectangle(left, 0, right - left, GROUND_Y);

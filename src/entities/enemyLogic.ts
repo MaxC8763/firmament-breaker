@@ -3,7 +3,7 @@ import { armorDamage, armored, newArmor, tickArmor, type Armor } from '../combat
 import { canDie, newTarget, type Target } from '../combat/attack';
 import type { ArtFrame, ArtGroup } from '../data/manifest';
 import { ENEMIES, ENEMY, FOREST, GROUND_Y, TICK_HZ, ticks, type EnemyKind, type FoeSfx } from '../data/tuning';
-import { airborne, forestAttacking, forestFrame, forestHit, harmless, isForest, tickForest, type ForestMove } from './forestLogic';
+import { airborne, forestAttacking, forestFrame, forestHit, harmless, isForest, openingCool, tickForest, type ForestMove } from './forestLogic';
 import { frameAt } from './heroLogic';
 import { isPillar, tickPillar } from './pillarLogic';
 
@@ -45,10 +45,12 @@ export interface EnemyLogic extends Target {
   attack?: ArtGroup;
   /** 長衝刺動作的 meta；只有頭目有 */
   charge?: ArtGroup;
-  /** 撞牆坐倒之後倒地、甩頭起身的動作 meta；只有頭目有 */
+  /** 暈住的動作 meta：角兔頭目是撞牆之後倒地、甩頭起身，史萊姆王是落地之後的那一張 */
   stun?: ArtGroup;
   /** 融化突襲的動作 meta；只有異空角兔有 */
   burst?: ArtGroup;
+  /** 泰山壓頂的動作 meta；只有史萊姆王有 */
+  slam?: ArtGroup;
   /** 出招後經過的 tick */
   attackT: number;
   /** 砲手：主角在射程內經過的 tick，滿了就射；重甲兵：還要幾個 tick 才能再揮；異空柱：距上次生怪經過的 tick */
@@ -75,10 +77,11 @@ export interface EnemyLogic extends Target {
   pendingHurt: { vx: number; ticks: number } | null;
 }
 
-/** 一個 tick 的結果：水平速度；vy＝這個 tick 起跳的垂直速度（沒給就照重力）；shoot＝這個 tick 該生成彈丸（砲手到了發射格、毒液史萊姆吐球）；wall＝長衝刺在這個 tick 撞牆；spawn＝異空柱在這個 tick 生第幾隻（0 起算）；sfx＝這個 tick 要播的音效 */
+/** 一個 tick 的結果：水平速度；vy＝這個 tick 起跳的垂直速度（沒給就照重力）；y＝腳底直接放在這個高度，不照重力；shoot＝這個 tick 該生成彈丸（砲手到了發射格、毒液史萊姆吐球）；wall＝長衝刺在這個 tick 撞牆、泰山壓頂落地，畫面要震動；spawn＝異空柱在這個 tick 生第幾隻（0 起算）；sfx＝這個 tick 要播的音效 */
 export interface EnemyOutput {
   vx: number;
   vy?: number;
+  y?: number;
   shoot?: boolean;
   wall?: boolean;
   spawn?: number;
@@ -106,7 +109,7 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   emerge: 0,
   hopT: 0,
   move: null,
-  cool: isForest(kind) ? FOREST[kind].attacks.map(() => 0) : [],
+  cool: isForest(kind) ? openingCool(kind) : [],
   wake: 0,
   armor: newArmor(ENEMIES[kind].armorHits),
   swingHit: false,
