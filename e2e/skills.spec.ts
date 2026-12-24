@@ -679,8 +679,9 @@ test.describe('長條劍氣', () => {
   });
 
   test('施放結束起的收尾餘光不造成傷害，圖留到收尾結束的那個 tick 才收掉', async ({ page }) => {
-    // 同一個位置：重甲兵（HP 360）在劍氣最遠的範圍裡，施放中打不死，施放結束時還活著
+    // 劍氣的範圍裡另外放一隻角兔頭目：HP 夠多，施放中打不死；離主角超過牠靠近的距離，會留在原地
     await standOnMap3(page, 480, 1);
+    await game(page, "spawn('rabbit_chief', 2800)");
     await beamWatch(page, `if (!r.pressed) { r.pressed = true; game.oneTickPerFrame(true); press('a', 'KeyA', 65); }`);
     const log = await beamLog(page);
     const [{ seen, spawn }] = beamsIn(log);
@@ -692,12 +693,13 @@ test.describe('長條劍氣', () => {
     // 主角的施放在傷害結束的那個 tick 結束
     expect(at(BEAM_END - 1).hero.move).toBe('a_slash');
     expect(at(BEAM_END).hero.move).toBeNull();
-    // 收尾期間重甲兵一滴血都沒少，劍氣也沒有再碰到任何敵人
-    const heavy = at(BEAM_END).enemies.find((e) => e.kind === 'heavy')!;
-    console.log(`施放結束時重甲兵 HP ${heavy.hp}`);
-    expect(heavy.hp).toBeGreaterThan(0);
-    expect(firstReach(seen[0], hurtbox(heavy))).not.toBeNull();
-    for (let f = BEAM_END; f <= BEAM_GONE; f++) expect(at(f).enemies.find((e) => e.id === heavy.id)!.hp, `第 ${f} tick`).toBe(heavy.hp);
+    // 收尾期間頭目一滴血都沒少，劍氣也沒有再碰到任何敵人
+    const chief = at(BEAM_END).enemies.find((e) => e.kind === 'rabbit_chief')!;
+    console.log(`施放結束時角兔頭目 HP ${chief.hp}`);
+    expect(chief.hp).toBeGreaterThan(0);
+    expect(chief.hp).toBeLessThan(ENEMIES.rabbit_chief.hp);
+    expect(firstReach(seen[0], hurtbox(chief))).not.toBeNull();
+    for (let f = BEAM_END; f <= BEAM_GONE; f++) expect(at(f).enemies.find((e) => e.id === chief.id)!.hp, `第 ${f} tick`).toBe(chief.hp);
     const hits = seen.at(-1)!.hits;
     expect(hits.length).toBeGreaterThan(0);
     expect(Math.max(...hits.map((h) => h.f))).toBeLessThan(BEAM_END);

@@ -10,10 +10,10 @@ describe('命中停頓', () => {
     expect(ticks(MOVE_HIT.s_control.hitstopMs)).toBe(3);
   });
 
-  test('御劍術的刺擊：同一個敵人可以被刺好幾下，每下 40 傷害、回 10 MP', () => {
+  test('御劍術的刺擊：同一個敵人可以被刺好幾下，每下 40 傷害、回 5 MP', () => {
     const sword = newAttack(MOVE_HIT.s_control.spec);
     const enemy = newTarget(1000);
-    for (let t = 0; t < 10; t++) expect(strike(sword, enemy, t * 8)).toEqual({ result: 'damage', mp: 10 });
+    for (let t = 0; t < 10; t++) expect(strike(sword, enemy, t * 8)).toEqual({ result: 'damage', mp: 5 });
     expect(enemy.hp).toBe(1000 - 10 * 40);
   });
 });
