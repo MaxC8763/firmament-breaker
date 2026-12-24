@@ -1,0 +1,126 @@
+import { expect, test, type Page } from '@playwright/test';
+import { FOREST } from '../src/data/tuning';
+import { shotPath } from './env';
+import { pressOnce, ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
+
+// CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
+test.describe.configure({ timeout: 120_000 });
+test.afterEach(shootFailure);
+
+const { armorHits, hp } = FOREST.slime_king;
+const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
+
+/** 清空測試關第 1 張的敵人，主角站到 x＝heroX，史萊姆王放在 kingX；slam＝馬上可以用三連泰山壓頂 */
+async function arena(page: Page, heroX: number, kingX: number, slam: boolean) {
+  await ready(page);
+  await page.keyboard.press('4');
+  await until(page, 's.enemies.length === 0');
+  await game(page, `placeHero(${heroX})`);
+  await until(page, `s.hero.x === ${heroX} && s.hero.state === 'Idle'`);
+  await page.evaluate(([x, slam]) => {
+    const g = (window as any).__game;
+    g.spawn('slime_king', x);
+    if (slam) g.readyAttacks();
+  }, [kingX, slam] as const);
+}
+
+/** cond（s＝getState()、c＝史萊姆王）成立的那一幀定格截圖，拍完繼續。會換掉前一個 watch，先把要的紀錄讀完 */
+async function shootWhen(page: Page, cond: string, name: string) {
+  await watch(page, `const c = s.enemies[0]; if (!r.frozen && c && (${cond})) { r.frozen = true; window.__game.pause(); }`);
+  await untilRec(page, 'r.frozen');
+  await shoot(page, { path: shotPath(name) });
+  await resumeGame(page);
+}
+
+test('史萊姆王的飛撲：壓到起跳那一刻主角的位置、扣 150、只扣一次；落地後暈住，碰到不受傷', async ({ page }) => {
+  await arena(page, 1200, 1750, false);
+  await watch(page, `
+    const e = s.enemies[0];
+    if (!e || r.done) return;
+    const f = e.frame.split('/').slice(2).join('/');
+    if (/^(attack|dizzy)/.test(f) && (r.frames ??= []).at(-1) !== f) r.frames.push(f);
+    if (f.startsWith('dizzy')) { r.x ??= e.x; r.landed ??= s.hero.hp; window.__game.placeHero(e.x); r.min = Math.min(r.min ?? 1000, s.hero.hp); r.outlined = e.outlined; }
+    else if (r.landed) { r.done = true; r.sounds = s.sounds; }
+  `);
+  await untilRec(page, 'r.done');
+  const r = await rec(page);
+  expect(r.frames).toEqual(['attack/attack_00', 'attack/attack_01', 'attack/attack_02', 'attack/attack_03', 'dizzy/dizzy_00']);
+  expect(r.x).toBeCloseTo(1200, -1);
+  expect(r).toMatchObject({ landed: 850, min: 850, outlined: true });
+  expect(r.sounds.slime_king_jump).toHaveLength(1);
+  expect(r.sounds.giant_slime_body_slam).toHaveLength(1);
+});
+
+test('三連泰山壓頂：影子固定的位置就是落點；在畫面外沒有外框、技能打不到，飛劍不把牠當目標，門不開', async ({ page }) => {
+  await arena(page, 1200, 1750, true);
+  await pressOnce(page, '3', 's.hero.invincible');
+  await game(page, 'oneTickPerFrame(true)');
+  await watch(page, `
+    const e = s.enemies[0];
+    if (!e || r.done) return;
+    r.locks ??= []; r.lands ??= [];
+    const n = r.locks.length;
+    if (e.shadow?.locked && !r.was) r.locks.push(e.shadow.x);
+    r.was = !!e.shadow?.locked;
+    if (e.y < 0 && e.shadow) {
+      r.outlined ||= e.outlined;
+      r.hp = Math.min(r.hp ?? 1e9, e.hp);
+      r.door ||= s.doorOpen;
+      r.cast ||= s.hero.move === 's_throw';
+      if (s.beams.length) { r.beam = true; r.beamHits = (r.beamHits ?? 0) + s.beams[0].hits.length; }
+    }
+    if (e.frame.endsWith('slam_03') && r.lands.length < n) r.lands.push(e.x);
+    if (e.frame.endsWith('dizzy_00')) { r.done = true; r.sounds = s.sounds; r.bottom = e.bodyBottom; }
+  `);
+  await page.keyboard.press('1');
+  await until(page, 's.enemies[0].y < 0');
+  await page.keyboard.press('a');
+  await until(page, "s.beams.length === 0 && s.hero.state === 'Idle' && s.enemies[0].shadow && !s.enemies[0].shadow.locked");
+  await pressOnce(page, '1', 's.hero.mp === 300');
+  // 畫面內沒有目標，御劍術不發動
+  await page.keyboard.press('s');
+  await untilRec(page, 'r.done');
+  const r = await rec(page);
+  expect(r.locks).toHaveLength(3);
+  expect(r.lands).toHaveLength(3);
+  r.lands.forEach((x: number, i: number) => expect(Math.abs(x - r.locks[i])).toBeLessThanOrEqual(2));
+  expect(r).toMatchObject({ outlined: false, hp, door: false, beam: true, beamHits: 0, cast: false });
+  expect(r.bottom).toBeCloseTo((await state(page)).groundY, 0);
+  expect(r.sounds.slime_king_jump).toHaveLength(3);
+  expect(r.sounds.large_monster_impact).toHaveLength(3);
+});
+
+test('半空中被打破霸體：掉回地面硬直，不再跳', async ({ page }) => {
+  await arena(page, 1200, 1750, true);
+  await until(page, 's.enemies[0].y < 700 && s.enemies[0].y > 0');
+  await game(page, `hitEnemies(${armorHits})`);
+  await until(page, "s.enemies[0].state === 'Hurt'");
+  await until(page, 's.enemies[0].y === s.groundY');
+  const { tick } = await state(page);
+  await watch(page, 'r.jumped ||= s.enemies[0].y < s.groundY; r.shadow ||= !!s.enemies[0].shadow; r.tick = s.tick;');
+  await untilRec(page, `r.tick > ${tick + 180}`);
+  expect(await rec(page)).toMatchObject({ jumped: false, shadow: false });
+});
+
+test('史萊姆王的樣子：飛撲的四個階段、三連泰山壓頂的深蹲與影子與砸地、倒下', async ({ page }) => {
+  await arena(page, 1200, 1750, false);
+  await pressOnce(page, '3', 's.hero.invincible');
+  await shootWhen(page, "c.frame.endsWith('attack_00')", 'king-leap-crouch');
+  await shootWhen(page, "c.frame.endsWith('attack_01') && c.y < 620", 'king-leap-top');
+  await shootWhen(page, "c.frame.endsWith('attack_03')", 'king-leap-land');
+  await shootWhen(page, "c.frame.endsWith('dizzy_00')", 'king-dizzy');
+  await game(page, 'readyAttacks()');
+  await shootWhen(page, "c.frame.endsWith('slam_00')", 'king-slam-crouch');
+  await shootWhen(page, "c.frame.endsWith('slam_01') && c.y < 700", 'king-slam-rise');
+  await game(page, 'placeHero(1700)');
+  await shootWhen(page, 'c.shadow && !c.shadow.locked && Math.abs(c.shadow.x - s.hero.x) < 400', 'king-slam-track');
+  await shootWhen(page, 'c.shadow?.locked && c.y < 0', 'king-slam-lock');
+  await game(page, 'placeHero(1200)');
+  await shootWhen(page, "c.frame.endsWith('slam_02') && c.y > 500", 'king-slam-fall');
+  await shootWhen(page, "c.frame.endsWith('slam_03')", 'king-slam-land');
+  // 倒下只播一次：先開始取樣再按，一幀只跑一個 tick
+  await game(page, 'oneTickPerFrame(true)');
+  const death = shootWhen(page, "c.frame.endsWith('death_01')", 'king-death');
+  await page.keyboard.press('4');
+  await death;
+});

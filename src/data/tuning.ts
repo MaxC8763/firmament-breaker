@@ -185,6 +185,8 @@ export const MUSIC = Object.keys(MUSIC_GAIN) as Music[];
 
 /** 森林怪物出招的音效（assets/sfx/ 的檔名） */
 export type FoeSfx = 'slime_jump' | 'slime_spit' | 'monster_dash' | 'large_monster_dash' | 'large_monster_impact' | 'giant_slime_body_slam' | 'rabbit_chief_paw' | 'void_pillar_break' | 'void_emerge' | 'slime_king_jump';
+/** 原檔比其他音效大聲很多的，播放時調小（0～1）；沒列的照原音量 */
+export const SFX_GAIN: Partial<Record<string, number>> = { slime_king_jump: 0.35 };
 
 /** 有自己一組音效的事件 */
 export type SfxEvent = 'swing' | 'slash_hit' | 'hero_hurt' | 'a_beam_wind' | 'a_beam_cut' | 'd_storm_hit';
