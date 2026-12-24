@@ -8,7 +8,9 @@ import type { Manifest } from '../data/manifest';
 import { GROUND_Y, HERO, MUSIC, TICK_HZ, X_SPACING, type EnemyKind } from '../data/tuning';
 import type { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
+import { shadowOf } from '../entities/slimeKing';
 import { cutinProgress, heroView, HeroState, phaseOf, type Attack, type XMoveStats } from '../entities/heroLogic';
+import type { Dialogue } from '../scenes/Dialogue';
 import { CREDITS_KEY } from '../scenes/Pause';
 import { CUTIN_TEXTURE, FLASH_FRAME, HIT_EVENT, MELT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
 import type { WorldMap } from '../scenes/WorldMap';
@@ -87,8 +89,9 @@ export interface GameState {
     canvasPool: number;
   };
   /** id＝這張地圖裡的編號，對得上長條劍氣的 hits；mimic＝異空擬體、owner＝生出它的異空柱的編號；outlined＝霸體的外框有沒有顯示、flash＝整隻正在閃什麼顏色、dazed＝頭上有星星在轉；
+   * shadow＝泰山壓頂的影子（locked＝已經固定），沒有是 null；
    * frame＝顯示中的格名、lift＝小跳讓圖離地多高、bodyBottom＝身體判定框的下緣 */
-  enemies: { id: number; kind: string; mimic: boolean; owner: number | null; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null; dazed: boolean }[];
+  enemies: { id: number; kind: string; mimic: boolean; owner: number | null; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null; dazed: boolean; shadow: { x: number; locked: boolean } | null }[];
   /** 地圖上還沒被吃掉的道具 */
   items: { kind: string; x: number; y: number }[];
   /** 這張地圖打中敵人回了多少 MP（不含自然回復與道具；超過上限捨去的也算） */
@@ -131,6 +134,8 @@ export interface GameState {
   doorOpen: boolean;
   /** 關卡完成畫面 */
   complete: boolean;
+  /** 對話中正在顯示的那一句；沒有是 null */
+  dialogue: { text: string; face: string } | null;
   /** 暫停選單開著，關卡停住 */
   paused: boolean;
   /** 暫停選單的 Credits 開著時顯示的每一行；沒開是 null */
@@ -183,6 +188,10 @@ interface Tools {
   spawn(kind: EnemyKind, x: number, mimic?: boolean): void;
   /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊、森林怪物不出招，場景重來就恢復 */
   enemyAttacks(on: boolean): void;
+  /** 森林怪物的每一招都馬上可以出：不用等開戰後的 20 秒 */
+  readyAttacks(): void;
+  /** 每隻敵人被打中 times 段（不扣血）：用來打破霸體 */
+  hitEnemies(times: number): void;
   /** 每幀最多只跑一個 tick（on）或照常補跑（off）：逐 tick 取樣、定格在指定的 tick 用，場景重來就恢復 */
   oneTickPerFrame(on: boolean): void;
   /** 要不要畫面：關掉時邏輯照跑、不算繪，沒有 GPU 的瀏覽器測試才跑得到 60 fps */
@@ -428,6 +437,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
           armor: { ...e.logic.armor },
           outlined: e.outlined,
           dazed: e.dazed,
+          shadow: shadowOf(e.logic),
           flash: e.flashColor,
         })),
         items: scene.items.map((i) => ({ kind: i.kind, x: i.sprite.x, y: i.sprite.y })),
@@ -480,6 +490,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         frozen: scene.frozen,
         fight: scene.fight && { state: scene.fight.state, name: scene.bossName.text },
         bounds: scene.bounds,
+        dialogue: scene.scene.isActive('Dialogue') ? { ...(scene.scene.get('Dialogue') as Dialogue).line } : null,
         shaking: scene.cameras.main.shakeEffect.isRunning,
         worldMap: null,
       };
@@ -492,6 +503,11 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     placeHero: (x, y = GROUND_Y) => hero.body.reset(x, y),
     spawn: (kind, x, mimic) => void scene.addEnemy(kind, x, mimic),
     enemyAttacks: (on) => void (scene.enemyAttacks = on),
+    readyAttacks: () => scene.enemies.forEach(({ logic }) => logic.cool.fill(0)),
+    hitEnemies: (times) => scene.enemies.forEach((e) => {
+      for (let i = 0; i < times; i++) hurtEnemy(e.logic, 0);
+      e.flash();
+    }),
     render: renderSwitch(scene.game),
     oneTickPerFrame: (on) => void (scene.maxDeltaMs = on ? 1000 / TICK_HZ : normalDelta),
   };

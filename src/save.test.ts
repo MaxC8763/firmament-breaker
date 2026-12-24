@@ -75,6 +75,8 @@ describe('解鎖', () => {
   test.each<[string, StageId[], StageId[], StageId]>([
     ['全新開始：只有第一關', [], ['forest-1'], 'forest-1'],
     ['打過第一關：開放第二關，游標停在第二關', ['forest-1'], ['forest-1', 'forest-2'], 'forest-2'],
+    ['打過前兩關：第三關也開放', ['forest-1', 'forest-2'], ['forest-1', 'forest-2', 'forest-3'], 'forest-3'],
+    ['全部打過：游標停在最後一關', ['forest-1', 'forest-2', 'forest-3'], ['forest-1', 'forest-2', 'forest-3'], 'forest-3'],
   ])('%s', async (_name, done, open, at) => {
     const save = await reload();
     expect(save.unlocked(done)).toEqual(open);

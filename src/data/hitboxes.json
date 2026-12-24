@@ -56,6 +56,11 @@
       "hurtbox": { "type": "rect", "x": -112, "y": -238, "w": 230, "h": 238 },
       "charge":  { "type": "rect", "x": -125, "y": -165, "w": 250, "h": 165 }
     },
+    "slime_king": {
+      "body":    { "type": "rect", "x": -230, "y": -300, "w": 460, "h": 300 },
+      "hurtbox": { "type": "rect", "x": -250, "y": -340, "w": 500, "h": 340 },
+      "slam":    { "type": "rect", "x": -272, "y": -330, "w": 544, "h": 330 }
+    },
     "void_rabbit": {
       "body":    { "type": "rect", "x": -90, "y": -216, "w": 180, "h": 216 },
       "hurtbox": { "type": "rect", "x": -112, "y": -238, "w": 230, "h": 238 },

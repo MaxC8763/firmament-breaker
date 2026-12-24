@@ -27,6 +27,15 @@ async function shootWhen(page: Page, cond: string, name: string, each = '') {
   await resumeGame(page);
 }
 
+/** 按 4 清光，拍倒下的樣子。只播一次、一格很短：先開始取樣再按，一幀只跑一個 tick */
+async function shootKilled(page: Page, cond: string, name: string) {
+  await game(page, 'oneTickPerFrame(true)');
+  const shot = shootWhen(page, cond, name);
+  await page.keyboard.press('4');
+  await shot;
+  await game(page, 'oneTickPerFrame(false)');
+}
+
 test('異空擬體：用紅黑色的圖、X1 一下就倒，融化之後消失；原版照播自己的死亡動作', async ({ page }) => {
   await arena(page);
   await game(page, 'enemyAttacks(false)');
@@ -67,8 +76,7 @@ test('三種擬體的樣子，與打倒後的融化', async ({ page }) => {
     await game(page, `spawn('${kind}', ${1100 - i * 220})`);
   }
   await shootWhen(page, 's.enemies.length === 6', 'void-mimics');
-  await page.keyboard.press('4');
-  await shootWhen(page, "s.melts.length === 3 && s.melts[0].frame.endsWith('_01')", 'void-melt');
+  await shootKilled(page, "s.melts.length === 3 && s.melts[0].frame.endsWith('_01')", 'void-melt');
   await until(page, 's.melts.length === 0 && s.enemies.length === 0');
 });
 
@@ -125,8 +133,7 @@ test('異空柱：打一半換受損的圖、打碎前門不開；碎掉之後�
   expect((await state(page)).mpFromHits).toBeGreaterThan(0);
 
   await shootWhen(page, "s.enemies[0].flash === null && s.enemies[0].frame.includes('/hurt/')", 'void-pillar-damaged');
-  await page.keyboard.press('4');
-  await shootWhen(page, "s.enemies[0].frame.endsWith('death_00')", 'void-pillar-break');
+  await shootKilled(page, "s.enemies[0]?.frame.endsWith('death_00')", 'void-pillar-break');
   await until(page, 's.enemies.length === 0 && s.doorOpen');
   expect((await state(page)).sounds.void_pillar_break).toHaveLength(1);
 });
@@ -213,8 +220,7 @@ test('異空角兔的樣子：刨地、一灘、冒泡、竄到最高、成形�
     await shootWhen(page, `c.frame.endsWith('${frame}')`, `void-rabbit-${name}`, bait);
   // 靠近就換成頂角突刺
   await shootWhen(page, "/attack_0[34]$/.test(c.frame)", 'void-rabbit-stab', "const c = s.enemies[0]; if (c.state !== 'Attack') window.__game.placeHero(c.x + (c.x < 1900 ? 200 : -200));");
-  await page.keyboard.press('4');
-  await shootWhen(page, "s.melts[0]?.frame.endsWith('_01')", 'void-rabbit-melt');
+  await shootKilled(page, "s.melts[0]?.frame.endsWith('_01')", 'void-rabbit-melt');
 });
 
 test('邂逅之森第二關走完一輪：三張清光、進門 → 關卡完成；開戰換音樂、場外的柱子停止生怪，打倒後換回來', async ({ page }) => {
@@ -234,6 +240,8 @@ test('邂逅之森第二關走完一輪：三張清光、進門 → 關卡完成
       // 比生一次的間隔還久
       await until(page, `s.tick >= ${tick + 420}`);
       expect(made((await state(page)).enemies)).toBeLessThanOrEqual(made(enemies));
+      // 站滿 10 秒會打盹，打盹時進不了門：按一下叫醒、重新計時
+      await page.keyboard.press('ArrowUp');
     }
     expect((await state(page)).doorOpen).toBe(false);
     await pressOnce(page, '4', 's.doorOpen');

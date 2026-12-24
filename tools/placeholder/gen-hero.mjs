@@ -696,7 +696,23 @@ const BURST_ATTACK = A([
   F(3, { horn: 300 }, { phase: ACT }), F(3, { horn: 500 }, { phase: ACT }), F(3, { rabbit: { squash: 0.9 } }, { phase: REC }),
 ]);
 
+/** 史萊姆王：吞下異空柱的大果凍，頭頂像皇冠；飛撲與泰山壓頂各 4 格 */
+const KING = { w: 800, h: 540, px: 400, py: 510 };
+const CROWN = group([-90, 0, 90].map((x) => shape(`M ${x - 32},${x ? 40 : 12} Q ${x},${x ? -30 : -70} ${x + 32},${x ? 40 : 12} Z`)), OUTLINE, '#2f4bdc') +
+  `<g transform="translate(-60 150) rotate(35)">${group([shape('M -28,70 L -28,-60 L 0,-85 L 28,-60 L 28,70 Z')], OUTLINE, VOID_COL.body)}</g>`;
+const KING_BODY = { w: 240, h: 330, color: '#2f4bdc', shade: '#2028a0', eye: 2, top: CROWN };
+const KING_ACTIONS = {
+  idle: A([F(6), F(6, { squash: 0.94 })], { loop: true }),
+  move: A([F(2, { squash: 0.8 }), F(2, { squash: 1.1, lean: 4 }), F(2, { squash: 1.02 }), F(2, { squash: 0.8 })], { loop: true }),
+  hurt: A([F(2, { lean: -8, eyes: 'hurt' }), F(2, { lean: -4, eyes: 'hurt', squash: 0.95 })]),
+  attack: A([F(3, { squash: 0.5 }, { phase: S }), F(3, { squash: 1.1, lean: 12 }, { phase: ACT }), F(3, { squash: 1.05, lean: -10 }, { phase: ACT }), F(3, { squash: 0.5 }, { phase: REC })]),
+  slam: A([F(3, { squash: 0.42 }, { phase: S }), F(3, { squash: 1.2 }, { phase: ACT }), F(3, { squash: 1.15 }, { phase: ACT }), F(3, { squash: 0.42 }, { phase: REC })]),
+  dizzy: A([F(3, { eyes: 'dead' }, { phase: REC })]),
+  death: A([F(2, { squash: 0.8, eyes: 'dead' }), F(2, { squash: 0.45, eyes: 'dead' }), F(4, { squash: 0.4, eyes: 'dead' })]),
+};
+
 const ENEMIES = {
+  slime_king: { C: KING, svg: (pose) => jellySVG(KING_BODY, pose), actions: KING_ACTIONS },
   void_pillar: { C: VOID_BIG, svg: pillarSVG, actions: PILLAR_ACTIONS },
   void_melt: { C: VOID_BIG, svg: meltSVG, actions: { melt: MELT } },
   // 其他動作由角兔頭目的圖轉出來

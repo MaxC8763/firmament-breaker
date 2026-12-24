@@ -1,0 +1,39 @@
+{
+  "canvas": [
+    800,
+    540
+  ],
+  "pivot": [
+    400,
+    510
+  ],
+  "scale": 2,
+  "fps": 12,
+  "loop": false,
+  "frames": [
+    {
+      "file": "attack_00",
+      "hold": 3,
+      "grounded": true,
+      "phase": "startup"
+    },
+    {
+      "file": "attack_01",
+      "hold": 3,
+      "grounded": true,
+      "phase": "active"
+    },
+    {
+      "file": "attack_02",
+      "hold": 3,
+      "grounded": true,
+      "phase": "active"
+    },
+    {
+      "file": "attack_03",
+      "hold": 3,
+      "grounded": true,
+      "phase": "recovery"
+    }
+  ]
+}

@@ -126,6 +126,39 @@ describe('切動作表', () => {
     expect(existsSync(outDir)).toBe(false);
   });
 
+  describe('2 欄 2 列、3:2 的格子（體型很寬的怪物）', () => {
+    const WIDE = [768, 512];
+    async function wide(boxes, size = [1536, 1024]) {
+      const file = path.join(tmp, 'wide.png');
+      const rects = boxes.map((b, i) => b && `<rect x="${(i % 2) * WIDE[0] + b[0]}" y="${Math.floor(i / 2) * WIDE[1] + b[1]}" width="${b[2]}" height="${b[3]}" rx="40" fill="#7cc8f0"/>`);
+      await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size[0]}" height="${size[1]}">${rects.filter(Boolean).join('')}</svg>`)).png().toFile(file);
+      return file;
+    }
+    const FOUR = [[134, 100, 500, 300], [84, 200, 600, 200], [234, 60, 300, 400], [84, 260, 600, 200]];
+    const opts = { grid: '2x2', actions: ['move'], height: 100 };
+
+    test('格數、檔名對，每一格的腳底都落在 pivot 的高度、左右置中，用同一個縮放值', async () => {
+      const { files, scale } = await cut(await wide(FOUR), opts);
+      expect(files).toEqual([0, 1, 2, 3].map((i) => `enemies/slime/move/move_0${i}.png`));
+      expect(scale).toBeCloseTo(200 / 300);
+      for (const [i, [, , w, h]] of FOUR.entries()) {
+        const { box } = await pixels(`move/move_0${i}.png`);
+        expect(Math.abs(box.bottom - 236 * 2)).toBeLessThanOrEqual(2);
+        expect(Math.abs((box.left + box.right) / 2 - 256)).toBeLessThanOrEqual(2);
+        expect(Math.abs(box.right - box.left - w * scale)).toBeLessThanOrEqual(2);
+        expect(Math.abs(box.bottom - box.top - h * scale)).toBeLessThanOrEqual(2);
+      }
+    });
+
+    test('跨格、少一格、尺寸不對、不認得的版面都報錯，什麼都不輸出', async () => {
+      await expect(wide([[400, 100, 500, 300], ...FOUR.slice(1)]).then((f) => cut(f, opts))).rejects.toThrow('第 1 格的圖碰到格邊');
+      await expect(wide([...FOUR.slice(0, 3), null]).then((f) => cut(f, opts))).rejects.toThrow('第 4 格是空的');
+      await expect(wide(FOUR, [1500, 1024]).then((f) => cut(f, opts))).rejects.toThrow('1500×1024');
+      await expect(wide(FOUR).then((f) => cut(f, { ...opts, grid: '4x1' }))).rejects.toThrow('4x1');
+      expect(existsSync(outDir)).toBe(false);
+    });
+  });
+
   test('不寫進 art/export', async () => {
     const file = await sheet(SIX);
     for (const dir of ['art/export', 'art/export/enemies', 'ART/Export']) await expect(cut(file, { outDir: path.join(tmp, dir) })).rejects.toThrow('art/export');

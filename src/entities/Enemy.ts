@@ -8,6 +8,7 @@ import type { Stage } from '../scenes/Stage';
 import { airborne, attackAction, bounceLift, hopView, hurtRect, starTicks } from './forestLogic';
 import { isPillar, pillarAction } from './pillarLogic';
 import { attackFrame, EnemyState, holdTicks, newEnemy, skinOf, tickEnemy, type EnemyLogic } from './enemyLogic';
+import { shadowOf } from './slimeKing';
 
 /** 各狀態播哪個動作：動畫鍵是 enemies/<哪一組圖>/<動作> */
 const ACTION: Record<EnemyState, string> = {
@@ -24,6 +25,8 @@ const ACTION: Record<EnemyState, string> = {
 const OUTLINE_COPIES = 12;
 /** 趴倒時在頭上打轉的星星：幾顆、繞的橢圓（相對腳底，x 往面向的前方）、幾個 tick 繞一圈 */
 const STARS = { count: 3, x: 52, y: -205, rx: 96, ry: 24, turn: 54 };
+/** 泰山壓頂的影子：寬高，跟著主角時與固定之後的濃淡 */
+const SHADOW = { w: 520, h: 56, color: 0x14061f, alpha: 0.35, locked: 0.75 };
 /** 異空柱打碎之後，殘根在最後這段時間淡出 */
 const STUMP_FADE_MS = 300;
 /** 打破霸體時飛出幾片碎片 */
@@ -43,6 +46,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private readonly outline: Phaser.GameObjects.Image[];
   /** 趴倒時頭上的星星；不會暈的是空的 */
   private readonly stars: Phaser.GameObjects.Star[];
+  /** 泰山壓頂的落點；不會這招的沒有 */
+  private readonly shadow?: Phaser.GameObjects.Ellipse;
   /** 移動動作每一格的檔名：森林怪物的小跳由邏輯指定顯示哪一格 */
   private readonly moveFiles: string[];
   /** 每個動作的畫布（融化突襲的比較高） */
@@ -63,12 +68,14 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     // 比身體先加進場景，才會畫在後面
     const copies = ENEMIES[kind].armorHits > 0 ? OUTLINE_COPIES : 0;
     this.outline = Array.from({ length: copies }, () => scene.add.image(x, GROUND_Y, idle.atlas).setTint(ARMOR_FX.color).setTintMode(Phaser.TintModes.FILL));
+    if (kind === 'slime_king') this.shadow = scene.add.ellipse(x, GROUND_Y, SHADOW.w, SHADOW.h, SHADOW.color).setVisible(false);
     scene.add.existing(this);
     scene.physics.add.existing(this);
     const death = group('death');
     this.logic = newEnemy(kind, x, holdTicks((death.frames ?? []).map((f) => f.hold), death.fps), group('attack'), group('charge'), group('dizzy'));
     this.logic.mimic = mimic;
     this.logic.burst = group('burst');
+    this.logic.slam = group('slam');
 
     this.stars = Array.from({ length: this.logic.stun ? STARS.count : 0 }, () =>
       scene.add.star(x, GROUND_Y, 5, 13, 28, 0xffe14d).setStrokeStyle(4, 0x2a1a4a).setVisible(false),
@@ -90,6 +97,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   destroy(fromScene?: boolean) {
     for (const o of [...this.outline, ...this.stars]) o.destroy();
+    this.shadow?.destroy();
     super.destroy(fromScene);
   }
 
@@ -102,6 +110,11 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.body.moves = !(frozen && airborne(this.logic));
     if (this.body.moves) this.body.setVelocityX(out.vx);
     if (out.vy !== undefined) this.body.setVelocityY(out.vy);
+    this.body.setAllowGravity(out.y === undefined);
+    if (out.y !== undefined) {
+      this.setY(out.y);
+      this.body.setVelocityY(0);
+    }
     if (this.flashTicks > 0) this.flashTicks--;
     if (this.breakTicks > 0 && --this.breakTicks === 0) this.shatter();
     if (!this.wasArmored && armored(this.logic.armor) && !this.logic.dying) {
@@ -193,6 +206,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     else this.clearTint();
     this.drawOutline();
     this.drawStars();
+    const shadow = shadowOf(this.logic);
+    this.shadow?.setVisible(shadow !== null).setX(this.x).setAlpha(shadow?.locked ? SHADOW.locked : SHADOW.alpha);
   }
 
   /** 趴倒時星星繞著頭頂轉：在後面的那一側比較小。跟著邏輯的 tick 走，靜止時一起停 */

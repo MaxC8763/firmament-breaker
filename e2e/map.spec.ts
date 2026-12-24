@@ -41,6 +41,22 @@ test('大地圖：打過的有標記，游標停在最新解鎖的關；重新�
   await until(page, "s.stage === 'forest-2' && s.map === 0");
 });
 
+test('大地圖：打過前兩關，第三關進得去', async ({ page }) => {
+  await ready(page, '');
+  await page.evaluate(() => localStorage.setItem('firmament-breaker:cleared', '["forest-1","forest-2"]'));
+  await ready(page, '');
+  expect((await state(page)).worldMap).toEqual({ nodes: ['cleared', 'cleared', 'open'], selected: 2, label: '邂逅之森 第三關　　Z 進入' });
+  await page.keyboard.press('z');
+  await until(page, `s.stage === 'forest-3' && s.map === 0 && ${music('obsidian_pulse')}`);
+});
+
+/** 從大地圖進第一關，跳過開頭的對話 */
+async function enterForest(page: Page) {
+  await page.keyboard.press('z');
+  await until(page, "s.stage === 'forest-1' && s.dialogue !== null");
+  await pressOnce(page, 'Escape', "s.dialogue === null && s.hero.state === 'Idle' && s.tick > 0");
+}
+
 /** 直接到這一關的最後一張，清光、進門 */
 async function finish(page: Page, stage: string) {
   await game(page, 'enter(2)');
@@ -67,8 +83,7 @@ test('打完第一關：過關的當下存檔，按 Z 回大地圖，第二關�
 
 test('暫停選單的「回大地圖」：不記進度，只剩大地圖的音樂；再進關卡，音樂與風聲正常', async ({ page }) => {
   await ready(page, '');
-  await page.keyboard.press('z');
-  await until(page, "s.stage === 'forest-1' && s.hero.state === 'Idle'");
+  await enterForest(page);
   // 風聲還在吹的時候離開
   await pressOnce(page, '1', 's.hero.mp === 300');
   await page.keyboard.press('d');
@@ -94,8 +109,7 @@ test('從網址或選關清單打完一關：不記進度', async ({ page }) => 
   await until(page, nodes('open,locked,locked'));
 
   // 從大地圖進關卡，再用清單換到同一關的第 1 張
-  await page.keyboard.press('z');
-  await until(page, "s.stage === 'forest-1' && s.hero.state === 'Idle'");
+  await enterForest(page);
   await pressOnce(page, 'Tab', 's.stageSelect !== null');
   await page.keyboard.press('z');
   await until(page, "s.stageSelect === null && s.stage === 'forest-1' && !s.paused");

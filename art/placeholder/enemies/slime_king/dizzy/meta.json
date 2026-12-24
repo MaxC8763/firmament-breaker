@@ -1,0 +1,21 @@
+{
+  "canvas": [
+    800,
+    540
+  ],
+  "pivot": [
+    400,
+    510
+  ],
+  "scale": 2,
+  "fps": 12,
+  "loop": false,
+  "frames": [
+    {
+      "file": "dizzy_00",
+      "hold": 3,
+      "grounded": true,
+      "phase": "recovery"
+    }
+  ]
+}

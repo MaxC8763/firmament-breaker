@@ -54,8 +54,8 @@ export function measure(data, width, height, groundY) {
   };
 }
 
-/** 這一組圖放在哪一張 atlas：主角、特效、道具、立繪一張；怪物一張；異空系另外一張。都放在一起很快就超過貼圖的上限 */
-const atlasOf = (group) => (!group.startsWith('enemies/') ? 'art' : /^enemies\/void_/.test(group) ? 'void' : 'foes');
+/** 這一組圖放在哪一張 atlas：主角、特效、道具、立繪一張；怪物一張；異空系另外一張（史萊姆王吞了異空柱，也放這裡）。都放在一起很快就超過貼圖的上限 */
+const atlasOf = (group) => (!group.startsWith('enemies/') ? 'art' : /^enemies\/(void_|slime_king\/)/.test(group) ? 'void' : 'foes');
 
 const sizeOf = (file) =>
   sharp(file).metadata().then(({ width, height }) => `${width}×${height}`, () => '讀不到的檔案');
