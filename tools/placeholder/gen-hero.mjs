@@ -514,7 +514,48 @@ const HEAVY_ACTIONS = {
   death: A([F(2, { lean: -10, eyes: 'hurt' }), F(2, { squash: 0.75, eyes: 'dead' }), F(4, { squash: 0.45, eyes: 'dead' })]),
 };
 
+// ---------------- 森林怪物：眼睛泛紅光。移動 4 格＝壓扁、彈起、騰空、落地；攻擊 6 格＝預備 2、攻擊 2、收招 2，時間由遊戲決定 ----------------
+/** 泛紅光的一對眼睛，中心在 at、放大 k 倍；受擊與死亡沿用雜兵的表情 */
+function wildEyes(eyes, at, k = 1) {
+  const inner = eyes === 'open'
+    ? [-13, 13].map((x) =>
+      `<ellipse cx="${x}" cy="0" rx="11" ry="14" fill="#ff4b3e" fill-opacity="0.35"/><ellipse cx="${x}" cy="0" rx="7.5" ry="10.5" fill="#ff6a55" stroke="${COL.line}" stroke-width="3"/>` +
+      `<circle cx="${x + 2}" cy="1" r="3.5" fill="${COL.line}"/>`).join('') + strokeSVG('M -23,-17 L -5,-11') + strokeSVG('M 5,-11 L 23,-17')
+    : enemyFace(eyes, -12, 0);
+  return `<g transform="translate(${n(at[0])} ${n(at[1])}) scale(${n(k)})">${inner}</g>`;
+}
+
+/** 圓丘形的果凍：w＝半寬、h＝高；squash 壓扁時往兩側攤開 */
+function jellySVG({ w, h, color, shade }, { squash = 1, lean = 0, eyes = 'open' }) {
+  const H = h * squash, W = w * (1 + (1 - squash) * 0.3), k = h / 100;
+  const dome = `M ${n(-W)},${n(-H * 0.16)} C ${n(-W)},${n(-H * 0.8)} ${n(-W * 0.6)},${n(-H)} 0,${n(-H)} C ${n(W * 0.6)},${n(-H)} ${n(W)},${n(-H * 0.8)} ${n(W)},${n(-H * 0.16)} ` +
+    `Q ${n(W)},0 ${n(W * 0.8)},0 L ${n(-W * 0.8)},0 Q ${n(-W)},0 ${n(-W)},${n(-H * 0.16)} Z`;
+  return {
+    lean,
+    inner: group([shape(dome)], OUTLINE, color) +
+      `<ellipse cx="0" cy="${n(-H * 0.12)}" rx="${n(W * 0.78)}" ry="${n(H * 0.08)}" fill="${shade}"/>` +
+      `<ellipse cx="${n(-W * 0.35)}" cy="${n(-H * 0.8)}" rx="${n(W * 0.2)}" ry="${n(H * 0.08)}" fill="#ffffff" fill-opacity="0.8"/>` +
+      wildEyes(eyes, [W * 0.32, -H * 0.5], k * Math.max(0.6, squash)),
+  };
+}
+
+const JELLY_BASE = {
+  idle: A([F(6), F(6, { squash: 0.94 })], { loop: true }),
+  move: A([F(2, { squash: 0.8 }), F(2, { squash: 1.1, lean: 6 }), F(2, { squash: 1.02 }), F(2, { squash: 0.86 })], { loop: true }),
+  hurt: A([F(2, { lean: -14, eyes: 'hurt' }), F(2, { lean: -7, eyes: 'hurt', squash: 0.95 })]),
+  death: A([F(2, { squash: 0.8, eyes: 'dead' }), F(2, { squash: 0.45, eyes: 'dead' }), F(4, { squash: 0.2, eyes: 'dead' })]),
+};
+/** 飛撲：壓扁兩格 → 撲出、最高點往下 → 落地攤平、彈回 */
+const POUNCE = A([
+  F(3, { squash: 0.6 }, { phase: S }), F(3, { squash: 0.42, lean: -4 }, { phase: S }),
+  F(3, { squash: 1.2, lean: 24 }, { phase: ACT }), F(3, { squash: 1.05, lean: -14 }, { phase: ACT }),
+  F(3, { squash: 0.45 }, { phase: REC }), F(3, { squash: 1.08 }, { phase: REC }),
+]);
+const SLIME = { w: 256, h: 256, px: 128, py: 236 };
+const SLIME_BODY = { w: 62, h: 97, color: '#7cc8f0', shade: '#4fa3d6' };
+
 const ENEMIES = {
+  slime: { C: SLIME, svg: (pose) => jellySVG(SLIME_BODY, pose), actions: { ...JELLY_BASE, attack: POUNCE } },
   grunt: { C: GRUNT, svg: gruntSVG, actions: GRUNT_ACTIONS },
   gunner: { C: GUNNER, svg: gunnerSVG, actions: GUNNER_ACTIONS },
   heavy: { C: HEAVY, svg: heavySVG, actions: HEAVY_ACTIONS },

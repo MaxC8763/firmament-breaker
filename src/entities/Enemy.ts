@@ -5,6 +5,7 @@ import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { ARMOR_FX, ENEMIES, ENEMY, GRAVITY, GROUND_Y, ticks, type EnemyKind } from '../data/tuning';
 import type { Stage } from '../scenes/Stage';
+import { hopView } from './forestLogic';
 import { attackFrame, EnemyState, holdTicks, newEnemy, tickEnemy, type EnemyLogic } from './enemyLogic';
 
 /** 各狀態播哪個動作：動畫鍵是 enemies/<種類>/<動作> */
@@ -35,6 +36,12 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private wasArmored: boolean;
   /** 霸體的外框：和目前同一格的圖塗成一色，往四周偏移墊在身體後面；沒有霸體的雜兵是空的 */
   private readonly outline: Phaser.GameObjects.Image[];
+  /** 移動動作每一格的檔名：森林怪物的小跳由邏輯指定顯示哪一格 */
+  private readonly moveFiles: string[];
+  /** 身體在畫布上的位置、腳底在畫布上的高度：小跳把圖往上移時用 */
+  private readonly rest: { offsetX: number; offsetY: number; originY: number; canvasH: number };
+  /** 小跳讓圖離地多高；判定框留在地面 */
+  lift = 0;
 
   /** id：種類加上在這張地圖配置裡的序號（例：heavy3） */
   constructor(scene: Phaser.Scene, manifest: Manifest, kind: EnemyKind, x: number, readonly id: string) {
@@ -53,6 +60,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.setOrigin(px / cw, py / ch);
     const box = hitboxes.enemies[kind].body;
     this.body.setSize(box.w, box.h, false).setOffset(px + box.x, py + box.y);
+    this.rest = { offsetX: px + box.x, offsetY: py + box.y, originY: py / ch, canvasH: ch };
+    this.moveFiles = (manifest.groups[`enemies/${kind}/move`]?.frames ?? []).map((f) => f.file);
     this.body.setCollideWorldBounds(true);
     this.body.setGravityY(GRAVITY);
     this.wasArmored = armored(this.logic.armor);
@@ -108,18 +117,28 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     }
   }
 
+  /** 圖往上移 lift px：定位點往下移多少，body 就跟著補多少，判定框才會留在原地 */
+  private setLift(lift: number) {
+    if (lift === this.lift) return;
+    this.lift = lift;
+    this.setOrigin(this.originX, this.rest.originY + lift / this.rest.canvasH);
+    this.body.setOffset(this.rest.offsetX, this.rest.offsetY + lift);
+  }
+
   show() {
     this.setFlipX(this.logic.facing < 0);
+    const hop = hopView(this.logic);
+    this.setLift(hop?.lift ?? 0);
     // 靜止中動畫停在目前這一格
     if (this.logic.frozen) this.anims.pause();
     else {
       this.anims.resume();
-      // 出招的格由邏輯指定，其他動作照動畫播
+      // 出招與小跳的格由邏輯指定，其他動作照動畫播
       const key = `enemies/${this.logic.kind}/${ACTION[this.logic.state]}`;
-      const frame = attackFrame(this.logic);
-      if (frame) {
+      const file = hop ? this.moveFiles[hop.frame] : attackFrame(this.logic)?.file;
+      if (file) {
         this.anims.stop();
-        this.setFrame(`${key}/${frame.file}`);
+        this.setFrame(`${key}/${file}`);
       } else if (this.anims.isPlaying || this.anims.currentAnim?.key !== key || this.anims.currentAnim.repeat !== 0) {
         // 只播一次的動作（受擊）播完就停在最後一張；play 不擋的話會從頭重播
         this.play(key, true);

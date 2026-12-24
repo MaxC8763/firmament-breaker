@@ -1,8 +1,9 @@
-// 三種雜兵的決策：不 import phaser；數值依種類從 tuning 來，薄殼只負責套用結果
+// 雜兵的決策：受擊、霸體、死亡全部共用，測試雜兵的移動與出招也在這裡（森林怪物的在 forestLogic）。不 import phaser；數值依種類從 tuning 來，薄殼只負責套用結果
 import { armorDamage, armored, newArmor, tickArmor, type Armor } from '../combat/armor';
 import { canDie, newTarget, type Target } from '../combat/attack';
 import type { ArtFrame, ArtGroup } from '../data/manifest';
 import { ENEMIES, ENEMY, TICK_HZ, ticks, type EnemyKind } from '../data/tuning';
+import { isForest, tickForest } from './forestLogic';
 import { frameAt } from './heroLogic';
 
 export enum EnemyState {
@@ -41,6 +42,8 @@ export interface EnemyLogic extends Target {
   attackT: number;
   /** 砲手：主角在射程內經過的 tick，滿了就射；重甲兵：還要幾個 tick 才能再揮 */
   timer: number;
+  /** 森林怪物：這一下小跳經過幾個 tick */
+  hopT: number;
   /** 霸體；armorHits 是 0 的雜兵沒有霸體 */
   armor: Armor;
   /** 這次揮擊打中主角了沒：一次揮擊只打中一次 */
@@ -70,6 +73,7 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   attack,
   attackT: 0,
   timer: 0,
+  hopT: 0,
   armor: newArmor(ENEMIES[kind].armorHits),
   swingHit: false,
   frozen: false,
@@ -149,6 +153,7 @@ export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false, fro
       return attacking(e);
   }
   const dx = heroX - e.x;
+  if (isForest(e.kind)) return tickForest(e, dx);
   switch (e.kind) {
     case 'gunner':
       return gunner(e, dx);

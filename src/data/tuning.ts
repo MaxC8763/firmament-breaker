@@ -231,6 +231,23 @@ export const ENEMY = {
  */
 export const ARMOR_FX = { color: 0xffe45c, outlinePx: 3, flashMs: 150 };
 
+/** 森林怪物的數值 */
+export interface ForestFoe {
+  hp: number;
+  /** 主角在水平這個距離內就靠近 */
+  chaseRange: number;
+  armorHits: number;
+  breakMs: number;
+  breakStaggerMs: number;
+  /** 一彈一彈地前進：每下 px 遠、圖離地 height，平均 speed（px/s） */
+  hop: { px: number; height: number; speed: number };
+}
+export type ForestKind = 'slime';
+export const FOREST: Record<ForestKind, ForestFoe> = {
+  /** 史萊姆：X 斬擊一下就倒 */
+  slime: { hp: 40, chaseRange: 600, armorHits: 0, breakMs: 0, breakStaggerMs: 0, hop: { px: 60, height: 20, speed: 80 } },
+};
+
 /** 各種雜兵的數值；chaseRange＝主角在水平這個距離內就追；armorHits＝霸體段數（0＝沒有霸體）、
  * breakMs＝破甲多久、breakStaggerMs＝打破霸體的那一擊硬直多久（算在破甲時間裡，不能比它長） */
 export const ENEMIES = {
@@ -240,6 +257,7 @@ export const ENEMIES = {
   gunner: { hp: 120, armorHits: 0, breakMs: 0, breakStaggerMs: 0, range: 900, intervalMs: 2000, bulletSpeed: 500, bulletDamage: 60, muzzleX: 90, muzzleY: 110 },
   /** C 重甲兵：主角在揮擊範圍內、距上次揮擊滿 swingEveryMs 才揮；揮擊的預備、判定、收招照 attack 動作的格 */
   heavy: { hp: 360, speed: 60, chaseRange: 600, armorHits: 8, breakMs: 2500, breakStaggerMs: 1200, swingEveryMs: 3000, swingDamage: 120 },
+  ...FOREST,
 };
 
 export type EnemyKind = keyof typeof ENEMIES;

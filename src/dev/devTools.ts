@@ -5,8 +5,8 @@ import type { Area, Box } from '../combat/hitbox';
 import type { XMoveMode } from '../combat/resolveXMove';
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
-import { GROUND_Y, HERO, TICK_HZ, X_SPACING } from '../data/tuning';
-import type { Enemy } from '../entities/Enemy';
+import { GROUND_Y, HERO, TICK_HZ, X_SPACING, type EnemyKind } from '../data/tuning';
+import { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { cutinProgress, heroView, HeroState, phaseOf, type Attack, type XMoveStats } from '../entities/heroLogic';
 import { CREDITS_KEY } from '../scenes/Pause';
@@ -85,8 +85,9 @@ export interface GameState {
     textures: number;
     canvasPool: number;
   };
-  /** id＝這張地圖裡的編號，對得上長條劍氣的 hits；outlined＝霸體的外框有沒有顯示、flash＝整隻正在閃什麼顏色 */
-  enemies: { id: number; kind: string; x: number; y: number; state: string; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null }[];
+  /** id＝這張地圖裡的編號，對得上長條劍氣的 hits；outlined＝霸體的外框有沒有顯示、flash＝整隻正在閃什麼顏色；
+   * frame＝顯示中的格名、lift＝小跳讓圖離地多高、bodyBottom＝身體判定框的下緣 */
+  enemies: { id: number; kind: string; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null }[];
   /** 地圖上還沒被吃掉的道具 */
   items: { kind: string; x: number; y: number }[];
   /** 這張地圖打中敵人回了多少 MP（不含自然回復與道具；超過上限捨去的也算） */
@@ -158,6 +159,8 @@ declare global {
       enter(map: number, hp?: number, mp?: number): void;
       /** 把主角放到 (x, y)（腳底；y 沒給就是地面） */
       placeHero(x: number, y?: number): void;
+      /** 在 x 放一隻敵人：每種怪物不用等地圖排好就能單獨測 */
+      spawn(kind: EnemyKind, x: number): void;
       /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊，場景重來就恢復 */
       enemyAttacks(on: boolean): void;
       /** 每幀最多只跑一個 tick（on）或照常補跑（off）：逐 tick 取樣、定格在指定的 tick 用，場景重來就恢復 */
@@ -366,6 +369,9 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
           x: e.x,
           y: e.y,
           state: EnemyState[e.logic.state],
+          frame: e.frame.name,
+          lift: e.lift,
+          bodyBottom: e.body.bottom,
           facing: e.logic.facing,
           hp: e.logic.hp,
           armor: { ...e.logic.armor },
@@ -424,6 +430,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     setHp: (hp) => void (hero.logic.hp = hp),
     enter: (map, hp = hero.logic.hp, mp = hero.logic.mp) => void scene.scene.restart({ ...scene.entry, map, hp, mp }),
     placeHero: (x, y = GROUND_Y) => hero.body.reset(x, y),
+    spawn: (kind, x) => void scene.enemies.push(new Enemy(scene, manifest, kind, x, `${kind}${scene.enemies.length}s`)),
     enemyAttacks: (on) => void (scene.enemyAttacks = on),
     render: (on) => {
       const { game } = scene;
