@@ -96,6 +96,13 @@ describe('管線產生紅黑色的怪物', () => {
     expect(pg).toBeGreaterThan(pr);
   });
 
+  test('史萊姆王和異空系放在一起，不轉色', async () => {
+    await action('slime_king/idle');
+    const m = await build();
+    expect(m.groups['enemies/slime_king/idle'].atlas).toBe('void');
+    expect(Object.keys(m.groups)).toEqual(['enemies/slime_king/idle']);
+  });
+
   test('異空系自己一張 atlas，原本怪物那張的格不變；group 寫明在哪一張', async () => {
     await action('slime/idle');
     await action('void_pillar/idle');
