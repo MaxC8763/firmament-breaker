@@ -260,6 +260,8 @@ export interface ForestFoe {
   attacks: ForestAttack[];
   /** 打完一招至少隔這麼久才出下一招；沒有就只看每一招的 everyMs */
   gapMs?: number;
+  /** 破甲中站在原地、不出招，霸體回復後再站這麼久才行動；沒有就是硬直結束馬上行動 */
+  wakeMs?: number;
   /** 頭目：血條上顯示的名字 */
   boss?: string;
 }
@@ -295,6 +297,7 @@ export const FOREST: Record<ForestKind, ForestFoe> = {
     hp: 1800, chaseRange: 2000, armorHits: 12, breakMs: 3000, breakStaggerMs: 1200,
     hop: { px: 120, height: 50, speed: 160 },
     gapMs: 1500,
+    wakeMs: 1000,
     attacks: [
       { type: 'dash', range: 260, everyMs: 2000, windupMs: 400, recoverMs: 500, damage: 80, px: 240, ms: 300 },
       { type: 'charge', minRange: 400, range: 2000, everyMs: 4000, windupMs: 800, recoverMs: 1500, damage: 150, speed: 900 },

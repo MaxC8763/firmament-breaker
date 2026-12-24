@@ -52,6 +52,8 @@ export interface EnemyLogic extends Target {
   move: ForestMove | null;
   /** 森林怪物：每一招還要幾個 tick 才能再出，順序同數值裡的 attacks */
   cool: number[];
+  /** 森林怪物：被破甲之後還要站在原地幾個 tick 才能行動，破甲期間不倒數 */
+  wake: number;
   /** 霸體；armorHits 是 0 的雜兵沒有霸體 */
   armor: Armor;
   /** 這次攻擊打中主角了沒：一次攻擊只打中一次 */
@@ -87,6 +89,7 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   hopT: 0,
   move: null,
   cool: isForest(kind) ? FOREST[kind].attacks.map(() => 0) : [],
+  wake: 0,
   armor: newArmor(ENEMIES[kind].armorHits),
   swingHit: false,
   frozen: false,
@@ -154,6 +157,8 @@ export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false, fro
     stagger(e, e.pendingHurt.vx, e.pendingHurt.ticks);
     e.pendingHurt = null;
   }
+  if (e.armor.broken > 0 && isForest(e.kind)) e.wake = ticks(FOREST[e.kind].wakeMs ?? 0);
+  else if (e.wake > 0) e.wake--;
   tickArmor(e.armor);
   if (e.kind === 'heavy' && e.timer > 0) e.timer--;
   e.cool = e.cool.map((t) => Math.max(0, t - 1));

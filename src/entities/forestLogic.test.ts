@@ -337,7 +337,7 @@ describe('毒液史萊姆的酸液球', () => {
 });
 
 describe('角兔頭目', () => {
-  const { attacks, gapMs, breakStaggerMs, armorHits } = FOREST.rabbit_chief;
+  const { attacks, gapMs, wakeMs, breakStaggerMs, armorHits } = FOREST.rabbit_chief;
   const charge = attacks.find((a) => a.type === 'charge')!;
   const stab = attacks.find((a) => a.type === 'dash')!;
   const CHARGE = attacks.indexOf(charge);
@@ -388,6 +388,26 @@ describe('角兔頭目', () => {
     const { x } = e;
     expect(until(e, 400, () => e.state !== EnemyState.Hurt)).toBe(ticks(breakStaggerMs));
     expect(e.x).toBeCloseTo(x);
+  });
+
+  test('破甲中不出招也不走動；霸體回復後再站 wakeMs 才行動', () => {
+    const e = foe('rabbit_chief');
+    for (let i = 0; i < armorHits; i++) hurtEnemy(e, 0);
+    // 主角一直貼在突刺的範圍內
+    const hero = () => e.x - 150;
+    while (e.armor.broken > 0) {
+      step(e, hero(), true);
+      expect([EnemyState.Hurt, EnemyState.Idle]).toContain(e.state);
+    }
+    const { x } = e;
+    let n = 0;
+    while (e.state === EnemyState.Idle) {
+      step(e, hero(), true);
+      n++;
+    }
+    expect(n).toBe(ticks(wakeMs!));
+    expect(phase(e)).toBe('startup');
+    expect(e.x).toBe(x);
   });
 
   test('打完一招至少隔 gapMs 才出下一招，兩次長衝刺的開始至少隔 everyMs', () => {

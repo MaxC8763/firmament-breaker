@@ -47,6 +47,11 @@ export function hopView(e: EnemyLogic): { lift: number; frame: number } | null {
 export function tickForest(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyOutput {
   // 空中被打斷，硬直結束了還沒落地
   if (airborne(e)) return { vx: 0 };
+  // 被破甲之後還沒回神
+  if (e.wake > 0) {
+    e.state = EnemyState.Idle;
+    return { vx: 0 };
+  }
   const { chaseRange, stopRange = 0, hop, attacks } = specOf(e);
   const n = hopTicks(hop);
   if (e.state !== EnemyState.Walk || e.hopT >= n) {
