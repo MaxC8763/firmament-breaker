@@ -1,9 +1,21 @@
-// 森林怪物的決策：一彈一彈地前進。受擊、霸體、死亡和其他雜兵共用 enemyLogic；不 import phaser，數值從 tuning 來
-import { FOREST, TICK_HZ, type ForestKind } from '../data/tuning';
+// 森林怪物的決策：一彈一彈地前進，出招分成預備、攻擊、收招三段。受擊、霸體、死亡和其他雜兵共用 enemyLogic；不 import phaser，數值從 tuning 來
+import type { ArtFrame, ArtGroup } from '../data/manifest';
+import { FOREST, GRAVITY, GROUND_Y, TICK_HZ, ticks, type ForestKind } from '../data/tuning';
 import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyLogic';
+import { launchSpeed } from './heroLogic';
+
+/** 正在出的招：i＝數值裡的第幾招，t＝這一段經過幾個 tick，vx＝攻擊期間的水平速度 */
+export interface ForestMove {
+  i: number;
+  phase: 'startup' | 'active' | 'recovery';
+  t: number;
+  vx: number;
+}
 
 export const isForest = (kind: string): kind is ForestKind => Object.hasOwn(FOREST, kind);
 const specOf = (e: EnemyLogic) => FOREST[e.kind as ForestKind];
+/** 離地：只看高度。物理的 blocked 在靜止那段時間會被清掉，不能拿來判斷 */
+export const airborne = (e: EnemyLogic) => e.y < GROUND_Y - 0.5;
 
 /** 一下小跳分三段：壓扁、離地、落地緩衝，各占多少；只有離地那段往前 */
 const HOP = { squat: 0.2, air: 0.6 };
@@ -28,13 +40,22 @@ export function hopView(e: EnemyLogic): { lift: number; frame: number } | null {
   return { lift: hop.height * 4 * u * (1 - u), frame: u < 0.5 ? 1 : 2 };
 }
 
-/** 能自由行動的一個 tick：這一下跳完才重新看主角在哪 */
-export function tickForest(e: EnemyLogic, dx: number): EnemyOutput {
-  const { chaseRange, hop } = specOf(e);
+/** 能自由行動的一個 tick：這一下跳完才重新看主角在哪，可以出招就出招 */
+export function tickForest(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyOutput {
+  // 空中被打斷，硬直結束了還沒落地
+  if (airborne(e)) return { vx: 0 };
+  const { chaseRange, hop, attacks } = specOf(e);
   const n = hopTicks(hop);
   if (e.state !== EnemyState.Walk || e.hopT >= n) {
     e.hopT = 0;
     if (dx) e.facing = dx > 0 ? 1 : -1;
+    const i = mayAttack ? attacks.findIndex((a, k) => e.cool[k] === 0 && Math.abs(dx) <= a.range) : -1;
+    if (i >= 0) {
+      e.state = EnemyState.Attack;
+      e.move = { i, phase: 'startup', t: 0, vx: 0 };
+      e.cool[i] = ticks(attacks[i].everyMs);
+      return { vx: 0 };
+    }
     e.state = dx !== 0 && Math.abs(dx) <= chaseRange ? EnemyState.Walk : EnemyState.Idle;
     if (e.state === EnemyState.Idle) return { vx: 0 };
   }
@@ -44,3 +65,51 @@ export function tickForest(e: EnemyLogic, dx: number): EnemyOutput {
 }
 
 const airTicks = (n: number) => Array.from({ length: n }, (_, t) => hopAir(t, n)).filter((u) => u !== null).length;
+
+/** 跳到 height 高、落回原本高度，要幾個 tick（和物理同樣的順序：先加重力再移動） */
+function flightTicks(height: number): number {
+  let v = -launchSpeed(height, GRAVITY);
+  let n = 0;
+  for (let y = 0; n === 0 || y < -0.5; n++) {
+    v += GRAVITY / TICK_HZ;
+    y += v / TICK_HZ;
+  }
+  return n;
+}
+
+/** 出招中的一個 tick。攻擊的方向在預備結束那一刻決定，之後不追蹤 */
+export function forestAttacking(e: EnemyLogic, dx: number): EnemyOutput {
+  const m = e.move!;
+  const a = specOf(e).attacks[m.i];
+  m.t++;
+  const enter = (phase: ForestMove['phase'], vx: number) => {
+    m.phase = phase;
+    m.t = 0;
+    m.vx = vx;
+  };
+  if (m.phase === 'startup' && m.t >= ticks(a.windupMs)) {
+    if (dx) e.facing = dx > 0 ? 1 : -1;
+    e.swingHit = false;
+    enter('active', (e.facing * a.px * TICK_HZ) / flightTicks(a.height));
+    return { vx: m.vx, vy: -launchSpeed(a.height, GRAVITY) };
+  }
+  if (m.phase === 'active' && !airborne(e)) enter('recovery', 0);
+  else if (m.phase === 'recovery' && m.t >= ticks(a.recoverMs)) {
+    e.state = EnemyState.Idle;
+    e.move = null;
+  }
+  return { vx: m.vx };
+}
+
+/** 攻擊期間碰到主角的傷害；不在攻擊期間是 null */
+export const forestHit = (e: EnemyLogic): number | null =>
+  e.state === EnemyState.Attack && e.move?.phase === 'active' ? specOf(e).attacks[e.move.i].damage : null;
+
+/** 出招顯示哪一格：這一段的時間由數值決定，平均分給標了同一段的格 */
+export function forestFrame(e: EnemyLogic, g: ArtGroup): ArtFrame | undefined {
+  const m = e.move!;
+  const a = specOf(e).attacks[m.i];
+  const length = { startup: ticks(a.windupMs), active: flightTicks(a.height), recovery: ticks(a.recoverMs) }[m.phase];
+  const frames = (g.frames ?? []).filter((f) => f.phase === m.phase);
+  return frames[Math.min(frames.length - 1, Math.floor((m.t / length) * frames.length))];
+}

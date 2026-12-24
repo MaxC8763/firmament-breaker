@@ -144,6 +144,8 @@ export interface GameState {
   xMoveLog: XMoveView[];
   /** 主角吃到碰撞傷害的次數（這張地圖） */
   contactHits: number;
+  /** 必殺技的靜止中 */
+  frozen: boolean;
 }
 
 declare global {
@@ -161,7 +163,7 @@ declare global {
       placeHero(x: number, y?: number): void;
       /** 在 x 放一隻敵人：每種怪物不用等地圖排好就能單獨測 */
       spawn(kind: EnemyKind, x: number): void;
-      /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊，場景重來就恢復 */
+      /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊、森林怪物不出招，場景重來就恢復 */
       enemyAttacks(on: boolean): void;
       /** 每幀最多只跑一個 tick（on）或照常補跑（off）：逐 tick 取樣、定格在指定的 tick 用，場景重來就恢復 */
       oneTickPerFrame(on: boolean): void;
@@ -422,6 +424,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         xMove: hero.logic.attack?.xm ? { action: hero.logic.attack.move, phase: phaseOf(hero.logic), ...hero.logic.attack.xm, modes: [...hero.logic.attack.xm.modes] } : null,
         xMoveLog: [...xMoveLog],
         contactHits: scene.contactHits,
+        frozen: scene.frozen,
       };
     },
     // 除錯函式都不回傳值：Playwright 會把 evaluate 的回傳值序列化傳回測試，ScenePlugin 這種大物件要花好幾秒，期間遊戲照跑

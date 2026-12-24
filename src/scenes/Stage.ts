@@ -11,10 +11,10 @@ import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, t
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { DOOR, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, STAGES, type Entry, type MapData } from '../data/maps';
-import { DASH, ENEMIES, ENEMY, GROUND_Y, HERO, SFX_EVENTS, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WAVE, WORLD_WIDTH, ticks, type SfxEvent } from '../data/tuning';
+import { DASH, ENEMIES, GROUND_Y, HERO, SFX_EVENTS, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WAVE, WORLD_WIDTH, ticks, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
-import { enemyHarmful, EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
+import { contact, EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { Hero } from '../entities/Hero';
 import { activeFrame, casting, cutinProgress, eatItem, HeroState, hurtHero, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
 import { noButtons, type Button, type InputFrame } from '../input/input';
@@ -202,7 +202,7 @@ export class Stage extends Phaser.Scene {
   frozen: boolean;
   /** 主角吃到碰撞傷害的次數（開發模式看） */
   contactHits: number;
-  /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊。只有開發模式的除錯函式會關（瀏覽器測試用） */
+  /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊、森林怪物不出招。只有開發模式的除錯函式會關（瀏覽器測試用） */
   enemyAttacks: boolean;
   /** 一幀最多補跑多少毫秒的邏輯。只有開發模式的除錯函式會改成一個 tick 的長度：瀏覽器測試逐 tick 取樣、定格在指定的 tick */
   maxDeltaMs: number;
@@ -415,7 +415,7 @@ export class Stage extends Phaser.Scene {
     const heroBox = this.heroHurtbox();
     const shooters = this.enemies.filter((e) => {
       const reach = e.attackBox();
-      return e.step(this.hero.x, this.enemyAttacks && reach !== null && overlaps(reach, heroBox), this.frozen).shoot && this.enemyAttacks;
+      return e.step(this.hero.x, this.enemyAttacks && (reach === null || overlaps(reach, heroBox)), this.frozen).shoot && this.enemyAttacks;
     });
     this.physics.world.singleStep();
     // 腳底掉過平台的下緣，那個平台的上緣已經離得夠遠，物理不會再把主角推回上面
@@ -530,14 +530,16 @@ export class Stage extends Phaser.Scene {
     }
   }
 
-  /** 雜兵碰到主角的 hurtbox 就造成傷害；硬直中、待死亡的不算 */
+  /** 雜兵碰到主角的 hurtbox 就造成傷害：攻擊期間是那一招的傷害，其他時候是碰撞傷害；硬直中、待死亡的不算 */
   private contactDamage() {
     const hero = this.hero;
     const box = this.heroHurtbox();
     for (const e of this.enemies) {
-      if (!enemyHarmful(e.logic) || !overlaps(box, e.hurtbox())) continue;
-      if (this.hurt(ENEMY.contactDamage, Math.sign(hero.x - e.x) || -hero.logic.facing)) {
-        this.contactHits++;
+      const c = contact(e.logic);
+      if (!c || !overlaps(box, e.hurtbox())) continue;
+      if (this.hurt(c.damage, Math.sign(hero.x - e.x) || -hero.logic.facing)) {
+        if (c.attack) e.logic.swingHit = true;
+        else this.contactHits++;
         break;
       }
     }

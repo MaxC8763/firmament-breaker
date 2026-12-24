@@ -5,7 +5,7 @@ import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { ARMOR_FX, ENEMIES, ENEMY, GRAVITY, GROUND_Y, ticks, type EnemyKind } from '../data/tuning';
 import type { Stage } from '../scenes/Stage';
-import { hopView } from './forestLogic';
+import { airborne, hopView } from './forestLogic';
 import { attackFrame, EnemyState, holdTicks, newEnemy, tickEnemy, type EnemyLogic } from './enemyLogic';
 
 /** 各狀態播哪個動作：動畫鍵是 enemies/<種類>/<動作> */
@@ -73,11 +73,15 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     super.destroy(fromScene);
   }
 
-  /** 跑一個邏輯 tick，把速度交給物理；回傳邏輯的結果，讓場景生成彈丸。heroInReach＝主角在揮擊範圍內，frozen＝必殺技的靜止中 */
+  /** 跑一個邏輯 tick，把速度交給物理；回傳邏輯的結果，讓場景生成彈丸。heroInReach＝主角在揮擊範圍內（森林怪物是准不准出招），frozen＝必殺技的靜止中 */
   step(heroX: number, heroInReach: boolean, frozen: boolean) {
     this.logic.x = this.x;
+    this.logic.y = this.y;
     const out = tickEnemy(this.logic, heroX, heroInReach, frozen);
-    this.body.setVelocityX(out.vx);
+    // 在空中靜止：整個停在原地，速度留著，解除後接著飛
+    this.body.moves = !(frozen && airborne(this.logic));
+    if (this.body.moves) this.body.setVelocityX(out.vx);
+    if (out.vy !== undefined) this.body.setVelocityY(out.vy);
     if (this.flashTicks > 0) this.flashTicks--;
     if (this.breakTicks > 0 && --this.breakTicks === 0) this.shatter();
     if (!this.wasArmored && armored(this.logic.armor) && !this.logic.dying) {

@@ -231,6 +231,14 @@ export const ENEMY = {
  */
 export const ARMOR_FX = { color: 0xffe45c, outlinePx: 3, flashMs: 150 };
 
+/**
+ * 森林怪物的一招：主角在水平 range 內、距上次出招的開始滿 everyMs 才出；預備 windupMs → 攻擊 → 收招 recoverMs。
+ * 攻擊期間碰到主角造成 damage（取代一般的碰撞傷害），一次攻擊只打中一次
+ */
+export type ForestAttack = { range: number; everyMs: number; windupMs: number; recoverMs: number; damage: number } & (
+  /** 飛撲：跳到 px 遠、最高 height */
+  { type: 'leap'; px: number; height: number }
+);
 /** 森林怪物的數值 */
 export interface ForestFoe {
   hp: number;
@@ -241,11 +249,16 @@ export interface ForestFoe {
   breakStaggerMs: number;
   /** 一彈一彈地前進：每下 px 遠、圖離地 height，平均 speed（px/s） */
   hop: { px: number; height: number; speed: number };
+  attacks: ForestAttack[];
 }
 export type ForestKind = 'slime';
 export const FOREST: Record<ForestKind, ForestFoe> = {
   /** 史萊姆：X 斬擊一下就倒 */
-  slime: { hp: 40, chaseRange: 600, armorHits: 0, breakMs: 0, breakStaggerMs: 0, hop: { px: 60, height: 20, speed: 80 } },
+  slime: {
+    hp: 40, chaseRange: 600, armorHits: 0, breakMs: 0, breakStaggerMs: 0,
+    hop: { px: 60, height: 20, speed: 80 },
+    attacks: [{ type: 'leap', range: 240, everyMs: 2000, windupMs: 500, recoverMs: 500, damage: 50, px: 240, height: 120 }],
+  },
 };
 
 /** 各種雜兵的數值；chaseRange＝主角在水平這個距離內就追；armorHits＝霸體段數（0＝沒有霸體）、

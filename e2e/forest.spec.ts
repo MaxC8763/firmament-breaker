@@ -72,3 +72,69 @@ test('史萊姆：一彈一彈地靠近，圖離地時判定框留在地面；X1
   await until(page, 's.enemies.length === 0');
   expect((await state(page)).mpFromHits).toBe(5);
 });
+
+test('史萊姆飛撲：壓扁預備 → 撲出去撞到主角扣 50、只扣一次 → 落地', async ({ page }) => {
+  await arena(page);
+  await watch(page, `
+    const e = s.enemies[0];
+    if (!e) return;
+    if (r.from === undefined && e.y < s.groundY - 1) r.from = e.x;
+    if (r.from !== undefined) r.top = Math.min(r.top ?? Infinity, e.y);
+    if (r.top < s.groundY - 100 && e.y === s.groundY && !r.landed) r.landed = { hp: s.hero.hp, contact: s.contactHits, frame: e.frame };
+  `);
+  await game(page, "spawn('slime', 1400)");
+  await untilRec(page, 'r.landed');
+  const { landed, top } = await rec(page);
+  expect(landed).toMatchObject({ hp: 950, contact: 0 });
+  expect(900 - top).toBeGreaterThan(110);
+  // 主角不受傷之後，拍下預備、最高點、落地
+  await pressOnce(page, '3', 's.hero.invincible');
+  await shootWhen(page, "s.enemies[0].frame.endsWith('attack_01')", 'forest-slime-windup');
+  await shootWhen(page, 's.enemies[0].y < s.groundY - 110', 'forest-slime-pounce');
+  await shootWhen(page, "s.enemies[0].frame.endsWith('attack_04')", 'forest-slime-land');
+});
+
+test('飛撲到最高點時放必殺技：靜止期間停在半空，解除後照樣落在 240 px 外', async ({ page }) => {
+  await arena(page);
+  await pressOnce(page, '3', 's.hero.invincible');
+  await pressOnce(page, '1', 's.hero.mp === 300');
+  // 背對史萊姆，長條劍氣才不會打到它
+  await page.keyboard.press('ArrowLeft');
+  await until(page, "s.hero.facing === -1 && s.hero.state === 'Idle'");
+  await watch(page, `
+    const e = s.enemies[0];
+    if (!e) return;
+    if (r.start === undefined) { if (e.state === 'Attack' && e.y === s.groundY) r.start = e.x; return; }
+    if (!r.cast && e.y < s.groundY - 115) {
+      r.cast = true;
+      for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { key: 'a', code: 'KeyA', keyCode: 65 }));
+    }
+    if (s.hero.move === 'a_slash' && s.frozen) (r.ys ??= []).push(e.y);
+    if (r.ys && e.y === s.groundY && r.end === undefined) r.end = e.x;
+  `);
+  await game(page, "spawn('slime', 1400)");
+  await untilRec(page, 'r.end !== undefined');
+  const { start, end, ys } = await rec(page);
+  expect(ys.length).toBeGreaterThan(5);
+  expect(new Set(ys).size).toBe(1);
+  expect(ys[0]).toBeLessThan(900 - 50);
+  expect(Math.abs(start - end - 240)).toBeLessThanOrEqual(2);
+});
+
+test('撲向地圖邊界：停在牆邊，不會出界', async ({ page }) => {
+  await arena(page);
+  await pressOnce(page, '3', 's.hero.invincible');
+  await game(page, 'placeHero(3780)');
+  await until(page, 's.hero.x > 3700');
+  await watch(page, `
+    const e = s.enemies[0];
+    if (!e) return;
+    r.max = Math.max(r.max ?? 0, e.x);
+    if (e.y < s.groundY - 100) r.up = true;
+    if (r.up && e.y === s.groundY) r.landed = true;
+  `);
+  await game(page, "spawn('slime', 3640)");
+  await untilRec(page, 'r.landed');
+  // 世界右端的牆在 3816，身體半寬 52
+  expect((await rec(page)).max).toBeCloseTo(3764, 0);
+});

@@ -1,19 +1,34 @@
 import { describe, expect, test } from 'vitest';
 import { newAttack, strike } from '../combat/attack';
 import { MOVE_HIT } from '../combat/moves';
-import { FOREST, TICK_HZ, ticks, type ForestKind } from '../data/tuning';
-import { EnemyState, hurtEnemy, newEnemy, tickEnemy, type EnemyLogic } from './enemyLogic';
+import { ENEMY, FOREST, GRAVITY, GROUND_Y, TICK_HZ, ticks, type ForestKind } from '../data/tuning';
+import { contact, EnemyState, hurtEnemy, newEnemy, tickEnemy, type EnemyLogic } from './enemyLogic';
 import { hopView } from './forestLogic';
 
 const DEATH_TICKS = 40;
 const foe = (kind: ForestKind, x = 1000) => newEnemy(kind, x, DEATH_TICKS);
 
-/** 跑一個 tick 並照 vx 移動；回傳這個 tick 的結果 */
-function step(e: EnemyLogic, heroX: number, mayAttack = false) {
-  const out = tickEnemy(e, heroX, mayAttack);
+const falling = new WeakMap<EnemyLogic, number>();
+/** 跑一個 tick，照 Arcade 的順序套用物理：先決定速度，再「先加重力、再移動」一步；靜止中停在原地、速度留著 */
+function step(e: EnemyLogic, heroX: number, mayAttack = false, frozen = false) {
+  const out = tickEnemy(e, heroX, mayAttack, frozen);
+  if (frozen) return out;
+  const vy = (out.vy ?? falling.get(e) ?? 0) + GRAVITY / TICK_HZ;
   e.x += out.vx / TICK_HZ;
+  e.y = Math.min(GROUND_Y, e.y + vy / TICK_HZ);
+  falling.set(e, e.y === GROUND_Y ? 0 : vy);
   return out;
 }
+/** 一直跑到 done 成立；回傳跑了幾個 tick */
+function until(e: EnemyLogic, heroX: number, done: () => boolean, mayAttack = true) {
+  let n = 0;
+  while (!done()) {
+    step(e, heroX, mayAttack);
+    if (++n > 1000) throw new Error('等不到');
+  }
+  return n;
+}
+const phase = (e: EnemyLogic) => (e.state === EnemyState.Attack ? e.move?.phase : undefined);
 
 describe('小彈跳前進', () => {
   test('主角在追擊範圍內就朝主角跳，平均速度照數值；範圍外待機不動', () => {
@@ -60,4 +75,113 @@ describe('史萊姆', () => {
     hurtEnemy(e, 1);
     expect({ result, mp, hp: e.hp, state: e.state }).toEqual({ result: 'damage', mp: 5, hp: 0, state: EnemyState.Dying });
   });
+});
+
+describe('飛撲撞擊', () => {
+  const [pounce] = FOREST.slime.attacks;
+  if (pounce.type !== 'leap') throw new Error('史萊姆的攻擊是飛撲');
+
+  test('主角在範圍內就壓扁預備，滿了才撲出去；落地後停一下才恢復行動', () => {
+    const e = foe('slime');
+    step(e, 1000 + pounce.range, true);
+    expect(phase(e)).toBe('startup');
+    expect(until(e, 1200, () => phase(e) === 'active')).toBe(ticks(pounce.windupMs));
+    let top = GROUND_Y;
+    until(e, 1200, () => {
+      top = Math.min(top, e.y);
+      return phase(e) === 'recovery';
+    });
+    expect(GROUND_Y - top).toBeCloseTo(pounce.height, 0);
+    expect(e.x).toBeCloseTo(1000 + pounce.px, 0);
+    expect(e.y).toBe(GROUND_Y);
+    expect(until(e, 1200, () => e.state !== EnemyState.Attack)).toBe(ticks(pounce.recoverMs));
+  });
+
+  test('範圍外不撲；兩次飛撲的開始至少隔 everyMs', () => {
+    const far = foe('slime');
+    for (let i = 0; i < 30; i++) step(far, 1000 + pounce.range + 60, true);
+    expect(far.state).toBe(EnemyState.Walk);
+
+    const e = foe('slime');
+    let t = 0;
+    const starts: number[] = [];
+    let was: string | undefined;
+    for (; starts.length < 3; t++) {
+      step(e, e.x + 100, true);
+      if (phase(e) === 'startup' && was !== 'startup') starts.push(t);
+      was = phase(e);
+    }
+    expect(starts[1] - starts[0]).toBeGreaterThanOrEqual(ticks(pounce.everyMs));
+    expect(starts[2] - starts[1]).toBeGreaterThanOrEqual(ticks(pounce.everyMs));
+  });
+
+  test('方向在預備結束時決定，之後主角怎麼動落點都一樣', () => {
+    const e = foe('slime');
+    until(e, 1200, () => phase(e) === 'startup');
+    // 預備中繞到背後：撲向背後
+    until(e, 850, () => phase(e) === 'active');
+    until(e, 1400, () => phase(e) === 'recovery');
+    expect(e.x).toBeCloseTo(1000 - pounce.px, 0);
+  });
+
+  test('預備中被打就取消，不撲出去', () => {
+    const e = foe('slime');
+    until(e, 1200, () => phase(e) === 'startup');
+    hurtEnemy(e, -1);
+    expect(e.state).toBe(EnemyState.Hurt);
+    until(e, 5000, () => e.state !== EnemyState.Hurt);
+    expect(e).toMatchObject({ state: EnemyState.Idle, y: GROUND_Y });
+  });
+
+  test('一次飛撲只造成一次傷害，打中之後到落地前也沒有碰撞傷害；預備與收招照一般的碰撞傷害', () => {
+    const e = foe('slime');
+    until(e, 1200, () => phase(e) === 'startup');
+    expect(contact(e)).toEqual({ damage: ENEMY.contactDamage, attack: false });
+    until(e, 1200, () => phase(e) === 'active');
+    expect(contact(e)).toEqual({ damage: pounce.damage, attack: true });
+    e.swingHit = true;
+    until(e, 1200, () => {
+      if (phase(e) === 'active') expect(contact(e)).toBeNull();
+      return phase(e) === 'recovery';
+    });
+    expect(contact(e)).toEqual({ damage: ENEMY.contactDamage, attack: false });
+  });
+
+  test('空中被打：中斷飛撲，照重力落下，落地前不會再行動', () => {
+    const e = foe('slime');
+    until(e, 1200, () => phase(e) === 'active' && e.y < GROUND_Y - 60);
+    hurtEnemy(e, -1);
+    expect(e.state).toBe(EnemyState.Hurt);
+    until(e, 1200, () => {
+      if (e.y < GROUND_Y) expect([EnemyState.Hurt, EnemyState.Idle]).toContain(e.state);
+      return e.y === GROUND_Y;
+    });
+  });
+
+  test('空中 HP 歸零：先落地，再播死亡動畫', () => {
+    const e = foe('slime');
+    until(e, 1200, () => phase(e) === 'active' && e.y < GROUND_Y - 100);
+    e.hp = 0;
+    e.dying = true;
+    hurtEnemy(e, -1);
+    until(e, 1200, () => {
+      if (e.y < GROUND_Y) expect(e.state).toBe(EnemyState.Dying);
+      return e.state === EnemyState.Death;
+    });
+    expect(e.y).toBe(GROUND_Y);
+  });
+
+  test('在最高點靜止：停在原地，解除後照原本的速度落在同一個地方', () => {
+    const e = foe('slime');
+    until(e, 1200, () => phase(e) === 'active' && (falling.get(e) ?? 0) >= 0 && e.y < GROUND_Y);
+    const { x, y } = e;
+    for (let i = 0; i < 90; i++) step(e, 500, true, true);
+    expect(e).toMatchObject({ x, y });
+    until(e, 500, () => phase(e) === 'recovery');
+    expect(Math.abs(e.x - (1000 + pounce.px))).toBeLessThanOrEqual(2);
+  });
+});
+
+test('每一種森林怪物的每一招，預備都不短於 400 ms', () => {
+  for (const { attacks } of Object.values(FOREST)) for (const a of attacks) expect(a.windupMs).toBeGreaterThanOrEqual(400);
 });
