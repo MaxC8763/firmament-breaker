@@ -14,7 +14,7 @@ import { DOOR, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS,
 import { DASH, ENEMIES, FOREST, GROUND_Y, HERO, SFX_EVENTS, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, WORLD_WIDTH, ticks, type EnemyKind, type ForestKind, type FoeSfx, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
-import { contact, EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
+import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/enemyLogic';
 import { spitBall } from '../entities/forestLogic';
 import { Hero } from '../entities/Hero';
 import { activeFrame, casting, cutinProgress, eatItem, HeroState, hurtHero, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
@@ -31,6 +31,8 @@ type Bullet = { p: Projectile; kind: 'gunner' | 'poison_slime'; sprite: Phaser.G
 const REFLECTED_TINT = 0xffe14d;
 /** 跟著關卡停住、換場時清掉的音效：暴風圈的循環風聲、長條劍氣的風聲（其他音效都很短，照常播完） */
 const STAGE_SOUNDS = ['storm', ...SFX_EVENTS.a_beam_wind.keys];
+/** 融化的動畫：哪一組圖、第一格畫成多高 */
+export const MELT = { group: 'enemies/void_melt/melt', height: 300 };
 /** 所有的音樂：同時只播一首，換地圖、死亡重來時接著播 */
 export const MUSIC: readonly Music[] = ['sunbeam_dash', 'horn_rush'];
 
@@ -130,7 +132,7 @@ export const FLASH_FRAME = 'effects/s_flash/s_flash_00';
 export const CUTIN_TEXTURE = 'cutin_canvas';
 
 /** 單獨一個檔的音效（assets/sfx/ 的檔名）：裂空刃與旋風刀的斬擊命中、飛劍刺中、暴風圈的風聲、技能與事件。有一組檔輪流播的見 SFX_EVENTS */
-export type Sfx = FoeSfx | 'slime_land' | 'hit' | 'stab' | 'storm' | 'dash' | 'super' | 'armor_break' | 'armor_recover' | 'gunner_shot' | 'reflect' | 'pickup' | 'door';
+export type Sfx = FoeSfx | 'slime_land' | 'hit' | 'stab' | 'storm' | 'dash' | 'super' | 'armor_break' | 'armor_recover' | 'gunner_shot' | 'reflect' | 'pickup' | 'door' | 'void_melt';
 /** 音效管理器建立的音效（瀏覽器支援哪一種就是哪一種） */
 type GameSound = Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound | Phaser.Sound.NoAudioSound;
 
@@ -311,7 +313,7 @@ export class Stage extends Phaser.Scene {
       return { kind, sprite: this.add.sprite(x, y, 'art', `items/${kind}/${g.frames?.[0]?.file}`).setOrigin(px / cw, py / ch) };
     });
     const isBoss = (kind: EnemyKind) => 'boss' in ENEMIES[kind];
-    this.enemies = map.enemies.filter((e) => !this.entry.boss || isBoss(e.kind)).map((e, i) => new Enemy(this, manifest, e.kind, e.x, `${e.kind}${i}`));
+    this.enemies = map.enemies.filter((e) => !this.entry.boss || isBoss(e.kind)).map((e, i) => new Enemy(this, manifest, e.kind, e.x, `${e.kind}${i}`, e.mimic));
     const boss = map.arena && this.enemies.find((e) => isBoss(e.logic.kind));
     if (boss) this.fight = { boss, state: 'waiting' };
     this.gate = this.add.graphics().fillStyle(WALL_COLOR).fillRect(map.arena?.left ?? 0, 0, WALL, GROUND_Y).setVisible(false);
@@ -481,7 +483,11 @@ export class Stage extends Phaser.Scene {
     this.swingHits();
     this.pickItems();
     this.playHitSounds();
-    for (const e of this.enemies) if (e.logic.state === EnemyState.Gone) e.destroy();
+    for (const e of this.enemies) {
+      if (e.logic.state !== EnemyState.Gone) continue;
+      if (melts(e.logic)) this.melt(e);
+      e.destroy();
+    }
     this.enemies = this.enemies.filter((e) => e.logic.state !== EnemyState.Gone);
     // 站在開著的門前按 ↑：進下一張的入口；最後一張的門是關卡完成。打盹中按 ↑ 只會驚醒
     const hero = this.hero;
@@ -1022,6 +1028,19 @@ export class Stage extends Phaser.Scene {
   private splash({ x, y }: Projectile) {
     this.sfx('slime_land');
     const s = this.add.sprite(x, y, 'foes').play('enemies/poison_slime/splash');
+    s.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => s.destroy());
+  }
+
+  /** 異空擬體倒下：在原地播共用的融化動畫，大小照怪物的高度縮放 */
+  private melt(e: Enemy) {
+    this.sfx('void_melt');
+    const { canvas, pivot } = (this.cache.json.get('manifest') as Manifest).groups[MELT.group];
+    const s = this.add
+      .sprite(e.x, e.y, 'void')
+      .setOrigin(pivot![0] / canvas[0], pivot![1] / canvas[1])
+      .setScale(hitboxes.enemies[e.logic.kind].hurtbox.h / MELT.height)
+      .setFlipX(e.logic.facing < 0)
+      .play(MELT.group);
     s.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => s.destroy());
   }
 

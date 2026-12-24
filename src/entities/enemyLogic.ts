@@ -23,6 +23,8 @@ export enum EnemyState {
 
 export interface EnemyLogic extends Target {
   kind: EnemyKind;
+  /** 異空擬體：仿照這種怪物的紅黑色複製品，數值與行動都和原版一樣，倒下時融化 */
+  mimic: boolean;
   state: EnemyState;
   /** 腳底的 x，薄殼每個 tick 寫入 */
   x: number;
@@ -78,6 +80,7 @@ export interface EnemyOutput {
 export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?: ArtGroup, charge?: ArtGroup, stun?: ArtGroup): EnemyLogic => ({
   ...newTarget(ENEMIES[kind].hp),
   kind,
+  mimic: false,
   state: EnemyState.Idle,
   x,
   y: GROUND_Y,
@@ -100,6 +103,12 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   frozen: false,
   pendingHurt: null,
 });
+
+/** 用哪一組圖：enemies/<這個>/<動作> */
+export const skinOf = (e: EnemyLogic) => (e.mimic ? `void_${e.kind}` : e.kind);
+
+/** 倒下時融化，不播死亡動作 */
+export const melts = (e: EnemyLogic) => e.mimic;
 
 /**
  * 被打中（damaged＝這一段有造成傷害；命中但不計段是 false）：硬直、往 dir 擊退，正在做的攻擊中斷、砲手的計時重來；
@@ -174,6 +183,11 @@ export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false, fro
     case EnemyState.Dying:
       // 在空中被打倒：先落地才倒下
       if (canDie(e) && !airborne(e)) {
+        // 融化是場景另外播的，本體直接離場
+        if (melts(e)) {
+          e.state = EnemyState.Gone;
+          return { vx: 0 };
+        }
         e.state = EnemyState.Death;
         e.ticks = e.deathTicks;
         return { vx: 0 };

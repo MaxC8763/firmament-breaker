@@ -10,7 +10,7 @@ import { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { cutinProgress, heroView, HeroState, phaseOf, type Attack, type XMoveStats } from '../entities/heroLogic';
 import { CREDITS_KEY } from '../scenes/Pause';
-import { CUTIN_TEXTURE, FLASH_FRAME, HIT_EVENT, MUSIC, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
+import { CUTIN_TEXTURE, FLASH_FRAME, HIT_EVENT, MELT, MUSIC, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
 import { installStageSelect, STAGE_SELECT_KEY } from './StageSelect';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
@@ -96,6 +96,8 @@ export interface GameState {
   bullets: { x: number; y: number; reflected: boolean }[];
   /** 正在播的酸液球濺開特效 */
   splashes: { x: number; y: number }[];
+  /** 正在播的融化動畫 */
+  melts: { x: number; y: number; frame: string; scale: number }[];
   /** 旋風刀的暴風圈（中心）；hits＝它對同一個敵人最多造成了幾段傷害 */
   storms: { x: number; y: number; hits: number }[];
   /**
@@ -170,8 +172,8 @@ declare global {
       enter(map: number, hp?: number, mp?: number): void;
       /** 把主角放到 (x, y)（腳底；y 沒給就是地面） */
       placeHero(x: number, y?: number): void;
-      /** 在 x 放一隻敵人：每種怪物不用等地圖排好就能單獨測 */
-      spawn(kind: EnemyKind, x: number): void;
+      /** 在 x 放一隻敵人：每種怪物不用等地圖排好就能單獨測；mimic＝異空擬體 */
+      spawn(kind: EnemyKind, x: number, mimic?: boolean): void;
       /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊、森林怪物不出招，場景重來就恢復 */
       enemyAttacks(on: boolean): void;
       /** 每幀最多只跑一個 tick（on）或照常補跑（off）：逐 tick 取樣、定格在指定的 tick 用，場景重來就恢復 */
@@ -331,6 +333,9 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
   });
   cheat(KEY.BACKTICK, () => (shown = !shown));
 
+  /** 正在播某個動畫的特效 */
+  const playing = (key: string) => scene.children.list.filter((o): o is Phaser.GameObjects.Sprite => o instanceof Phaser.GameObjects.Sprite && o.anims.getName() === key);
+
   window.__game = {
     getState: () => {
       const f = hero.frame;
@@ -392,9 +397,8 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         })),
         items: scene.items.map((i) => ({ kind: i.kind, x: i.sprite.x, y: i.sprite.y })),
         mpFromHits,
-        splashes: scene.children.list
-          .filter((o) => o instanceof Phaser.GameObjects.Sprite && o.anims.getName() === 'enemies/poison_slime/splash')
-          .map((o) => ({ x: (o as Phaser.GameObjects.Sprite).x, y: (o as Phaser.GameObjects.Sprite).y })),
+        splashes: playing('enemies/poison_slime/splash').map(({ x, y }) => ({ x, y })),
+        melts: playing(MELT.group).map(({ x, y, frame, scale }) => ({ x, y, frame: frame.name, scale })),
         bullets: scene.bullets.map((b) => ({ x: b.p.x, y: b.p.y, reflected: b.p.attack !== undefined })),
         storms: scene.storms.map((s) => ({ x: s.sprite.x, y: s.sprite.y, hits: Math.max(0, ...[...s.attack.contacts.values()].map((c) => c.count)) })),
         beams: scene.beams.map((b) => ({
@@ -450,7 +454,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     setHp: (hp) => void (hero.logic.hp = hp),
     enter: (map, hp = hero.logic.hp, mp = hero.logic.mp) => void scene.scene.restart({ ...scene.entry, map, hp, mp }),
     placeHero: (x, y = GROUND_Y) => hero.body.reset(x, y),
-    spawn: (kind, x) => void scene.enemies.push(new Enemy(scene, manifest, kind, x, `${kind}${scene.enemies.length}s`)),
+    spawn: (kind, x, mimic) => void scene.enemies.push(new Enemy(scene, manifest, kind, x, `${kind}${scene.enemies.length}s`, mimic)),
     enemyAttacks: (on) => void (scene.enemyAttacks = on),
     render: (on) => {
       const { game } = scene;

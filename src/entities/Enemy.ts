@@ -6,9 +6,9 @@ import type { Manifest } from '../data/manifest';
 import { ARMOR_FX, ENEMIES, ENEMY, GRAVITY, GROUND_Y, ticks, type EnemyKind } from '../data/tuning';
 import type { Stage } from '../scenes/Stage';
 import { airborne, attackAction, bounceLift, hopView, hurtRect, starTicks } from './forestLogic';
-import { attackFrame, EnemyState, holdTicks, newEnemy, tickEnemy, type EnemyLogic } from './enemyLogic';
+import { attackFrame, EnemyState, holdTicks, newEnemy, skinOf, tickEnemy, type EnemyLogic } from './enemyLogic';
 
-/** 各狀態播哪個動作：動畫鍵是 enemies/<種類>/<動作> */
+/** 各狀態播哪個動作：動畫鍵是 enemies/<哪一組圖>/<動作> */
 const ACTION: Record<EnemyState, string> = {
   [EnemyState.Idle]: 'idle',
   [EnemyState.Walk]: 'move',
@@ -47,17 +47,20 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   /** 小跳讓圖離地多高；判定框留在地面 */
   lift = 0;
 
-  /** id：種類加上在這張地圖配置裡的序號（例：heavy3） */
-  constructor(scene: Phaser.Scene, manifest: Manifest, kind: EnemyKind, x: number, readonly id: string) {
-    const idle = manifest.groups[`enemies/${kind}/idle`];
-    super(scene, x, GROUND_Y, idle.atlas, `enemies/${kind}/idle/${idle.frames?.[0]?.file}`);
+  /** id：種類加上在這張地圖配置裡的序號（例：heavy3）；mimic＝異空擬體 */
+  constructor(scene: Phaser.Scene, manifest: Manifest, kind: EnemyKind, x: number, readonly id: string, mimic = false) {
+    const skin = mimic ? `void_${kind}` : kind;
+    const group = (action: string) => manifest.groups[`enemies/${skin}/${action}`];
+    const idle = group('idle');
+    super(scene, x, GROUND_Y, idle.atlas, `enemies/${skin}/idle/${idle.frames?.[0]?.file}`);
     // 比身體先加進場景，才會畫在後面
     const copies = ENEMIES[kind].armorHits > 0 ? OUTLINE_COPIES : 0;
     this.outline = Array.from({ length: copies }, () => scene.add.image(x, GROUND_Y, idle.atlas).setTint(ARMOR_FX.color).setTintMode(Phaser.TintModes.FILL));
     scene.add.existing(this);
     scene.physics.add.existing(this);
-    const death = manifest.groups[`enemies/${kind}/death`];
-    this.logic = newEnemy(kind, x, holdTicks((death.frames ?? []).map((f) => f.hold), death.fps), manifest.groups[`enemies/${kind}/attack`], manifest.groups[`enemies/${kind}/charge`], manifest.groups[`enemies/${kind}/dizzy`]);
+    const death = group('death');
+    this.logic = newEnemy(kind, x, holdTicks((death.frames ?? []).map((f) => f.hold), death.fps), group('attack'), group('charge'), group('dizzy'));
+    this.logic.mimic = mimic;
 
     this.stars = Array.from({ length: this.logic.stun ? STARS.count : 0 }, () =>
       scene.add.star(x, GROUND_Y, 5, 13, 28, 0xffe14d).setStrokeStyle(4, 0x2a1a4a).setVisible(false),
@@ -69,7 +72,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     const box = hitboxes.enemies[kind].body;
     this.body.setSize(box.w, box.h, false).setOffset(px + box.x, py + box.y);
     this.rest = { offsetX: px + box.x, offsetY: py + box.y, originY: py / ch, canvasH: ch };
-    this.moveFiles = (manifest.groups[`enemies/${kind}/move`]?.frames ?? []).map((f) => f.file);
+    this.moveFiles = (group('move')?.frames ?? []).map((f) => f.file);
     this.body.setCollideWorldBounds(true);
     this.body.setGravityY(GRAVITY);
     this.wasArmored = armored(this.logic.armor);
@@ -152,7 +155,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       this.anims.resume();
       // 出招與小跳的格由邏輯指定，其他動作照動畫播
       const action = this.logic.state === EnemyState.Attack ? attackAction(this.logic) : ACTION[this.logic.state];
-      const key = `enemies/${this.logic.kind}/${action}`;
+      const key = `enemies/${skinOf(this.logic)}/${action}`;
       const file = hop ? this.moveFiles[hop.frame] : attackFrame(this.logic)?.file;
       if (file) {
         this.anims.stop();

@@ -30,8 +30,8 @@ export type Music = 'sunbeam_dash' | 'horn_rush';
 
 export interface MapData {
   platforms: Platform[];
-  /** 敵人的腳底 x；敵人只走地面 */
-  enemies: { kind: EnemyKind; x: number }[];
+  /** 敵人的腳底 x；敵人只走地面。mimic＝換成異空擬體 */
+  enemies: { kind: EnemyKind; x: number; mimic?: true }[];
   /** 道具的腳底：放在地面（GROUND_Y）或平台的上緣 */
   items: { kind: 'hp' | 'mp'; x: number; y: number }[];
   theme: Theme;
