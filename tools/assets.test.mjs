@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { creditLine, creditLines, OWN, parseCsv } from '../src/data/credits.ts';
 import { STAGES } from '../src/data/maps.ts';
-import { FOREST, SFX_EVENTS } from '../src/data/tuning.ts';
+import { FOREST, MUSIC, SFX_EVENTS } from '../src/data/tuning.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const ASSETS = path.join(ROOT, 'assets');
@@ -56,11 +56,14 @@ describe('怪物的音效與音樂', () => {
     for (const key of keys) expect(existsSync(path.join(ASSETS, 'sfx', `${key}.wav`)), key).toBe(true);
   });
 
-  test('關卡與頭目戰的音樂在 assets/music/ 都有檔案；邂逅之森兩首都有', () => {
-    const { music, maps } = STAGES['forest-1'];
-    const boss = maps.find((m) => m.arena).arena.music;
-    expect(music).not.toBe(boss);
-    for (const key of [music, boss]) expect(existsSync(path.join(ASSETS, 'music', `${key}.mp3`)), key).toBe(true);
+  test('關卡與頭目戰的音樂在 assets/music/ 都有檔案；有頭目的關卡兩首都有', () => {
+    for (const { music, maps } of Object.values(STAGES))
+      for (const { arena } of maps)
+        if (arena) {
+          expect(music).toBeTruthy();
+          expect(music).not.toBe(arena.music);
+        }
+    for (const key of MUSIC) expect(existsSync(path.join(ASSETS, 'music', `${key}.mp3`)), key).toBe(true);
   });
 });
 

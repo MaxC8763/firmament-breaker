@@ -174,8 +174,14 @@ export const SLASH = {
   hitstopMs: 60,
 };
 
-/** 音效：同一個攻擊實例的命中音效至少隔 hitGapMs 才再播；暴風圈都消失後，風聲在 windFadeMs 內淡出；音樂的音量（0～1）是 musicGain */
-export const SOUND = { hitGapMs: 80, windFadeMs: 150, musicGain: 0.6 };
+/** 音效：同一個攻擊實例的命中音效至少隔 hitGapMs 才再播；暴風圈都消失後，風聲在 windFadeMs 內淡出 */
+export const SOUND = { hitGapMs: 80, windFadeMs: 150 };
+
+/** 每首音樂（assets/music/ 的檔名）的音量（0～1）：原檔的響度不同，調到聽起來差不多大聲 */
+export const MUSIC_GAIN = { sunbeam_dash: 0.6, horn_rush: 0.6, distorted_life: 0.34 };
+/** 音樂，整首循環 */
+export type Music = keyof typeof MUSIC_GAIN;
+export const MUSIC = Object.keys(MUSIC_GAIN) as Music[];
 
 /** 森林怪物出招的音效（assets/sfx/ 的檔名） */
 export type FoeSfx = 'slime_jump' | 'slime_spit' | 'monster_dash' | 'large_monster_dash' | 'large_monster_impact' | 'giant_slime_body_slam' | 'rabbit_chief_paw' | 'void_pillar_break' | 'void_emerge';

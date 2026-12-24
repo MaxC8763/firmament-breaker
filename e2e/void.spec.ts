@@ -214,3 +214,31 @@ test('異空角兔的樣子：刨地、一灘、冒泡、竄到最高、成形�
   await page.keyboard.press('4');
   await shootWhen(page, "s.melts[0]?.frame.endsWith('_01')", 'void-rabbit-melt');
 });
+
+test('邂逅之森第二關走完一輪：三張清光、進門 → 關卡完成；開戰換音樂、場外的柱子停止生怪，打倒後換回來', async ({ page }) => {
+  const music = (key: string) => `Object.keys(s.music).join() === '${key}' && s.music.${key}.state === 'playing'`;
+  await ready(page, '?stage=forest-2');
+  for (const map of [0, 1, 2]) {
+    await until(page, `s.stage === 'forest-2' && s.map === ${map} && s.hero.state === 'Idle' && ${music('sunbeam_dash')}`);
+    await shoot(page, { path: shotPath(`forest2-map${map + 1}`) });
+    if (map === 2) {
+      await pressOnce(page, '3', 's.hero.invincible');
+      await game(page, 'placeHero(2250)');
+      await until(page, `s.fight.state === 'on' && s.cameraX === 1920 && ${music('distorted_life')}`);
+      const { tick, enemies, fight } = await state(page);
+      expect(fight.name).toBe('異空角兔');
+      const made = (list: { owner?: string }[]) => list.filter((e) => e.owner).length;
+      await shoot(page, { path: shotPath('forest2-boss') });
+      // 比生一次的間隔還久
+      await until(page, `s.tick >= ${tick + 420}`);
+      expect(made((await state(page)).enemies)).toBeLessThanOrEqual(made(enemies));
+    }
+    expect((await state(page)).doorOpen).toBe(false);
+    await pressOnce(page, '4', 's.doorOpen');
+    if (map === 2) await until(page, `s.fight.state === 'over' && ${music('sunbeam_dash')}`);
+    await game(page, 'placeHero(3680)');
+    await until(page, "s.hero.x === 3680 && s.hero.state === 'Idle'");
+    await page.keyboard.press('ArrowUp');
+  }
+  await until(page, 's.complete');
+});

@@ -10,8 +10,8 @@ import { hitVolume, mixTick, nextKey, type HitSound, type SfxVariants } from '..
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
-import { DOOR, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, STAGES, type Entry, type MapData, type Music, type StageData } from '../data/maps';
-import { DASH, ENEMIES, FOREST, GROUND_Y, HERO, SFX_EVENTS, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, WORLD_WIDTH, ticks, type EnemyKind, type ForestKind, type FoeSfx, type SfxEvent } from '../data/tuning';
+import { DOOR, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, STAGES, type Entry, type MapData, type StageData } from '../data/maps';
+import { DASH, ENEMIES, FOREST, GROUND_Y, HERO, MUSIC, MUSIC_GAIN, SFX_EVENTS, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, WORLD_WIDTH, ticks, type EnemyKind, type ForestKind, type FoeSfx, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
 import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/enemyLogic';
@@ -34,8 +34,6 @@ const REFLECTED_TINT = 0xffe14d;
 const STAGE_SOUNDS = ['storm', ...SFX_EVENTS.a_beam_wind.keys];
 /** 融化的動畫：哪一組圖、第一格畫成多高 */
 export const MELT = { group: 'enemies/void_melt/melt', height: 300 };
-/** 所有的音樂：同時只播一首，換地圖、死亡重來時接著播 */
-export const MUSIC: readonly Music[] = ['sunbeam_dash', 'horn_rush'];
 
 /** 命中時播斬擊那一組音效的招式（裂空刃、旋風刀的斬擊照舊播 hit） */
 const SLASH_HIT_MOVES: readonly Move[] = ['x1', 'x2', 'x3', 'a_slash'];
@@ -852,12 +850,12 @@ export class Stage extends Phaser.Scene {
     return this.enemies.filter((e) => e.logic.state !== EnemyState.Death && e.logic.state !== EnemyState.Gone && e.hittable && !this.waitingBoss(e));
   }
 
-  /** 換成這首音樂，沒給就停掉。已經在播的接著播；停在暫停選單裡、從那裡重來的，在這裡恢復 */
+  /** 換成這首音樂（同時只播一首），沒給就停掉。已經在播的接著播；停在暫停選單裡、從那裡重來的，在這裡恢復 */
   private playMusic(key: Music | undefined) {
     for (const other of MUSIC) if (other !== key) this.sound.removeByKey(other);
     if (!key) return;
     const now = this.sound.get(key);
-    if (!now) this.sound.add(key, { loop: true, volume: SOUND.musicGain }).play();
+    if (!now) this.sound.add(key, { loop: true, volume: MUSIC_GAIN[key] }).play();
     else if (now.isPaused) now.resume();
   }
 

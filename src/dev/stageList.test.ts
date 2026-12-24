@@ -29,8 +29,9 @@ describe('從頭目前面開始', () => {
 
   test('清單裡有頭目的那一張多一項', () => {
     const forest = stageList().filter((o) => o.entry.stage === 'forest-1');
-    expect(forest.map((o) => o.label)).toEqual(['邂逅之森 第 1 張', '邂逅之森 第 2 張', '邂逅之森 第 3 張', '邂逅之森 BOSS 戰']);
+    expect(forest.map((o) => o.label)).toEqual(['邂逅之森 第一關 第 1 張', '邂逅之森 第一關 第 2 張', '邂逅之森 第一關 第 3 張', '邂逅之森 第一關 BOSS 戰']);
     expect(forest[3].entry).toEqual(boss);
+    expect(stageList().filter((o) => o.entry.stage === 'forest-2').map((o) => o.label)).toEqual(['邂逅之森 第二關 第 1 張', '邂逅之森 第二關 第 2 張', '邂逅之森 第二關 第 3 張', '邂逅之森 第二關 BOSS 戰']);
   });
 });
 

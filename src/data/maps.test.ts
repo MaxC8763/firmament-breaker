@@ -70,8 +70,37 @@ describe('地圖資料', () => {
     ]);
   });
 
-  test('頭目在場地裡，場地裡沒有平台，入口在場地外', () => {
-    const { arena, enemies, platforms } = STAGES['forest-1'].maps[2];
+  test('邂逅之森第二關：平台、敵人（含異空柱與擬體）、道具照關卡設計；背景與音樂和第一關相同', () => {
+    const { maps, music } = STAGES['forest-2'];
+    const layout = maps.map((m) => ({
+      platforms: m.platforms.map((p) => [p.x, GROUND_Y - p.top, p.w]),
+      enemies: m.enemies.map((e) => `${e.kind} ${e.x}${e.mimic ? ' 擬體' : ''}`),
+      items: m.items.map((i) => [i.kind, i.x, GROUND_Y - i.y]),
+    }));
+    expect(layout).toEqual([
+      {
+        platforms: [[840, 200, 480], [1680, 400, 240], [2400, 200, 480]],
+        enemies: ['slime 1000', 'void_pillar 1700', 'horned_rabbit 2200', 'slime 2600 擬體', 'void_pillar 3100'],
+        items: [['mp', 1080, 200], ['hp', 2640, 200]],
+      },
+      {
+        platforms: [[600, 200, 240], [1200, 200, 480], [1680, 400, 480], [2640, 200, 240], [2880, 400, 240]],
+        enemies: ['poison_slime 1400', 'void_pillar 1900', 'horned_rabbit 2300 擬體', 'big_slime 2800', 'void_pillar 3200'],
+        items: [['hp', 1800, 400], ['mp', 3000, 400]],
+      },
+      {
+        platforms: [[480, 200, 480], [1200, 400, 240]],
+        enemies: ['void_pillar 1100', 'slime 1400 擬體', 'poison_slime 1700 擬體', 'void_rabbit 3300'],
+        items: [['mp', 720, 200], ['hp', 1320, 400]],
+      },
+    ]);
+    for (const m of maps) expect(m.theme).toEqual(STAGES['forest-1'].maps[0].theme);
+    expect(music).toBe(STAGES['forest-1'].music);
+    expect(maps[2].arena).toEqual({ left: 1920, start: 2200, music: 'distorted_life' });
+  });
+
+  test.each(['forest-1', 'forest-2'] as const)('%s：頭目在場地裡，場地裡沒有平台，入口在場地外', (stage) => {
+    const { arena, enemies, platforms } = STAGES[stage].maps[2];
     const boss = enemies.find((e) => 'boss' in ENEMIES[e.kind])!;
     expect(boss.x).toBeGreaterThan(arena!.start);
     expect(arena!.start).toBeGreaterThan(arena!.left);
