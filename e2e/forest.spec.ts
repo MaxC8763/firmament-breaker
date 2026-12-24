@@ -293,3 +293,98 @@ test('角兔頭目長衝刺：刨地 → 壓低身體衝到牆 → 暈住，這�
   await game(page, 'placeHero(3100)');
   await shootWhen(page, "s.enemies[0].frame.endsWith('charge_05')", 'forest-chief-dizzy');
 });
+
+const BOSS = '?stage=forest-1&map=3&boss=1';
+/** 從頭目前面走進場地，等鏡頭鎖好 */
+async function startFight(page: Page) {
+  await ready(page, BOSS);
+  await page.keyboard.down('ArrowRight');
+  await until(page, "s.fight.state === 'on'");
+  await page.keyboard.up('ArrowRight');
+  await until(page, 's.cameraX === 1920');
+}
+
+test('開戰前：從入口放 A 打不到頭目，頭目站著不動', async ({ page }) => {
+  await ready(page, '?stage=forest-1&map=3');
+  await pressOnce(page, '3', 's.hero.invincible');
+  await pressOnce(page, '1', 's.hero.mp === 300');
+  await page.keyboard.press('a');
+  await until(page, 's.beams.length > 0');
+  await until(page, 's.beams.length === 0');
+  const { enemies, fight } = await state(page);
+  expect(fight).toEqual({ state: 'waiting', name: '' });
+  expect(enemies.find((e: any) => e.kind === 'rabbit_chief')).toMatchObject({ x: 3300, hp: 1800, state: 'Idle' });
+});
+
+test('頭目戰：鏡頭鎖在場地、出現血條；走路、裂空刃、X、暴風圈都過不了左邊的牆，頭目往左衝也撞在同一道牆', async ({ page }) => {
+  await startFight(page);
+  expect(await state(page)).toMatchObject({ fight: { name: '角兔頭目' }, bounds: { left: 1944 }, enemies: [{ kind: 'rabbit_chief' }] });
+  await shoot(page, { path: shotPath('forest-boss') });
+  await pressOnce(page, '3', 's.hero.invincible');
+  await pressOnce(page, '1', 's.hero.mp === 300');
+  // 一路靠左：走到底，再往左放裂空刃、揮劍、放暴風圈
+  await watch(page, `
+    const chief = s.enemies[0];
+    r.hero = Math.min(r.hero ?? Infinity, s.hero.x);
+    r.storm = Math.min(r.storm ?? Infinity, ...s.storms.map((o) => o.x));
+    if (s.storms.length) r.stormed = true;
+    if (chief.frame.endsWith('charge_05')) r.chief = Math.min(r.chief ?? Infinity, chief.x);
+    r.camera = Math.min(r.camera ?? Infinity, s.cameraX);
+  `);
+  await page.keyboard.down('ArrowLeft');
+  await until(page, 's.hero.x <= 1975');
+  await page.keyboard.press('c');
+  await until(page, "s.hero.state === 'Walk' || s.hero.state === 'Idle'");
+  await page.keyboard.up('ArrowLeft');
+  await page.keyboard.press('x');
+  await until(page, "s.hero.move === 'x1' || s.hero.move === null");
+  await until(page, 's.hero.move === null');
+  await page.keyboard.press('d');
+  await untilRec(page, 'r.stormed && r.chief !== undefined');
+  await until(page, 's.storms.length === 0');
+  const r = await rec(page);
+  // 牆在 1944；主角半寬 30、頭目半寬 90
+  expect(r.hero).toBeGreaterThanOrEqual(1974 - 0.1);
+  expect(r.chief).toBeCloseTo(2034, 0);
+  expect(r.storm).toBeGreaterThan(1944);
+  expect(r.camera).toBe(1920);
+});
+
+test('打滿 12 段破甲；打倒後血條消失、鏡頭恢復跟隨、走得回左邊；只剩頭目時門不開', async ({ page }) => {
+  await startFight(page);
+  await pressOnce(page, '3', 's.hero.invincible');
+  await pressOnce(page, '1', 's.hero.mp === 300');
+  expect((await state(page)).doorOpen).toBe(false);
+  await watch(page, `
+    const chief = s.enemies[0];
+    if (chief && chief.armor.left === 0 && chief.state === 'Hurt' && !r.broken) r.broken = { hp: chief.hp, outlined: chief.outlined };
+  `);
+  // 面向頭目放 A：斬擊加劍氣最多 15 段
+  await page.keyboard.press('a');
+  await untilRec(page, 'r.broken');
+  expect((await rec(page)).broken.hp).toBeLessThan(1800);
+  await pressOnce(page, '4', "s.fight.state === 'over'");
+  await until(page, "s.fight.name === '' && s.bounds.left === 24 && s.doorOpen");
+  await game(page, 'placeHero(1000)');
+  await until(page, 's.cameraX < 100 && s.hero.x === 1000');
+});
+
+test('頭目戰死亡：從第 3 張開始的回到入口，從頭目前面開始的回到頭目前面；頭目與場地都重置', async ({ page }) => {
+  await startFight(page);
+  await game(page, 'setHp(1)');
+  await until(page, "s.hero.state === 'Dead'");
+  await until(page, "s.fight.state === 'waiting' && s.hero.x === 2100");
+  expect(await state(page)).toMatchObject({ bounds: { left: 24 }, enemies: [{ kind: 'rabbit_chief', x: 3300, hp: 1800 }], hero: { hp: 1000 } });
+
+  await ready(page, '?stage=forest-1&map=3');
+  await game(page, 'placeHero(2250)');
+  await until(page, "s.fight.state === 'on'");
+  // 沒打的三隻小怪留在場地外面
+  await until(page, 's.cameraX === 1920');
+  const { enemies } = await state(page);
+  expect(enemies).toHaveLength(4);
+  for (const e of enemies.slice(0, 3)) expect(e.x).toBeLessThan(1920);
+  await game(page, 'setHp(1)');
+  await until(page, "s.hero.state === 'Dead'");
+  await until(page, "s.fight.state === 'waiting' && s.hero.x === 240 && s.enemies.length === 4");
+});

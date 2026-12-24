@@ -27,6 +27,8 @@ export interface MapData {
   /** 道具的腳底：放在地面（GROUND_Y）或平台的上緣 */
   items: { kind: 'hp' | 'mp'; x: number; y: number }[];
   theme: Theme;
+  /** 頭目的場地：從 left 到地圖右端，剛好一個畫面寬。主角走到 start 就開戰：左邊封住、鏡頭鎖定，打倒頭目才解除 */
+  arena?: { left: number; start: number };
 }
 
 /** 平台的厚度：畫出來的樣子，也是 ↓＋Z 往下穿時要掉過的距離 */
@@ -150,7 +152,7 @@ const FOREST_1: MapData[] = [
     ],
     theme: FOREST_THEME,
   },
-  // 第 3 張：左半邊短暫熱身，右半邊留空
+  // 第 3 張：左半邊短暫熱身，右半邊是頭目的場地
   {
     platforms: [
       { x: 600, top: LOW, w: 240 },
@@ -160,12 +162,14 @@ const FOREST_1: MapData[] = [
       { kind: 'slime', x: 900 },
       { kind: 'horned_rabbit', x: 1300 },
       { kind: 'poison_slime', x: 1600 },
+      { kind: 'rabbit_chief', x: 3300 },
     ],
     items: [
       { kind: 'hp', x: 1320, y: HIGH },
       { kind: 'mp', x: 700, y: LOW },
     ],
     theme: FOREST_THEME,
+    arena: { left: 1920, start: 2200 },
   },
 ];
 
@@ -191,6 +195,8 @@ export interface Entry {
   map: number;
   hp: number;
   mp: number;
+  /** 從頭目的場地前開始，只有頭目（開發模式的選關用） */
+  boss?: true;
 }
 
 /** 關卡開頭：那一關的第 1 張、HP 全滿、MP 0 */

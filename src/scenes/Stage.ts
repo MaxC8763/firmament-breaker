@@ -11,7 +11,7 @@ import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, t
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { DOOR, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, STAGES, type Entry, type MapData } from '../data/maps';
-import { DASH, ENEMIES, GROUND_Y, HERO, SFX_EVENTS, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WAVE, WORLD_WIDTH, ticks, type SfxEvent } from '../data/tuning';
+import { DASH, ENEMIES, FOREST, GROUND_Y, HERO, SFX_EVENTS, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WAVE, WORLD_WIDTH, ticks, type EnemyKind, type ForestKind, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
 import { contact, EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
@@ -44,6 +44,8 @@ const ITEM_BOX = { x: -32, y: -88, w: 64, h: 88 };
  */
 const BACKDROP = { farScale: 1.45, midScale: 0.7, groundScale: 1.5, platformBoard: 40 };
 
+/** 頭目的血條：畫面上方中央 */
+const BOSS_BAR = { y: 40, w: 800, h: 26 };
 /** HUD 的位置與大小（畫面座標） */
 const HUD = { x: 48, hpY: 40, hpWidth: 480, mpY: 84, mpWidth: 360 };
 
@@ -133,6 +135,9 @@ const TICK_MS = 1000 / TICK_HZ;
 const MAX_DELTA_MS = 100;
 /** 兩端牆的厚度 */
 const WALL = 24;
+const WALL_COLOR = 0x2a2f2b;
+/** 頭目戰開始時，鏡頭滑到場地的時間 */
+const ARENA_PAN_MS = 500;
 
 /** 飛行中的劍氣 */
 export interface Wave {
@@ -225,6 +230,13 @@ export class Stage extends Phaser.Scene {
   private mpText: Phaser.GameObjects.Text;
   /** HUD 上次畫的 HP、MP；沒變就不重畫 */
   private hudShown: string;
+  /** 主角、頭目與發射物能到的左右邊界：平常是地圖兩端的牆，頭目戰時是場地的兩端 */
+  bounds: { left: number; right: number };
+  /** 這張地圖的頭目戰：waiting＝主角還沒走進場地，頭目不行動也打不到；沒有頭目的地圖是 null */
+  fight: { boss: Enemy; state: 'waiting' | 'on' | 'over' } | null;
+  /** 頭目戰時場地左邊的牆 */
+  private gate: Phaser.GameObjects.Graphics;
+  bossName: Phaser.GameObjects.Text;
   private keys: Record<Button, Phaser.Input.Keyboard.Key>;
   /** 還沒累積滿一個 tick 的時間 */
   private elapsed: number;
@@ -266,6 +278,8 @@ export class Stage extends Phaser.Scene {
     this.maxDeltaMs = MAX_DELTA_MS;
     this.dropY = null;
     this.hudShown = '';
+    this.bounds = { left: WALL, right: WORLD_WIDTH - WALL };
+    this.fight = null;
   }
 
   create() {
@@ -287,8 +301,13 @@ export class Stage extends Phaser.Scene {
       const [px, py] = g.pivot ?? [cw / 2, ch];
       return { kind, sprite: this.add.sprite(x, y, 'art', `items/${kind}/${g.frames?.[0]?.file}`).setOrigin(px / cw, py / ch) };
     });
-    this.enemies = map.enemies.map((e, i) => new Enemy(this, manifest, e.kind, e.x, `${e.kind}${i}`));
+    const isBoss = (kind: EnemyKind) => 'boss' in ENEMIES[kind];
+    this.enemies = map.enemies.filter((e) => !this.entry.boss || isBoss(e.kind)).map((e, i) => new Enemy(this, manifest, e.kind, e.x, `${e.kind}${i}`));
+    const boss = map.arena && this.enemies.find((e) => isBoss(e.logic.kind));
+    if (boss) this.fight = { boss, state: 'waiting' };
+    this.gate = this.add.graphics().fillStyle(WALL_COLOR).fillRect(map.arena?.left ?? 0, 0, WALL, GROUND_Y).setVisible(false);
     this.hero = new Hero(this, manifest);
+    if (this.entry.boss) this.hero.setX(map.arena!.start - 100);
     this.hero.logic.hp = this.entry.hp;
     this.hero.logic.mp = this.entry.mp;
     this.hero.show();
@@ -305,6 +324,11 @@ export class Stage extends Phaser.Scene {
     this.hud = this.add.graphics().setScrollFactor(0).setDepth(900);
     this.mpText = this.add
       .text(HUD.x + HUD.mpWidth + 16, HUD.mpY - 6, '', { fontFamily: 'sans-serif', fontSize: '26px', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 5 })
+      .setScrollFactor(0)
+      .setDepth(900);
+    this.bossName = this.add
+      .text(this.scale.width / 2, BOSS_BAR.y + 34, '', { fontFamily: 'sans-serif', fontSize: '30px', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 6 })
+      .setOrigin(0.5, 0)
       .setScrollFactor(0)
       .setDepth(900);
     this.drawHud();
@@ -416,8 +440,11 @@ export class Stage extends Phaser.Scene {
     if (swingSoundDue(this.hero.logic)) this.playEvent('swing');
     // 必殺技施放中：敵人的邏輯、動畫與敵方發射物都停住
     this.frozen = casting(this.hero.logic);
+    this.tickFight();
     const heroBox = this.heroHurtbox();
     const shooters = this.enemies.filter((e) => {
+      // 還沒開戰的頭目站在原地
+      if (this.waitingBoss(e)) return e.step(e.x, false, this.frozen).shoot;
       const reach = e.attackBox();
       return e.step(this.hero.x, this.enemyAttacks && (reach === null || overlaps(reach, heroBox)), this.frozen).shoot && this.enemyAttacks;
     });
@@ -454,11 +481,43 @@ export class Stage extends Phaser.Scene {
     if (hero.logic.wantsRestart) this.leave(nextEntry('death', this.entry, hero.logic)!);
   }
 
+  private waitingBoss = (e: Enemy) => this.fight?.state === 'waiting' && this.fight.boss === e;
+
+  /**
+   * 頭目戰：主角走到 start 就開戰，鏡頭滑到場地鎖住、左邊封起來；頭目 HP 歸零就全部解除。
+   * 還在場地外的敵人留在外面，不會被邊界拉進來
+   */
+  private tickFight() {
+    const { fight } = this;
+    const { arena } = this.map;
+    if (!fight || !arena || fight.state === 'over') return;
+    const camera = this.cameras.main;
+    if (fight.boss.logic.hp === 0) {
+      if (fight.state === 'on') {
+        this.bounds = { left: WALL, right: WORLD_WIDTH - WALL };
+        for (const { body } of [this.hero, ...this.enemies]) body.setBoundsRectangle();
+        this.gate.setVisible(false);
+        camera.startFollow(this.hero, false, 0.15, 0);
+      }
+      fight.state = 'over';
+    } else if (fight.state === 'waiting' && this.hero.x >= arena.start) {
+      fight.state = 'on';
+      this.bounds = { left: arena.left + WALL, right: WORLD_WIDTH - WALL };
+      const rect = (left: number, right: number) => new Phaser.Geom.Rectangle(left, 0, right - left, GROUND_Y);
+      const inside = rect(this.bounds.left, this.bounds.right);
+      const outside = rect(WALL, arena.left);
+      for (const { body, x } of [this.hero, ...this.enemies]) body.setBoundsRectangle(x > this.bounds.left ? inside : outside);
+      this.gate.setVisible(true);
+      camera.stopFollow();
+      camera.pan(arena.left + camera.width / 2, camera.midPoint.y, ARENA_PAN_MS, 'Sine.easeInOut', true);
+    }
+  }
+
   /** 裂空刃從目前的位置往 dir 能突進多遠：不能穿牆、可以穿過敵人，終點不壓在敵人的 body 上 */
   private dashReach(dir: 1 | -1) {
     const x = this.hero.x;
     const bodies = this.enemies.filter((e) => e.logic.state !== EnemyState.Death).map((e) => ({ left: e.body.left, right: e.body.right }));
-    const end = resolveDash({ x, dir, distance: DASH.distance, body: hitboxes.body }, bodies, { left: WALL, right: WORLD_WIDTH - WALL }, DASH.gap);
+    const end = resolveDash({ x, dir, distance: DASH.distance, body: hitboxes.body }, bodies, this.bounds, DASH.gap);
     return Math.abs(end - x);
   }
 
@@ -472,7 +531,7 @@ export class Stage extends Phaser.Scene {
     return {
       hero: this.heroHurtbox(),
       enemies: this.enemies.filter((e) => !e.logic.dying).map((e) => ({ id: e.id, box: e.hurtbox(), vx: e.body.velocity.x })),
-      backRoom: backRoom({ x: hero.x, facing: hero.logic.facing, footY, body: hitboxes.body }, { left: WALL, right: WORLD_WIDTH - WALL }, this.map.platforms),
+      backRoom: backRoom({ x: hero.x, facing: hero.logic.facing, footY, body: hitboxes.body }, this.bounds, this.map.platforms),
     };
   }
 
@@ -549,18 +608,24 @@ export class Stage extends Phaser.Scene {
     }
   }
 
-  /** 左上角的 HP 條（不顯示數字）與 MP 條（數字＋每 100 一條刻度）；MP 不夠時按技能，MP 條閃白兩下 */
+  /** 頭目戰時的頭目；沒在打是 null */
+  get boss() {
+    return this.fight?.state === 'on' ? this.fight.boss.logic : null;
+  }
+
+  /** 頭目戰時上方中央有頭目的名字與血條；左上角的 HP 條（不顯示數字）與 MP 條（數字＋每 100 一條刻度）；MP 不夠時按技能，MP 條閃白兩下 */
   private drawHud() {
     const { hp, mp, mpFlash } = this.hero.logic;
     const flash = mpFlash % 9 >= 5;
-    const key = `${hp}/${mp}/${flash}`;
+    const { boss } = this;
+    const key = `${hp}/${mp}/${flash}/${boss?.hp}`;
     if (key === this.hudShown) return;
     this.hudShown = key;
     const g = this.hud.clear();
-    const bar = (y: number, w: number, h: number, ratio: number, color: number) => {
-      g.fillStyle(0x1b1b1b).fillRect(HUD.x - 4, y - 4, w + 8, h + 8);
-      g.fillStyle(0x4a4a4a).fillRect(HUD.x, y, w, h);
-      g.fillStyle(color).fillRect(HUD.x, y, w * ratio, h);
+    const bar = (y: number, w: number, h: number, ratio: number, color: number, x = HUD.x) => {
+      g.fillStyle(0x1b1b1b).fillRect(x - 4, y - 4, w + 8, h + 8);
+      g.fillStyle(0x4a4a4a).fillRect(x, y, w, h);
+      g.fillStyle(color).fillRect(x, y, w * ratio, h);
     };
     bar(HUD.hpY, HUD.hpWidth, 26, hp / HERO.hpMax, 0xe0464e);
     bar(HUD.mpY, HUD.mpWidth, 18, flash ? 1 : mp / HERO.mpMax, flash ? 0xffffff : 0x3e8ef0);
@@ -570,6 +635,8 @@ export class Stage extends Phaser.Scene {
       g.lineBetween(x, HUD.mpY, x, HUD.mpY + 18);
     }
     this.mpText.setText(`${mp} / ${HERO.mpMax}`);
+    if (boss) bar(BOSS_BAR.y, BOSS_BAR.w, BOSS_BAR.h, boss.hp / ENEMIES[boss.kind].hp, 0xd9822b, (this.scale.width - BOSS_BAR.w) / 2);
+    this.bossName.setText(boss ? FOREST[boss.kind as ForestKind].boss! : '');
   }
 
   /** A 的 cut-in：進度變了才整張重畫並上傳；不在 cut-in 期間藏起來。進度跟著邏輯 tick，暫停時不變、不重畫 */
@@ -725,9 +792,9 @@ export class Stage extends Phaser.Scene {
     return toWorld(hitboxes.projectiles.s_sword, sword.s.x, sword.s.y, Math.cos(sword.sprite.rotation) < 0 ? -1 : 1);
   }
 
-  /** 打得到的雜兵（死亡動畫中、已移除的不算；待死亡的照樣打得到） */
+  /** 打得到的雜兵（死亡動畫中、已移除的、還沒開戰的頭目不算；待死亡的照樣打得到） */
   private targets() {
-    return this.enemies.filter((e) => e.logic.state !== EnemyState.Death && e.logic.state !== EnemyState.Gone);
+    return this.enemies.filter((e) => e.logic.state !== EnemyState.Death && e.logic.state !== EnemyState.Gone && !this.waitingBoss(e));
   }
 
   /** 播單獨一個檔的音效 */
@@ -834,7 +901,7 @@ export class Stage extends Phaser.Scene {
       this.hitAll(s.attack, this.stormArea(s), s.dir, 'd_storm_hit');
       // 已經離開的敵人不算還在被它打：HP 歸零的不用等它消失就能倒下（再碰到會重新算進來）
       for (const e of this.targets()) if (!touches(this.stormArea(s), e.hurtbox())) e.logic.hitBy.delete(s.attack);
-      const room = s.dir > 0 ? WORLD_WIDTH - WALL - r - s.sprite.x : s.sprite.x - WALL - r;
+      const room = s.dir > 0 ? this.bounds.right - r - s.sprite.x : s.sprite.x - this.bounds.left - r;
       s.sprite.x += s.dir * Math.max(0, Math.min(storm.speed / TICK_HZ, room));
       if (++s.age < ticks(storm.lifeMs)) continue;
       s.sprite.destroy();
@@ -905,7 +972,7 @@ export class Stage extends Phaser.Scene {
       ...(this.sword ? [this.swordBox(this.sword)] : []),
     ];
     const mirrors: Area[] = [...(slash && dSlash ? [slash] : []), ...this.storms.map((s) => this.stormArea(s))];
-    const bounds = { left: WALL, right: WORLD_WIDTH - WALL, bottom: GROUND_Y };
+    const bounds = { ...this.bounds, bottom: GROUND_Y };
     this.bullets = this.bullets.filter((b) => {
       const { p, sprite } = b;
       const result = stepProjectile(p, hitboxes.enemies[b.kind].bullet, bounds, heroBox, cuts, this.frozen, mirrors);
@@ -969,7 +1036,7 @@ export class Stage extends Phaser.Scene {
     const top = imageHeight(`ground_top_${ground}`) * BACKDROP.groundScale;
     this.add.tileSprite(0, GROUND_Y, WORLD_WIDTH, top, `ground_top_${ground}`).setOrigin(0).setTileScale(BACKDROP.groundScale);
     this.add.tileSprite(0, GROUND_Y + top, WORLD_WIDTH, height - GROUND_Y - top, `ground_fill_${ground}`).setOrigin(0).setTileScale(BACKDROP.groundScale);
-    const g = this.add.graphics().fillStyle(0x2a2f2b);
+    const g = this.add.graphics().fillStyle(WALL_COLOR);
     g.fillRect(0, 0, WALL, GROUND_Y);
     g.fillRect(WORLD_WIDTH - WALL, 0, WALL, GROUND_Y);
     for (const p of map.platforms) {

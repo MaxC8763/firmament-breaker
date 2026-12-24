@@ -148,6 +148,9 @@ export interface GameState {
   contactHits: number;
   /** 必殺技的靜止中 */
   frozen: boolean;
+  /** 頭目戰：狀態、血條上的名字（沒有血條是空字串）、目前左右能走到哪 */
+  fight: { state: string; name: string } | null;
+  bounds: { left: number; right: number };
 }
 
 declare global {
@@ -430,6 +433,8 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         xMoveLog: [...xMoveLog],
         contactHits: scene.contactHits,
         frozen: scene.frozen,
+        fight: scene.fight && { state: scene.fight.state, name: scene.bossName.text },
+        bounds: scene.bounds,
       };
     },
     // 除錯函式都不回傳值：Playwright 會把 evaluate 的回傳值序列化傳回測試，ScenePlugin 這種大物件要花好幾秒，期間遊戲照跑

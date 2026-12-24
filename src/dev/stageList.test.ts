@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { FIRST_STAGE, levelStart, STAGES } from '../data/maps';
+import { FIRST_STAGE, levelStart } from '../data/maps';
 import { entryFromQuery, stageList } from './stageList';
 
 describe('網址直接進關卡', () => {
@@ -18,10 +18,24 @@ describe('網址直接進關卡', () => {
   );
 });
 
+describe('從頭目前面開始', () => {
+  const boss = { ...levelStart('forest-1'), map: 2, boss: true };
+
+  test('網址加 &boss=1；沒有頭目的地圖不理它', () => {
+    expect(entryFromQuery('?stage=forest-1&map=3&boss=1')).toEqual(boss);
+    expect(entryFromQuery('?stage=forest-1&map=3')).toEqual({ ...levelStart('forest-1'), map: 2 });
+    expect(entryFromQuery('?stage=test&map=2&boss=1')).toEqual({ ...levelStart('test'), map: 1 });
+  });
+
+  test('清單裡有頭目的那一張多一項', () => {
+    const forest = stageList().filter((o) => o.entry.stage === 'forest-1');
+    expect(forest.map((o) => o.label)).toEqual(['邂逅之森 第 1 張', '邂逅之森 第 2 張', '邂逅之森 第 3 張', '邂逅之森 BOSS 戰']);
+    expect(forest[3].entry).toEqual(boss);
+  });
+});
+
 describe('選關清單', () => {
-  test('每一關的每一張小地圖各一項，照關卡資料的順序，HP 全滿、MP 0', () => {
-    const maps = Object.values(STAGES).flatMap((s) => s.maps);
-    expect(stageList()).toHaveLength(maps.length);
+  test('測試關的每一張小地圖各一項，照關卡資料的順序，HP 全滿、MP 0', () => {
     expect(stageList().filter((o) => o.entry.stage === 'test')).toEqual(
       [0, 1, 2].map((map) => ({ label: `測試關 第 ${map + 1} 張`, entry: { ...levelStart('test'), map } })),
     );

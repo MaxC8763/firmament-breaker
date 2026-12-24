@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { DOOR, doorOpen, FIRST_STAGE, levelStart, MAPS, nextEntry, STAGES } from './maps';
-import { GROUND_Y, HERO } from './tuning';
+import { ENEMIES, GROUND_Y, HERO } from './tuning';
 
 describe('關卡流程', () => {
   test('敵人全部 HP 歸零才開門', () => {
@@ -20,6 +20,11 @@ describe('關卡流程', () => {
 
   test('死亡重來：從這張的入口開始，HP／MP 是進入這張地圖時的值', () => {
     expect(nextEntry('death', { stage: 'test', map: 1, hp: 640, mp: 120 }, { hp: 0, mp: 300 })).toEqual({ stage: 'test', map: 1, hp: 640, mp: 120 });
+  });
+
+  test('從頭目前面開始的，死亡後回到頭目前面', () => {
+    const entry = { stage: 'forest-1', map: 2, hp: 1000, mp: 0, boss: true } as const;
+    expect(nextEntry('death', entry, { hp: 0, mp: 50 })).toEqual(entry);
   });
 
   test('從關卡開頭重來：同一關的第 1 張、HP 1000、MP 0', () => {
@@ -59,10 +64,18 @@ describe('地圖資料', () => {
       },
       {
         platforms: [[600, 200, 240], [1080, 400, 480]],
-        enemies: ['slime 900', 'horned_rabbit 1300', 'poison_slime 1600'],
+        enemies: ['slime 900', 'horned_rabbit 1300', 'poison_slime 1600', 'rabbit_chief 3300'],
         items: [['hp', 1320, 400], ['mp', 700, 200]],
       },
     ]);
+  });
+
+  test('頭目在場地裡，場地裡沒有平台，入口在場地外', () => {
+    const { arena, enemies, platforms } = STAGES['forest-1'].maps[2];
+    const boss = enemies.find((e) => 'boss' in ENEMIES[e.kind])!;
+    expect(boss.x).toBeGreaterThan(arena!.start);
+    expect(arena!.start).toBeGreaterThan(arena!.left);
+    for (const p of platforms) expect(p.x + p.w).toBeLessThanOrEqual(arena!.left);
   });
 
   test('正式站從邂逅之森開始', () => {
