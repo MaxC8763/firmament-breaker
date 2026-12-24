@@ -147,16 +147,20 @@ test('大史萊姆重壓：霸體中被打照樣撲出，落在起跳那一刻�
     if (!e) return;
     if (r.from === undefined && e.y < s.groundY - 1) { r.from = e.x; r.hero = s.hero.x; }
     if (r.from !== undefined) r.top = Math.min(r.top ?? Infinity, e.y);
-    if (r.top < s.groundY - 200 && e.y === s.groundY && !r.landed) r.landed = { x: e.x, hp: s.hero.hp, outlined: e.outlined };
+    if (r.top < s.groundY - 200 && e.y === s.groundY && !r.landed) r.landed = { x: e.x, hp: s.hero.hp, outlined: e.outlined, tick: s.tick };
+    if (r.landed) r.slams = s.sounds.giant_slime_body_slam ?? r.slams;
   `);
   await game(page, "spawn('big_slime', 1500)");
   await until(page, "s.enemies[0].state === 'Attack'");
   // 預備中揮一刀：霸體少一段，照樣撲出
   await page.keyboard.press('x');
-  await untilRec(page, 'r.landed');
-  const { hero, landed } = await rec(page);
+  await untilRec(page, 'r.slams');
+  const { hero, landed, slams } = await rec(page);
   expect(Math.abs(landed.x - hero)).toBeLessThanOrEqual(3);
   expect(landed).toMatchObject({ hp: 880, outlined: true });
+  // 撞地聲跟著落地的那一刻，只播一次
+  expect(slams).toHaveLength(1);
+  expect(Math.abs(slams[0] - landed.tick)).toBeLessThanOrEqual(6);
   const [e] = (await state(page)).enemies;
   expect(e.armor.left).toBeLessThan(e.armor.max);
   await game(page, 'placeHero(950)');
