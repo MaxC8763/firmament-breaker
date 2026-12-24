@@ -233,7 +233,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
       if (fill) boxes.fillStyle(color, 0.25).fillPoints(points, true);
     };
     rect(scene.heroHurtbox(), COLOR.hurtbox);
-    for (const e of scene.enemies) rect(e.hurtbox(), COLOR.hurtbox);
+    for (const e of scene.enemies) if (e.hittable) rect(e.hurtbox(), COLOR.hurtbox);
     const attack = scene.heroAttackArea();
     if (attack) area(attack, COLOR.attack, true);
     for (const w of scene.waves) rect(scene.waveBox(w), COLOR.wave, true);

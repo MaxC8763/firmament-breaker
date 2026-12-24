@@ -18,9 +18,10 @@ async function arena(page: Page) {
   await until(page, "s.hero.x === 1200 && s.hero.state === 'Idle'");
 }
 
-/** cond（s＝getState()）成立的那一幀定格截圖，拍完繼續。會換掉前一個 watch，先把要的紀錄讀完 */
-async function shootWhen(page: Page, cond: string, name: string) {
-  await watch(page, `if (!r.frozen && (${cond})) { r.frozen = true; window.__game.pause(); }`);
+/** cond（s＝getState()）成立的那一幀定格截圖，拍完繼續。會換掉前一個 watch，先把要的紀錄讀完。each＝每一幀先跑的程式 */
+async function shootWhen(page: Page, cond: string, name: string, each = '') {
+  await watch(page, `${each}
+    if (!r.frozen && (${cond})) { r.frozen = true; window.__game.pause(); }`);
   await untilRec(page, 'r.frozen');
   await shoot(page, { path: shotPath(name) });
   await resumeGame(page);
@@ -174,4 +175,42 @@ test('異空柱生怪的預告與冒出的樣子', async ({ page }) => {
   await forestPillar(page);
   await shootWhen(page, "s.enemies[0].frame.includes('/spawn/')", 'void-pillar-warning');
   await shootWhen(page, 's.enemies.length === 2', 'void-pillar-spawn');
+});
+
+test('異空角兔的融化突襲：刨地 → 一灘滑到主角腳下 → 竄出扣 150、只扣一次 → 成形時碰到不受傷', async ({ page }) => {
+  await arena(page);
+  await watch(page, `
+    const e = s.enemies[0];
+    if (!e || r.done) return;
+    const f = e.frame.split('/').pop();
+    if (/^(charge|burst)_/.test(f) && (r.frames ??= []).at(-1) !== f) r.frames.push(f);
+    if (/burst_0[0-2]/.test(f)) { r.outlined ||= e.outlined; r.puddleHp = s.hero.hp; }
+    if (/burst_03/.test(f)) r.x ??= e.x;
+    if (/burst_04/.test(f)) r.bottom = e.bodyBottom;
+    if (/burst_05/.test(f) && !r.formed) { r.formed = s.hero.hp; r.min = s.hero.hp; window.__game.placeHero(e.x); }
+    if (r.formed && e.state === 'Attack') r.min = Math.min(r.min, s.hero.hp);
+    if (r.formed && e.state !== 'Attack') { r.done = true; r.sounds = s.sounds; }
+  `);
+  await game(page, "spawn('void_rabbit', 1750)");
+  await untilRec(page, 'r.done');
+  const r = await rec(page);
+  expect(r.frames).toEqual(['charge_00', 'charge_01', 'burst_00', 'burst_01', 'burst_02', 'burst_03', 'burst_04', 'burst_05']);
+  expect(r.x).toBeCloseTo(1200, 0);
+  expect(r).toMatchObject({ outlined: false, puddleHp: 1000, formed: 850, min: 850 });
+  // 竄出那張的畫布比較高，身體的判定框照樣踩在地面
+  expect(r.bottom).toBeCloseTo((await state(page)).groundY, 0);
+  expect(r.sounds.rabbit_chief_paw).toHaveLength(1);
+  expect(r.sounds.large_monster_dash).toHaveLength(2);
+});
+
+test('異空角兔的樣子：刨地、一灘、冒泡、竄到最高、成形，倒下時融化', async ({ page }) => {
+  await arena(page);
+  await pressOnce(page, '3', 's.hero.invincible');
+  await game(page, "spawn('void_rabbit', 1850)");
+  // 沒在出招就把主角擺到牠前方 550 px，引牠突襲
+  const bait = "const c = s.enemies[0]; if (c.state !== 'Attack') window.__game.placeHero(c.x + (c.x < 1900 ? 550 : -550));";
+  for (const [frame, name] of [['charge_01', 'paw'], ['burst_01', 'puddle'], ['burst_02', 'bubble'], ['burst_04', 'burst'], ['burst_05', 'form']])
+    await shootWhen(page, `c.frame.endsWith('${frame}')`, `void-rabbit-${name}`, bait);
+  await page.keyboard.press('4');
+  await shootWhen(page, "s.melts[0]?.frame.endsWith('_01')", 'void-rabbit-melt');
 });

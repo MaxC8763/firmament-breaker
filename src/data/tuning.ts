@@ -252,6 +252,11 @@ export type ForestAttack = { minRange?: number; range: number; everyMs: number; 
    * pawSfx＝預備時換到刨下去那一格的音效，wallSfx＝撞牆的音效
    */
   | { type: 'charge'; speed: number; pawSfx: FoeSfx; wallSfx: FoeSfx; bounce: { px: number; ms: number; height: number } }
+  /**
+   * 融化突襲：預備和長衝刺一樣刨地（pawSfx），接著融化成一灘，貼地用 speed（px/s）滑到融化那一刻主角的位置，之後不追蹤；
+   * 停下冒泡 bubbleMs，再往上竄出 riseMs（riseSfx）。一灘的時候不傷人也打不到；recoverMs 是重新成形，打得到、碰到不受傷
+   */
+  | { type: 'burst'; speed: number; bubbleMs: number; riseMs: number; pawSfx: FoeSfx; riseSfx: FoeSfx }
   /** 吐球：拋物線飛 flyMs，落在主角的位置、至少 minPx 遠，最高點在出手點上方 peak；出手點在腳底前方 muzzleX、上方 muzzleY。damage 是球的傷害 */
   | { type: 'spit'; flyMs: number; peak: number; minPx: number; muzzleX: number; muzzleY: number }
 );
@@ -275,7 +280,9 @@ export interface ForestFoe {
   /** 頭目：血條上顯示的名字 */
   boss?: string;
 }
-export type ForestKind = 'slime' | 'poison_slime' | 'horned_rabbit' | 'big_slime' | 'rabbit_chief';
+export type ForestKind = 'slime' | 'poison_slime' | 'horned_rabbit' | 'big_slime' | 'rabbit_chief' | 'void_rabbit';
+/** 角兔頭目與異空角兔共用的頂角突刺 */
+const CHIEF_STAB: ForestAttack = { type: 'dash', range: 260, everyMs: 2000, windupMs: 400, recoverMs: 500, damage: 80, sfx: 'large_monster_dash', px: 240, ms: 300 };
 export const FOREST: Record<ForestKind, ForestFoe> = {
   /** 史萊姆：X 斬擊一下就倒 */
   slime: {
@@ -309,8 +316,20 @@ export const FOREST: Record<ForestKind, ForestFoe> = {
     gapMs: 1500,
     wakeMs: 1000,
     attacks: [
-      { type: 'dash', range: 260, everyMs: 2000, windupMs: 400, recoverMs: 500, damage: 80, sfx: 'large_monster_dash', px: 240, ms: 300 },
+      CHIEF_STAB,
       { type: 'charge', minRange: 400, range: 2000, everyMs: 4000, windupMs: 800, recoverMs: 1500, damage: 150, sfx: 'large_monster_dash', speed: 900, pawSfx: 'rabbit_chief_paw', wallSfx: 'large_monster_impact', bounce: { px: 90, ms: 250, height: 24 } },
+    ],
+  },
+  /** 異空角兔：刨地之後不衝刺，融化滑到主角腳下再竄出來 */
+  void_rabbit: {
+    boss: '異空角兔',
+    hp: 2000, chaseRange: 2000, armorHits: 14, breakMs: 3000, breakStaggerMs: 1200,
+    hop: { px: 120, height: 50, speed: 160 },
+    gapMs: 1500,
+    wakeMs: 1000,
+    attacks: [
+      CHIEF_STAB,
+      { type: 'burst', minRange: 400, range: 2000, everyMs: 5000, windupMs: 800, recoverMs: 1200, damage: 150, sfx: 'large_monster_dash', speed: 900, bubbleMs: 400, riseMs: 300, pawSfx: 'rabbit_chief_paw', riseSfx: 'large_monster_dash' },
     ],
   },
 };

@@ -3,7 +3,7 @@ import { armorDamage, armored, newArmor, tickArmor, type Armor } from '../combat
 import { canDie, newTarget, type Target } from '../combat/attack';
 import type { ArtFrame, ArtGroup } from '../data/manifest';
 import { ENEMIES, ENEMY, FOREST, GROUND_Y, TICK_HZ, ticks, type EnemyKind, type FoeSfx } from '../data/tuning';
-import { airborne, dizzy, forestAttacking, forestFrame, forestHit, isForest, tickForest, type ForestMove } from './forestLogic';
+import { airborne, forestAttacking, forestFrame, forestHit, harmless, isForest, tickForest, type ForestMove } from './forestLogic';
 import { frameAt } from './heroLogic';
 import { isPillar, tickPillar } from './pillarLogic';
 
@@ -47,6 +47,8 @@ export interface EnemyLogic extends Target {
   charge?: ArtGroup;
   /** 撞牆坐倒之後倒地、甩頭起身的動作 meta；只有頭目有 */
   stun?: ArtGroup;
+  /** 融化突襲的動作 meta；只有異空角兔有 */
+  burst?: ArtGroup;
   /** 出招後經過的 tick */
   attackT: number;
   /** 砲手：主角在射程內經過的 tick，滿了就射；重甲兵：還要幾個 tick 才能再揮；異空柱：距上次生怪經過的 tick */
@@ -116,7 +118,7 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
 export const skinOf = (e: EnemyLogic) => (e.mimic ? `void_${e.kind}` : e.kind);
 
 /** 倒下時融化，不播死亡動作 */
-export const melts = (e: EnemyLogic) => e.mimic;
+export const melts = (e: EnemyLogic) => e.mimic || e.kind === 'void_rabbit';
 
 /**
  * 被打中（damaged＝這一段有造成傷害；命中但不計段是 false）：硬直、往 dir 擊退，正在做的攻擊中斷、砲手的計時重來；
@@ -164,7 +166,7 @@ export const attackFrame = (e: EnemyLogic): ArtFrame | undefined => {
 
 /** 這個 tick 碰到主角會造成多少傷害；attack＝算出招打中（一次攻擊只算一次）。碰到也沒事是 null */
 export function contact(e: EnemyLogic): { damage: number; attack: boolean } | null {
-  if (!enemyHarmful(e) || dizzy(e)) return null;
+  if (!enemyHarmful(e) || harmless(e)) return null;
   const damage = forestHit(e);
   if (damage === null) return { damage: ENEMY.contactDamage, attack: false };
   return e.swingHit ? null : { damage, attack: true };

@@ -33,8 +33,11 @@ function ramp(u) {
   return mix(from, to, (u - a) / (b - a));
 }
 
-/** RGBA 轉成紅黑色，alpha 不變；回傳新的 Buffer。amount＝混入多少（1＝整個換掉），eyes＝紅色的地方當成眼睛 */
-export function toVoid(data, body, { amount = 1, eyes = true } = {}) {
+/**
+ * RGBA 轉成紅黑色，alpha 不變；回傳新的 Buffer。amount＝混入多少（1＝整個換掉），eyes＝紅色的地方當成眼睛，
+ * floor＝alpha 比這個小的當成雜點清掉（霸體的外框會疊很多層，看不見的雜點會變得看得見）
+ */
+export function toVoid(data, body, { amount = 1, eyes = true, floor = 0 } = {}) {
   const out = Buffer.from(data);
   for (let i = 0; i < data.length; i += 4) {
     const rgb = [data[i], data[i + 1], data[i + 2]];
@@ -44,6 +47,7 @@ export function toVoid(data, body, { amount = 1, eyes = true } = {}) {
     const red = eyes ? Math.min(1, Math.max(0, (rgb[0] - Math.max(rgb[1] * 1.5, rgb[2]) - 40) / 80)) : 0;
     const to = mix(rgb, mix(ramp(Math.min(2, u)), EYE, red), amount);
     for (let c = 0; c < 3; c++) out[i + c] = Math.round(to[c]);
+    if (data[i + 3] < floor) out[i + 3] = 0;
   }
   return out;
 }

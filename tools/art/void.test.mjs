@@ -122,6 +122,12 @@ describe('管線產生紅黑色的怪物', () => {
   });
 });
 
+test('自己有圖的那幾組：幾乎透明的雜點清掉，其他像素的 alpha 不變', () => {
+  const px = (a) => [200, 100, 100, a];
+  const out = toVoid(Buffer.from([px(0), px(7), px(15), px(16), px(255)].flat()), 1, { floor: 16 });
+  expect([3, 7, 11, 15, 19].map((i) => out[i])).toEqual([0, 0, 0, 16, 255]);
+});
+
 test('異空柱生得出來的每一種怪物都有紅黑色的圖', () => {
   const kinds = spawnKinds(Object.keys(FOREST).map((kind) => ({ kind })));
   expect(kinds).toContain('slime');

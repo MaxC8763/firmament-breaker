@@ -574,13 +574,13 @@ export class Stage extends Phaser.Scene {
   /** 裂空刃從目前的位置往 dir 能突進多遠：不能穿牆、可以穿過敵人，終點不壓在敵人的 body 上（異空柱不擋路，不算） */
   private dashReach(dir: 1 | -1) {
     const x = this.hero.x;
-    const bodies = this.enemies.filter((e) => e.logic.state !== EnemyState.Death && !isPillar(e.logic)).map((e) => ({ left: e.body.left, right: e.body.right }));
+    const bodies = this.enemies.filter((e) => e.logic.state !== EnemyState.Death && e.hittable && !isPillar(e.logic)).map((e) => ({ left: e.body.left, right: e.body.right }));
     const end = resolveDash({ x, dir, distance: DASH.distance, body: hitboxes.body }, bodies, this.bounds, DASH.gap);
     return Math.abs(end - x);
   }
 
   /**
-   * X 出招期間的周遭：主角的 hurtbox；會擋主角的敵人（待死亡的不會再造成碰撞傷害、異空柱不擋路，都不算；硬直中的照算），速度是上一個 tick 交給物理的；
+   * X 出招期間的周遭：主角的 hurtbox；會擋主角的敵人（待死亡的不會再造成碰撞傷害、融化成一灘的與異空柱不擋路，都不算；硬直中的照算），速度是上一個 tick 交給物理的；
    * 往後最多能退多少（世界邊界，站著時再看腳下的平台）
    */
   private xSpace(): XSpace {
@@ -588,7 +588,7 @@ export class Stage extends Phaser.Scene {
     const footY = hero.body.blocked.down ? hero.body.bottom : null;
     return {
       hero: this.heroHurtbox(),
-      enemies: this.enemies.filter((e) => !e.logic.dying && !isPillar(e.logic)).map((e) => ({ id: e.id, box: e.hurtbox(), vx: e.body.velocity.x })),
+      enemies: this.enemies.filter((e) => !e.logic.dying && e.hittable && !isPillar(e.logic)).map((e) => ({ id: e.id, box: e.hurtbox(), vx: e.body.velocity.x })),
       backRoom: backRoom({ x: hero.x, facing: hero.logic.facing, footY, body: hitboxes.body }, this.bounds, this.map.platforms),
     };
   }
@@ -847,9 +847,9 @@ export class Stage extends Phaser.Scene {
     return toWorld(hitboxes.projectiles.s_sword, sword.s.x, sword.s.y, Math.cos(sword.sprite.rotation) < 0 ? -1 : 1);
   }
 
-  /** 打得到的雜兵（死亡動畫中、已移除的、還沒開戰的頭目不算；待死亡的照樣打得到） */
+  /** 打得到的雜兵（死亡動畫中、已移除的、融化成一灘的、還沒開戰的頭目不算；待死亡的照樣打得到） */
   private targets() {
-    return this.enemies.filter((e) => e.logic.state !== EnemyState.Death && e.logic.state !== EnemyState.Gone && !this.waitingBoss(e));
+    return this.enemies.filter((e) => e.logic.state !== EnemyState.Death && e.logic.state !== EnemyState.Gone && e.hittable && !this.waitingBoss(e));
   }
 
   /** 換成這首音樂，沒給就停掉。已經在播的接著播；停在暫停選單裡、從那裡重來的，在這裡恢復 */

@@ -114,7 +114,7 @@ export async function buildArt({ placeholderDir, exportDir, buildDir, log = cons
           ...measure(data, w, h, pivot?.[1]),
         };
       };
-      await put(group, key, body === null ? own : toVoid(own, body));
+      await put(group, key, body === null ? own : toVoid(own, body, { floor: 16 }));
       const file = key.slice(group.length + 1);
       for (const v of derived) if (v.meta.frames.some((f) => f.file === file)) await put(v.group, `${v.group}/${file}`, toVoid(own, v.body));
     }

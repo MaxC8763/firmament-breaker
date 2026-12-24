@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { armored } from '../combat/armor';
 import { toWorld } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
-import type { Manifest } from '../data/manifest';
+import type { ArtGroup, Manifest } from '../data/manifest';
 import { ARMOR_FX, ENEMIES, ENEMY, GRAVITY, GROUND_Y, ticks, type EnemyKind } from '../data/tuning';
 import type { Stage } from '../scenes/Stage';
 import { airborne, attackAction, bounceLift, hopView, hurtRect, starTicks } from './forestLogic';
@@ -45,8 +45,10 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private readonly stars: Phaser.GameObjects.Star[];
   /** 移動動作每一格的檔名：森林怪物的小跳由邏輯指定顯示哪一格 */
   private readonly moveFiles: string[];
-  /** 身體在畫布上的位置、腳底在畫布上的高度：小跳把圖往上移時用 */
-  private readonly rest: { offsetX: number; offsetY: number; originY: number; canvasH: number };
+  /** 每個動作的畫布（融化突襲的比較高） */
+  private readonly group: (action: string) => ArtGroup;
+  /** 現在的定位點是照哪一個動作的畫布擺的 */
+  private placed: ArtGroup;
   /** 小跳讓圖離地多高；判定框留在地面 */
   lift = 0;
   /** 從哪一根異空柱生出來的 */
@@ -66,6 +68,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     const death = group('death');
     this.logic = newEnemy(kind, x, holdTicks((death.frames ?? []).map((f) => f.hold), death.fps), group('attack'), group('charge'), group('dizzy'));
     this.logic.mimic = mimic;
+    this.logic.burst = group('burst');
 
     this.stars = Array.from({ length: this.logic.stun ? STARS.count : 0 }, () =>
       scene.add.star(x, GROUND_Y, 5, 13, 28, 0xffe14d).setStrokeStyle(4, 0x2a1a4a).setVisible(false),
@@ -76,7 +79,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.setOrigin(px / cw, py / ch);
     const box = hitboxes.enemies[kind].body;
     this.body.setSize(box.w, box.h, false).setOffset(px + box.x, py + box.y);
-    this.rest = { offsetX: px + box.x, offsetY: py + box.y, originY: py / ch, canvasH: ch };
+    this.group = group;
+    this.placed = idle;
     this.moveFiles = (group('move')?.frames ?? []).map((f) => f.file);
     this.body.setCollideWorldBounds(true);
     this.body.setGravityY(GRAVITY);
@@ -107,9 +111,14 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     return out;
   }
 
+  /** 現在打不打得到：融化成一灘時打不到 */
+  get hittable() {
+    return hurtRect(this.logic) !== null;
+  }
+
   /** 被打的範圍（世界座標） */
   hurtbox() {
-    return toWorld(hurtRect(this.logic), this.x, this.y, this.logic.facing);
+    return toWorld(hurtRect(this.logic) ?? hitboxes.enemies[this.logic.kind].hurtbox, this.x, this.y, this.logic.facing);
   }
 
   /** 重甲兵揮擊的範圍（世界座標）：身體前緣往前；其他雜兵是 null */
@@ -142,21 +151,27 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     }
   }
 
-  /** 圖往上移 lift px：定位點往下移多少，body 就跟著補多少，判定框才會留在原地 */
-  private setLift(lift: number) {
-    if (lift === this.lift) return;
+  /** 照動作的畫布擺定位點，圖往上移 lift px：定位點往下移多少，body 就跟著補多少，判定框才會留在原地 */
+  private place(lift: number, g: ArtGroup) {
+    if (lift === this.lift && g.canvas[1] === this.placed.canvas[1]) return;
     this.lift = lift;
-    this.setOrigin(this.originX, this.rest.originY + lift / this.rest.canvasH);
-    this.body.setOffset(this.rest.offsetX, this.rest.offsetY + lift);
+    this.placed = g;
+    const [cw, ch] = g.canvas;
+    const [px, py] = g.pivot!;
+    const { body } = hitboxes.enemies[this.logic.kind];
+    this.setOrigin(px / cw, (py + lift) / ch);
+    this.body.setOffset(px + body.x, py + body.y + lift);
   }
 
   show() {
     this.setFlipX(this.logic.facing < 0);
     const hop = hopView(this.logic);
-    this.setLift(hop?.lift ?? bounceLift(this.logic));
+    const lift = hop?.lift ?? bounceLift(this.logic);
     // 靜止中動畫停在目前這一格
-    if (this.logic.frozen) this.anims.pause();
-    else {
+    if (this.logic.frozen) {
+      this.anims.pause();
+      this.place(lift, this.placed);
+    } else {
       this.anims.resume();
       // 出招與小跳的格由邏輯指定，其他動作照動畫播
       const idlePillar = isPillar(this.logic) && this.logic.state === EnemyState.Idle;
@@ -170,6 +185,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
         // 只播一次的動作（受擊）播完就停在最後一張；play 不擋的話會從頭重播
         this.play(key, true);
       }
+      this.place(lift, this.group(action));
     }
     if (isPillar(this.logic) && this.logic.state === EnemyState.Death) this.setAlpha(Math.min(1, this.logic.ticks / ticks(STUMP_FADE_MS)));
     const flash = this.flashColor;
@@ -191,9 +207,9 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     });
   }
 
-  /** 有霸體（含打破時的閃光）、還沒被打倒才有外框；跟著身體的位置、翻面與目前這一格的輪廓 */
+  /** 有霸體（含打破時的閃光）、還沒被打倒、打得到的時候才有外框；跟著身體的位置、翻面與目前這一格的輪廓 */
   private drawOutline() {
-    const shown = (armored(this.logic.armor) || this.breakTicks > 0) && !this.logic.dying;
+    const shown = (armored(this.logic.armor) || this.breakTicks > 0) && !this.logic.dying && this.hittable;
     this.outline.forEach((o, i) => {
       o.setVisible(shown);
       if (!shown) return;
