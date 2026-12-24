@@ -1,4 +1,4 @@
-// 把 1x 單張打包成一張 atlas（Phaser 的 JSON Hash 格式）：每張先裁掉全透明的邊，記下裁切前的原始尺寸
+// 把 1x 單張打包成 atlas（Phaser 的 JSON Hash 格式）：每張先裁掉全透明的邊，記下裁切前的原始尺寸
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -24,15 +24,14 @@ export function pack(sizes, width) {
   return { pos, height: y + rowH + PAD };
 }
 
-/** 讀 manifest 列出的 1x 圖，寫出 <outDir>/atlas.png 與 atlas.json；key 和 manifest 的 images 相同 */
-export async function packAtlas(manifest, oneXDir, outDir) {
-  const keys = Object.keys(manifest.images);
+/** 把 keys 這幾張 1x 圖寫成 <outDir>/<name>.png 與 <name>.json；key 和 manifest 的 images 相同 */
+export async function packAtlas(manifest, oneXDir, outDir, name, keys) {
   const rects = keys.map((k) => {
     const [x0, y0, x1, y1] = manifest.images[k].trim ?? [0, 0, 1, 1];
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   });
   const width = WIDTHS.find((w) => pack(rects, w).height <= w);
-  if (!width) throw new Error(`圖太多，atlas 超過 ${WIDTHS.at(-1)}×${WIDTHS.at(-1)}；要拆成多張 atlas`);
+  if (!width) throw new Error(`圖太多，${name} 超過 ${WIDTHS.at(-1)}×${WIDTHS.at(-1)}；要再拆一張 atlas`);
   const { pos, height } = pack(rects, width);
 
   const frames = {};
@@ -57,8 +56,8 @@ export async function packAtlas(manifest, oneXDir, outDir) {
   await sharp({ create: { width, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
     .composite(layers)
     .png()
-    .toFile(path.join(outDir, 'atlas.png'));
-  const json = { frames, meta: { image: 'atlas.png', size: { w: width, h: height }, scale: '1' } };
-  writeFileSync(path.join(outDir, 'atlas.json'), JSON.stringify(json, null, 1) + '\n');
+    .toFile(path.join(outDir, `${name}.png`));
+  const json = { frames, meta: { image: `${name}.png`, size: { w: width, h: height }, scale: '1' } };
+  writeFileSync(path.join(outDir, `${name}.json`), JSON.stringify(json, null, 1) + '\n');
   return json;
 }

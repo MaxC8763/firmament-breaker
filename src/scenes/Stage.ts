@@ -871,7 +871,7 @@ export class Stage extends Phaser.Scene {
     const { muzzleX, muzzleY, bulletSpeed } = ENEMIES.gunner;
     const dir = e.logic.facing;
     const p: Projectile = { x: e.x + dir * muzzleX, y: e.y - muzzleY, vx: (dir * bulletSpeed) / TICK_HZ, damage: ENEMIES.gunner.bulletDamage };
-    this.bullets.push({ p, sprite: this.add.sprite(p.x, p.y, 'art').play('enemies/gunner/bullet') });
+    this.bullets.push({ p, sprite: this.add.sprite(p.x, p.y, 'foes').play('enemies/gunner/bullet') });
     this.sfx('gunner_shot');
   }
 
