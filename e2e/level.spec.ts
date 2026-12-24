@@ -277,14 +277,14 @@ test('霸體的外框：有霸體的敵人才有，破甲後消失、回復時�
   expect(dead.some(Boolean)).toBe(false);
 });
 
-/** 從重甲兵破甲的那個 tick 起，逐 tick 記下看得到的樣子與破甲音效；act 是破甲之前每幀要做的事 */
-async function breakLog(page: Page, act: string) {
+/** 從這種敵人破甲的那個 tick 起，逐 tick 記下看得到的樣子與破甲音效；act 是破甲之前每幀要做的事 */
+async function breakLog(page: Page, act: string, kind = 'heavy') {
   await pressOnce(page, '3', 's.hero.invincible');
   await game(page, 'enemyAttacks(false)');
   await game(page, 'oneTickPerFrame(true)');
   await watch(page, `
     const press = (key, code, keyCode) => { for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { key, code, keyCode })); };
-    const h = s.enemies.find((e) => e.kind === 'heavy');
+    const h = s.enemies.find((e) => e.kind === '${kind}');
     if (!h || r.done) return;
     if (h.armor.broken === 0 && !r.log) { ${act}; return; }
     r.log ??= [];
@@ -317,15 +317,23 @@ test('打破霸體：整隻閃黃時外框還在，閃完的那一刻外框消�
 });
 
 test('必殺技的靜止中打破霸體：閃黃不會被之後的命中蓋成白色，外框消失與音效照播，姿勢不變', async ({ page }) => {
-  await game(page, 'enter(2, 1000, 300)');
-  await until(page, 's.map === 2');
+  // 這張圖沒有別的霸體怪：破甲音效只會有一聲
+  await game(page, 'enter(1, 1000, 300)');
+  await until(page, 's.map === 1');
+  // 用 HP 夠多的角兔頭目，破甲之後還要撐得住劍氣；先用 X 削到剩 8 段，施放中破甲後才留得下足夠的 tick
+  await game(page, "spawn('rabbit_chief', 2800)");
   // 長條劍氣每 60 ms 打一下：閃黃的 9 個 tick 裡一定會再被打中
   const { log, at, sounds } = await breakLog(page, `
     if (!r.cast && s.hero.state === 'Idle' && !s.hero.move) {
-      window.__game.placeHero(h.x - 400);
-      if (Math.abs(s.hero.x - h.x + 400) < 10) { r.cast = true; press('a', 'KeyA', 65); }
+      const chip = h.armor.left > 8;
+      const gap = chip ? 240 : 400;
+      window.__game.placeHero(h.x - gap);
+      if (Math.abs(s.hero.x - h.x + gap) < 10) {
+        if (chip) press('x', 'KeyX', 88);
+        else { r.cast = true; press('a', 'KeyA', 65); }
+      }
     }
-  `);
+  `, 'rabbit_chief');
   for (let n = 0; n < FLASH; n++) expect(at(n), `第 ${n} tick`).toMatchObject({ outlined: true, flash: ARMOR_FX.color });
   expect(at(FLASH).outlined).toBe(false);
   expect(sounds).toEqual([FLASH]);
