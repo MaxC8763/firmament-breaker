@@ -9,6 +9,7 @@ import { handPoint, newSword, stepSword, type Sword } from '../combat/sword';
 import { hitVolume, mixTick, nextKey, type HitSound, type SfxVariants } from '../combat/sfx';
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
+import { DIALOGUE, type DialogueId } from '../data/dialogue';
 import type { Manifest } from '../data/manifest';
 import { DOOR, doorOpen, levelStart, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, type Entry, type MapData, type StageData } from '../data/maps';
 import { DASH, ENEMIES, FOREST, GROUND_Y, HERO, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, WORLD_WIDTH, ticks, type EnemyKind, type ForestKind, type FoeSfx, type Music, type SfxEvent } from '../data/tuning';
@@ -20,7 +21,8 @@ import { isPillar, maySpawn, spawnKinds } from '../entities/pillarLogic';
 import { Hero } from '../entities/Hero';
 import { activeFrame, casting, cutinProgress, eatItem, HeroState, hurtHero, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
 import { noButtons, type Button, type InputFrame } from '../input/input';
-import { saveClear } from '../save';
+import { cleared, saveClear } from '../save';
+import type { Dialogue, DialogueData } from './Dialogue';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
 
 const HITBOXES = hitboxes as unknown as HitboxData;
@@ -193,12 +195,16 @@ export function playMusic({ sound }: Phaser.Scene, key: Music | undefined) {
 
 /** 記在 registry：開發模式從網址或選關清單進的關卡，過關不記進度。從大地圖進關卡時關掉 */
 export const PRACTICE_KEY = 'practice';
+/** 這次開遊戲播過的對話：死亡重來、從關卡開頭重來都不重播 */
+const played = new Set<DialogueId>();
 
 export class Stage extends Phaser.Scene {
   /** 這張地圖和進入時的 HP／MP（死亡重來用） */
   entry: Entry;
   /** 走進最後一張的門：關卡停住，等按 Z 回大地圖（測試關是再玩一次） */
   complete: boolean;
+  /** 對話中：關卡停住。over＝對話剛結束，下一幀接著做 then */
+  private talking: { over: boolean; then: () => void } | null;
   hero: Hero;
   enemies: Enemy[];
   /** 這張地圖的異空柱生得出哪些怪 */
@@ -287,6 +293,7 @@ export class Stage extends Phaser.Scene {
   init(entry: Entry) {
     this.entry = entry;
     this.complete = false;
+    this.talking = null;
     this.doorShown = null;
     this.elapsed = 0;
     this.pressed = noButtons();
@@ -388,6 +395,7 @@ export class Stage extends Phaser.Scene {
 
     // Esc：暫停選單疊在關卡上面、關卡停住。關卡停住時鍵盤外掛會把按著的鍵都放開；恢復時丟掉累積的時間與剛按下的鍵，不會一次補跑好幾個 tick
     onKey(this, Phaser.Input.Keyboard.KeyCodes.ESC, () => {
+      if (this.talking) return (this.scene.get('Dialogue') as Dialogue).skip();
       if (this.complete || this.restarting) return;
       this.scene.launch('Pause');
       this.scene.pause();
@@ -409,7 +417,10 @@ export class Stage extends Phaser.Scene {
       this.events.off(Phaser.Scenes.Events.RESUME, onResume);
       for (const key of STAGE_SOUNDS) this.sound.removeByKey(key);
       this.textures.remove(CUTIN_TEXTURE);
+      this.scene.stop('Dialogue');
     });
+
+    if (this.entry.stage === 'forest-1' && this.entry.map === 0) this.talk('forest1', () => {});
 
     if (import.meta.env.DEV) installDevTools(this, manifest);
 
@@ -417,7 +428,39 @@ export class Stage extends Phaser.Scene {
     document.body.dataset.game = 'ready';
   }
 
+  /**
+   * 播一段對話，播完做 then。還沒打過這一關、這次開遊戲也沒播過才播，不然直接做 then。
+   * 不用 scene.pause()：那會連音樂一起停。風聲與 HUD 在對話中收起來
+   */
+  private talk(id: DialogueId, then: () => void) {
+    if (this.registry.get(PRACTICE_KEY) || played.has(id) || cleared().includes(this.entry.stage)) return then();
+    played.add(id);
+    const winds = STAGE_SOUNDS.flatMap((key) => this.sound.getAll(key)).filter((s) => !s.pendingRemove);
+    const hud = [this.hud, this.mpText, this.bossName];
+    winds.forEach((s) => s.pause());
+    hud.forEach((o) => o.setVisible(false));
+    const talking = {
+      over: false,
+      then: () => {
+        winds.forEach((s) => s.pendingRemove || s.resume());
+        hud.forEach((o) => o.setVisible(true));
+        then();
+      },
+    };
+    this.talking = talking;
+    this.scene.launch('Dialogue', { lines: DIALOGUE[id], done: () => void (talking.over = true) } satisfies DialogueData);
+  }
+
   update(_time: number, delta: number) {
+    if (this.talking) {
+      if (!this.talking.over) return;
+      // 對話中按過的鍵、累積的時間都不算：結束對話的那一下不會變成跳躍
+      const { then } = this.talking;
+      this.talking = null;
+      this.elapsed = 0;
+      this.pressed = noButtons();
+      return then();
+    }
     // 關卡完成：關卡停住，按 Z 回大地圖；測試關不在大地圖上，從關卡開頭再玩一次
     if (this.complete) {
       if (!this.pressed.jump || this.restarting) return;
@@ -433,7 +476,7 @@ export class Stage extends Phaser.Scene {
     for (const b of Object.keys(KEYS) as Button[]) held[b] = this.keys[b].isDown;
 
     this.elapsed += Math.min(delta, this.maxDeltaMs);
-    while (this.elapsed >= TICK_MS && !this.restarting && !this.complete) {
+    while (this.elapsed >= TICK_MS && !this.restarting && !this.complete && !this.talking) {
       this.elapsed -= TICK_MS;
       if (this.hitstop > 0) {
         this.hitstop--;

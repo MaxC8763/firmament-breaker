@@ -10,6 +10,7 @@ import type { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { shadowOf } from '../entities/slimeKing';
 import { cutinProgress, heroView, HeroState, phaseOf, type Attack, type XMoveStats } from '../entities/heroLogic';
+import type { Dialogue } from '../scenes/Dialogue';
 import { CREDITS_KEY } from '../scenes/Pause';
 import { CUTIN_TEXTURE, FLASH_FRAME, HIT_EVENT, MELT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
 import type { WorldMap } from '../scenes/WorldMap';
@@ -133,6 +134,8 @@ export interface GameState {
   doorOpen: boolean;
   /** 關卡完成畫面 */
   complete: boolean;
+  /** 對話中正在顯示的那一句；沒有是 null */
+  dialogue: { text: string; face: string } | null;
   /** 暫停選單開著，關卡停住 */
   paused: boolean;
   /** 暫停選單的 Credits 開著時顯示的每一行；沒開是 null */
@@ -487,6 +490,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         frozen: scene.frozen,
         fight: scene.fight && { state: scene.fight.state, name: scene.bossName.text },
         bounds: scene.bounds,
+        dialogue: scene.scene.isActive('Dialogue') ? { ...(scene.scene.get('Dialogue') as Dialogue).line } : null,
         shaking: scene.cameras.main.shakeEffect.isRunning,
         worldMap: null,
       };
