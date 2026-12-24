@@ -9,7 +9,7 @@ import { handPoint, newSword, stepSword, type Sword } from '../combat/sword';
 import { hitVolume, mixTick, nextKey, type HitSound, type SfxVariants } from '../combat/sfx';
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
-import { DIALOGUE, type DialogueId } from '../data/dialogue';
+import { DIALOGUE, STAGE_TALK, type DialogueId } from '../data/dialogue';
 import type { Manifest } from '../data/manifest';
 import { DOOR, doorOpen, levelStart, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, type Entry, type MapData, type StageData } from '../data/maps';
 import { DASH, ENEMIES, FOREST, GROUND_Y, HERO, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, WORLD_WIDTH, ticks, type EnemyKind, type ForestKind, type FoeSfx, type Music, type SfxEvent } from '../data/tuning';
@@ -420,7 +420,7 @@ export class Stage extends Phaser.Scene {
       this.scene.stop('Dialogue');
     });
 
-    if (this.entry.stage === 'forest-1' && this.entry.map === 0) this.talk('forest1', () => {});
+    if (this.entry.map === 0) this.talk('enter');
 
     if (import.meta.env.DEV) installDevTools(this, manifest);
 
@@ -429,11 +429,12 @@ export class Stage extends Phaser.Scene {
   }
 
   /**
-   * 播一段對話，播完做 then。還沒打過這一關、這次開遊戲也沒播過才播，不然直接做 then。
+   * 這一關在這個時機有對話就播，播完做 then；回傳有沒有播。還沒打過這一關、這次開遊戲也沒播過才播，不然就不播。
    * 不用 scene.pause()：那會連音樂一起停。風聲與 HUD 在對話中收起來
    */
-  private talk(id: DialogueId, then: () => void) {
-    if (this.registry.get(PRACTICE_KEY) || played.has(id) || cleared().includes(this.entry.stage)) return then();
+  private talk(when: 'enter' | 'boss' | 'clear', then: () => void = () => {}): boolean {
+    const id = STAGE_TALK[this.entry.stage]?.[when];
+    if (!id || this.registry.get(PRACTICE_KEY) || played.has(id) || cleared().includes(this.entry.stage)) return false;
     played.add(id);
     const winds = STAGE_SOUNDS.flatMap((key) => this.sound.getAll(key)).filter((s) => !s.pendingRemove);
     const hud = [this.hud, this.mpText, this.bossName];
@@ -449,10 +450,13 @@ export class Stage extends Phaser.Scene {
     };
     this.talking = talking;
     this.scene.launch('Dialogue', { lines: DIALOGUE[id], done: () => void (talking.over = true) } satisfies DialogueData);
+    return true;
   }
 
   update(_time: number, delta: number) {
     if (this.talking) {
+      // 待機的動畫照播：外框要跟著換到同一格
+      for (const e of this.enemies) e.show();
       if (!this.talking.over) return;
       // 對話中按過的鍵、累積的時間都不算：結束對話的那一下不會變成跳躍
       const { then } = this.talking;
@@ -617,6 +621,10 @@ export class Stage extends Phaser.Scene {
       }
       fight.state = 'over';
     } else if (fight.state === 'waiting' && this.hero.x >= arena.start) {
+      camera.stopFollow();
+      camera.pan(arena.left + camera.width / 2, camera.midPoint.y, ARENA_PAN_MS, 'Sine.easeInOut', true);
+      // 看著頭目說完話，下一個 tick 才開戰
+      if (this.talk('boss')) return;
       fight.state = 'on';
       const { logic } = fight.boss;
       if (isForest(logic.kind)) logic.cool = openingCool(logic.kind);
@@ -627,8 +635,6 @@ export class Stage extends Phaser.Scene {
       const outside = rect(WALL, arena.left);
       for (const { body, x } of [this.hero, ...this.enemies]) body.setBoundsRectangle(x > this.bounds.left ? inside : outside);
       this.gate.setVisible(true);
-      camera.stopFollow();
-      camera.pan(arena.left + camera.width / 2, camera.midPoint.y, ARENA_PAN_MS, 'Sine.easeInOut', true);
     }
   }
 
@@ -678,9 +684,15 @@ export class Stage extends Phaser.Scene {
   }
 
   /** 關卡完成：記進度，關卡停住，畫面中央顯示完成與接下來按什麼 */
+  /** 走進最後一張的門：當下就存檔；第一次打完有話要說的，說完才顯示關卡完成 */
   private finish() {
-    this.complete = true;
+    const talking = this.talk('clear', () => this.showComplete());
     if (!this.registry.get(PRACTICE_KEY)) saveClear(this.entry.stage);
+    if (!talking) this.showComplete();
+  }
+
+  private showComplete() {
+    this.complete = true;
     // 之後不再跑 tick，風聲連同淡出中的一起清掉
     for (const key of STAGE_SOUNDS) this.sound.removeByKey(key);
     const { width, height } = this.scale;

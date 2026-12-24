@@ -1,5 +1,7 @@
 // 劇情對話：每段照順序播，一句一個表情。說話的都是小悠
 
+import type { StageId } from './maps';
+
 /** 立繪的表情：assets/portraits/ 的 yuu_<表情> */
 export type Face = 'normal' | 'talk' | 'happy' | 'serious' | 'uncomfortable';
 export interface Line {
@@ -16,5 +18,30 @@ export const DIALOGUE = {
     { text: '「連史萊姆和角兔都這麼凶。好麻煩……」', face: 'uncomfortable' },
     { text: '「全部清乾淨，就能睡了吧。」', face: 'talk' },
   ],
+  /** 進第二關 */
+  forest2: [
+    { text: '「這種紅黑色的柱子，以前沒有吧。」', face: 'normal' },
+    { text: '「還會做假的史萊姆……學得真不像。」', face: 'talk' },
+    { text: '「不打碎就會一直冒出來。好麻煩……」', face: 'uncomfortable' },
+  ],
+  /** 史萊姆王開戰前 */
+  king: [
+    { text: '「……好大。」', face: 'normal' },
+    { text: '「牠把柱子吞下去了？」', face: 'talk' },
+    { text: '「很難受吧。馬上就結束了。」', face: 'serious' },
+  ],
+  /** 第一次打完第三關 */
+  forestEnd: [
+    { text: '「森林安靜了。」', face: 'happy' },
+    { text: '「……光斬，你怎麼還在鬧？」', face: 'uncomfortable' },
+    { text: '「東邊？」', face: 'talk' },
+    { text: '「好麻煩……早點弄完，早點睡。」', face: 'normal' },
+  ],
 } satisfies Record<string, Line[]>;
 export type DialogueId = keyof typeof DIALOGUE;
+/** 每一關什麼時候播哪一段：進關卡、頭目開戰前、打完 */
+export const STAGE_TALK: Partial<Record<StageId, Partial<Record<'enter' | 'boss' | 'clear', DialogueId>>>> = {
+  'forest-1': { enter: 'forest1' },
+  'forest-2': { enter: 'forest2' },
+  'forest-3': { boss: 'king', clear: 'forestEnd' },
+};
