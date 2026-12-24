@@ -231,6 +231,9 @@ export const ENEMY = {
  */
 export const ARMOR_FX = { color: 0xffe45c, outlinePx: 3, flashMs: 150 };
 
+/** 長衝刺撞牆：畫面震動多久、幅度（畫面大小的幾倍） */
+export const WALL_SHAKE = { ms: 250, intensity: 0.006 };
+
 /**
  * 森林怪物的一招：主角在水平 range 內（有 minRange 的還要比它遠）、距上次出招的開始滿 everyMs 才出；預備 windupMs → 攻擊 → 收招 recoverMs。
  * 攻擊期間碰到主角造成 damage（取代一般的碰撞傷害），一次攻擊只打中一次
@@ -240,8 +243,11 @@ export type ForestAttack = { minRange?: number; range: number; everyMs: number; 
   | { type: 'leap'; px: number; height: number; aim?: boolean }
   /** 突刺：貼地在 ms 內衝 px 遠 */
   | { type: 'dash'; px: number; ms: number }
-  /** 長衝刺：貼地用 speed（px/s）一路衝到牆，撞牆後暈 recoverMs，暈的時候碰到不受傷 */
-  | { type: 'charge'; speed: number }
+  /**
+   * 長衝刺：貼地用 speed（px/s）一路衝到牆，撞牆後暈 recoverMs，暈的時候碰到不受傷。
+   * bounce＝坐倒的那一張（收招的最後一張）開始時，在 ms 內往回彈 px，圖離地最高 height
+   */
+  | { type: 'charge'; speed: number; bounce: { px: number; ms: number; height: number } }
   /** 吐球：拋物線飛 flyMs，落在主角的位置、至少 minPx 遠，最高點在出手點上方 peak；出手點在腳底前方 muzzleX、上方 muzzleY。damage 是球的傷害 */
   | { type: 'spit'; flyMs: number; peak: number; minPx: number; muzzleX: number; muzzleY: number }
 );
@@ -300,7 +306,7 @@ export const FOREST: Record<ForestKind, ForestFoe> = {
     wakeMs: 1000,
     attacks: [
       { type: 'dash', range: 260, everyMs: 2000, windupMs: 400, recoverMs: 500, damage: 80, px: 240, ms: 300 },
-      { type: 'charge', minRange: 400, range: 2000, everyMs: 4000, windupMs: 800, recoverMs: 1500, damage: 150, speed: 900 },
+      { type: 'charge', minRange: 400, range: 2000, everyMs: 4000, windupMs: 800, recoverMs: 1500, damage: 150, speed: 900, bounce: { px: 90, ms: 250, height: 24 } },
     ],
   },
 };

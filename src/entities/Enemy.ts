@@ -5,7 +5,7 @@ import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { ARMOR_FX, ENEMIES, ENEMY, GRAVITY, GROUND_Y, ticks, type EnemyKind } from '../data/tuning';
 import type { Stage } from '../scenes/Stage';
-import { airborne, attackAction, hopView, hurtRect } from './forestLogic';
+import { airborne, attackAction, bounceLift, dazedTicks, hopView, hurtRect } from './forestLogic';
 import { attackFrame, EnemyState, holdTicks, newEnemy, tickEnemy, type EnemyLogic } from './enemyLogic';
 
 /** 各狀態播哪個動作：動畫鍵是 enemies/<種類>/<動作> */
@@ -21,6 +21,8 @@ const ACTION: Record<EnemyState, string> = {
 
 /** 外框用幾張圖：往四面八方各偏一點，排得夠密，邊緣才是連續的實線 */
 const OUTLINE_COPIES = 12;
+/** 暈住時在頭上打轉的星星：幾顆、繞的橢圓（相對腳底，x 往面向的前方）、幾個 tick 繞一圈 */
+const STARS = { count: 3, x: 30, y: -322, rx: 96, ry: 24, turn: 54 };
 /** 打破霸體時飛出幾片碎片 */
 const SHARDS = 24;
 
@@ -36,6 +38,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private wasArmored: boolean;
   /** 霸體的外框：和目前同一格的圖塗成一色，往四周偏移墊在身體後面；沒有霸體的雜兵是空的 */
   private readonly outline: Phaser.GameObjects.Image[];
+  /** 暈住時頭上的星星；不會暈的是空的 */
+  private readonly stars: Phaser.GameObjects.Star[];
   /** 移動動作每一格的檔名：森林怪物的小跳由邏輯指定顯示哪一格 */
   private readonly moveFiles: string[];
   /** 身體在畫布上的位置、腳底在畫布上的高度：小跳把圖往上移時用 */
@@ -55,6 +59,10 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     const death = manifest.groups[`enemies/${kind}/death`];
     this.logic = newEnemy(kind, x, holdTicks((death.frames ?? []).map((f) => f.hold), death.fps), manifest.groups[`enemies/${kind}/attack`], manifest.groups[`enemies/${kind}/charge`]);
 
+    this.stars = Array.from({ length: this.logic.charge ? STARS.count : 0 }, () =>
+      scene.add.star(x, GROUND_Y, 5, 13, 28, 0xffe14d).setStrokeStyle(4, 0x2a1a4a).setVisible(false),
+    );
+
     const [cw, ch] = idle.canvas;
     const [px, py] = idle.pivot ?? [cw / 2, ch];
     this.setOrigin(px / cw, py / ch);
@@ -69,7 +77,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   destroy(fromScene?: boolean) {
-    for (const o of this.outline) o.destroy();
+    for (const o of [...this.outline, ...this.stars]) o.destroy();
     super.destroy(fromScene);
   }
 
@@ -106,6 +114,11 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     return this.outline[0]?.visible ?? false;
   }
 
+  /** 頭上的星星有沒有在轉 */
+  get dazed() {
+    return this.stars[0]?.visible ?? false;
+  }
+
   /** 整隻正在閃的顏色；沒有在閃是 null */
   get flashColor(): number | null {
     if (this.breakTicks > 0) return ARMOR_FX.color;
@@ -132,7 +145,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   show() {
     this.setFlipX(this.logic.facing < 0);
     const hop = hopView(this.logic);
-    this.setLift(hop?.lift ?? 0);
+    this.setLift(hop?.lift ?? bounceLift(this.logic));
     // 靜止中動畫停在目前這一格
     if (this.logic.frozen) this.anims.pause();
     else {
@@ -153,6 +166,19 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     if (flash !== null) this.setTint(flash).setTintMode(Phaser.TintModes.FILL);
     else this.clearTint();
     this.drawOutline();
+    this.drawStars();
+  }
+
+  /** 暈住時星星繞著頭頂轉：在後面的那一側比較小。跟著邏輯的 tick 走，靜止時一起停 */
+  private drawStars() {
+    const t = dazedTicks(this.logic);
+    this.stars.forEach((s, i) => {
+      s.setVisible(t !== null);
+      if (t === null) return;
+      const a = (t / STARS.turn + i / STARS.count) * Math.PI * 2;
+      s.setPosition(this.x + this.logic.facing * STARS.x + Math.cos(a) * STARS.rx, this.y - this.lift + STARS.y + Math.sin(a) * STARS.ry);
+      s.setScale(0.85 + 0.25 * Math.sin(a)).setRotation(a);
+    });
   }
 
   /** 有霸體（含打破時的閃光）、還沒被打倒才有外框；跟著身體的位置、翻面與目前這一格的輪廓 */

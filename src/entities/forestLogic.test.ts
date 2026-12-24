@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'vitest';
+import chargeMeta from '../../art/placeholder/enemies/rabbit_chief/charge/meta.json';
 import { newAttack, strike } from '../combat/attack';
 import { overlaps, toWorld } from '../combat/hitbox';
 import { MOVE_HIT } from '../combat/moves';
 import { stepProjectile } from '../combat/projectile';
 import hitboxes from '../data/hitboxes.json';
-import { ENEMY, FOREST, GRAVITY, GROUND_Y, HERO, TICK_HZ, ticks, type ForestKind } from '../data/tuning';
+import type { ArtGroup } from '../data/manifest';
+import { ENEMY, FOREST, GRAVITY, GROUND_Y, HERO, TICK_HZ, ticks, type ForestAttack, type ForestKind } from '../data/tuning';
 import { contact, EnemyState, hurtEnemy, newEnemy, tickEnemy, type EnemyLogic } from './enemyLogic';
-import { hopView, hurtRect, spitBall } from './forestLogic';
+import { bounceLift, dazedTicks, forestFrame, hopView, hurtRect, spitBall } from './forestLogic';
 import { launchSpeed } from './heroLogic';
 
 const DEATH_TICKS = 40;
@@ -338,7 +340,7 @@ describe('毒液史萊姆的酸液球', () => {
 
 describe('角兔頭目', () => {
   const { attacks, gapMs, wakeMs, breakStaggerMs, armorHits } = FOREST.rabbit_chief;
-  const charge = attacks.find((a) => a.type === 'charge')!;
+  const charge = attacks.find((a) => a.type === 'charge') as Extract<ForestAttack, { type: 'charge' }>;
   const stab = attacks.find((a) => a.type === 'dash')!;
   const CHARGE = attacks.indexOf(charge);
   const chief = (heroX: number) => {
@@ -366,6 +368,28 @@ describe('角兔頭目', () => {
     hurtEnemy(e, 1);
     expect(e.armor.left).toBe(armorHits - 1);
     expect(until(e, 1200, () => e.state !== EnemyState.Attack)).toBe(ticks(charge.recoverMs));
+  });
+
+  test('撞牆的那個 tick 通知一次；坐倒的那一張開始時往回彈一小段，離地再落下，之後留在原地', () => {
+    const e = newEnemy('rabbit_chief', 1000, DEATH_TICKS, undefined, chargeMeta as unknown as ArtGroup);
+    let walls = 0;
+    const log: { file?: string; x: number; lift: number; dazed: number | null }[] = [];
+    for (let i = 0; i < 1000 && !(walls > 0 && e.state !== EnemyState.Attack); i++) {
+      if (step(e, 400, true).wall) walls++;
+      if (walls > 0 && e.state === EnemyState.Attack) log.push({ file: forestFrame(e)?.file, x: e.x, lift: bounceLift(e), dazed: dazedTicks(e) });
+    }
+    expect(walls).toBe(1);
+    const { px, ms, height } = charge.bounce;
+    // 撞上的那一張貼著牆
+    const hit = log.filter((l) => l.file === 'charge_04');
+    expect(hit.length).toBeGreaterThan(0);
+    for (const l of hit) expect(l).toMatchObject({ x: WALLS[0], lift: 0, dazed: null });
+    const sat = log.filter((l) => l.file === 'charge_05');
+    expect(sat.map((l) => l.dazed)).toEqual(sat.map((_, i) => i));
+    expect(sat[ticks(ms) - 1].x).toBeCloseTo(WALLS[0] + px);
+    expect(sat.at(-1)!.x).toBeCloseTo(WALLS[0] + px);
+    expect(Math.max(...sat.map((l) => l.lift))).toBeCloseTo(height, 0);
+    expect(sat.slice(ticks(ms)).every((l) => l.lift === 0)).toBe(true);
   });
 
   test('衝刺中必殺技靜止：停在原地，解除後繼續衝，不會當成撞牆', () => {

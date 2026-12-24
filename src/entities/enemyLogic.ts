@@ -64,11 +64,12 @@ export interface EnemyLogic extends Target {
   pendingHurt: { vx: number; ticks: number } | null;
 }
 
-/** 一個 tick 的結果：水平速度；vy＝這個 tick 起跳的垂直速度（沒給就照重力）；shoot＝這個 tick 該生成彈丸（砲手到了發射格、毒液史萊姆吐球） */
+/** 一個 tick 的結果：水平速度；vy＝這個 tick 起跳的垂直速度（沒給就照重力）；shoot＝這個 tick 該生成彈丸（砲手到了發射格、毒液史萊姆吐球）；wall＝長衝刺在這個 tick 撞牆 */
 export interface EnemyOutput {
   vx: number;
   vy?: number;
   shoot?: boolean;
+  wall?: boolean;
 }
 
 export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?: ArtGroup, charge?: ArtGroup): EnemyLogic => ({

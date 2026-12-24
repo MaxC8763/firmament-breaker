@@ -11,7 +11,7 @@ import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, t
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { DOOR, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, STAGES, type Entry, type MapData } from '../data/maps';
-import { DASH, ENEMIES, FOREST, GROUND_Y, HERO, SFX_EVENTS, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WAVE, WORLD_WIDTH, ticks, type EnemyKind, type ForestKind, type SfxEvent } from '../data/tuning';
+import { DASH, ENEMIES, FOREST, GROUND_Y, HERO, SFX_EVENTS, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, WORLD_WIDTH, ticks, type EnemyKind, type ForestKind, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
 import { contact, EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
@@ -445,10 +445,13 @@ export class Stage extends Phaser.Scene {
     this.tickFight();
     const heroBox = this.heroHurtbox();
     const shooters = this.enemies.filter((e) => {
-      // 還沒開戰的頭目站在原地
-      if (this.waitingBoss(e)) return e.step(e.x, false, this.frozen).shoot;
       const reach = e.attackBox();
-      return e.step(this.hero.x, this.enemyAttacks && (reach === null || overlaps(reach, heroBox)), this.frozen).shoot && this.enemyAttacks;
+      // 還沒開戰的頭目站在原地
+      const out = this.waitingBoss(e)
+        ? e.step(e.x, false, this.frozen)
+        : e.step(this.hero.x, this.enemyAttacks && (reach === null || overlaps(reach, heroBox)), this.frozen);
+      if (out.wall) this.cameras.main.shake(WALL_SHAKE.ms, WALL_SHAKE.intensity, true);
+      return out.shoot && this.enemyAttacks;
     });
     this.physics.world.singleStep();
     // 腳底掉過平台的下緣，那個平台的上緣已經離得夠遠，物理不會再把主角推回上面

@@ -275,6 +275,10 @@ test('角兔頭目長衝刺：刨地 → 壓低身體衝到牆 → 暈住，這�
     const e = s.enemies[0];
     if (!e || r.done) return;
     if (/charge_0[23]$/.test(e.frame)) { r.min = Math.min(r.min ?? Infinity, e.x); r.dash = true; if (s.hero.hp < 1000) r.hp ??= s.hero.hp; }
+    if (s.shaking) r.shake ??= e.frame;
+    if (e.dazed) (r.stars ??= new Set()).add(e.frame);
+    if (r.stars) r.starFrames = [...r.stars];
+    if (e.frame.endsWith('charge_05')) r.back = e.x;
     if (r.dash && /charge_0[45]$/.test(e.frame) && r.dizzyAt === undefined) { r.dizzyAt = s.tick; r.x = e.x; window.__game.placeHero(e.x + 60); }
     if (r.dizzyAt !== undefined && e.state !== 'Attack') { r.done = true; r.dizzy = s.tick - r.dizzyAt; }
     else if (r.dizzyAt !== undefined) r.after = s.hero.hp;
@@ -286,13 +290,17 @@ test('角兔頭目長衝刺：刨地 → 壓低身體衝到牆 → 暈住，這�
   expect(r.x).toBeCloseTo(114, 0);
   expect(r).toMatchObject({ hp: 850, after: 850 });
   expect(Math.abs(r.dizzy - 90)).toBeLessThanOrEqual(6);
+  // 撞牆時畫面震動；坐倒的那一張往回彈 90、頭上有星星，恢復行動就消失
+  expect(r.shake).toMatch(/charge_04$/);
+  expect(r.back).toBeCloseTo(114 + 90, 0);
+  expect(r.starFrames).toEqual(['enemies/rabbit_chief/charge/charge_05']);
 
   await pressOnce(page, '3', 's.hero.invincible');
   // 頭目沒在出招就把主角擺到牠前方 650 px，引牠長衝刺：錯過一次就等下一次
   const bait = "const c = s.enemies[0]; if (c.state !== 'Attack') window.__game.placeHero(c.x + (c.x < 1900 ? 650 : -650));";
   await shootWhen(page, "s.enemies[0].frame.endsWith('charge_01')", 'forest-chief-windup', bait);
   await shootWhen(page, "s.enemies[0].frame.endsWith('charge_02') && Math.abs(s.enemies[0].x - s.hero.x) < 400", 'forest-chief-charge', bait);
-  await shootWhen(page, "s.enemies[0].frame.endsWith('charge_05')", 'forest-chief-dizzy',
+  await shootWhen(page, "s.enemies[0].dazed", 'forest-chief-dizzy',
     // 衝出來之後，主角移到牠要撞的那面牆附近，鏡頭才拍得到
     `${bait} if (/charge_0[23]$/.test(c.frame)) window.__game.placeHero(c.facing > 0 ? 3100 : 740);`);
 });
@@ -331,7 +339,7 @@ test('頭目戰：鏡頭鎖在場地、出現血條；走路、裂空刃、X、�
     r.hero = Math.min(r.hero ?? Infinity, s.hero.x);
     r.storm = Math.min(r.storm ?? Infinity, ...s.storms.map((o) => o.x));
     if (s.storms.length) r.stormed = true;
-    if (chief.frame.endsWith('charge_05')) r.chief = Math.min(r.chief ?? Infinity, chief.x);
+    if (/charge_0[45]$/.test(chief.frame)) r.chief = Math.min(r.chief ?? Infinity, chief.x);
     r.camera = Math.min(r.camera ?? Infinity, s.cameraX);
   `);
   await page.keyboard.down('ArrowLeft');
