@@ -181,6 +181,7 @@ export function forestAttacking(e: EnemyLogic, dx: number): EnemyOutput {
   if (m.phase === 'active' && (a.type === 'leap' ? !airborne(e) : a.type === 'charge' ? hitWall : m.t >= activeTicks(a))) {
     enter('recovery', 0);
     if (a.type === 'charge') return { vx: 0, wall: true, sfx: a.wallSfx };
+    if (a.type === 'leap') return { vx: 0, sfx: a.landSfx };
   } else if (m.phase === 'recovery' && m.t >= ticks(a.recoverMs)) {
     e.state = EnemyState.Idle;
     e.move = null;

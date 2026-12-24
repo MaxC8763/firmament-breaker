@@ -499,7 +499,8 @@ test('頭目都有霸體，段數互不重複', () => {
   expect(new Set(hits).size).toBe(hits.length);
 });
 
-test('每一招在預備結束的那個 tick 給一次音效；長衝刺撞牆時再給一次撞擊聲', () => {
+test('每一招在預備結束的那個 tick 給一次音效；長衝刺撞牆、大史萊姆落地時再給一次撞擊聲', () => {
+  expect(FOREST.big_slime.attacks[0]).toMatchObject({ landSfx: 'giant_slime_body_slam' });
   for (const [kind, spec] of Object.entries(FOREST) as [ForestKind, (typeof FOREST)[ForestKind]][]) {
     for (const [i, a] of spec.attacks.entries()) {
       const e = foe(kind);
@@ -516,6 +517,7 @@ test('每一招在預備結束的那個 tick 給一次音效；長衝刺撞牆�
       expect(log).toEqual([
         { phase: a.type === 'spit' ? 'startup>recovery' : 'startup>active', sfx: a.sfx },
         ...(a.type === 'charge' ? [{ phase: 'active>recovery', sfx: a.wallSfx }] : []),
+        ...(a.type === 'leap' && a.landSfx ? [{ phase: 'active>recovery', sfx: a.landSfx }] : []),
       ]);
     }
   }

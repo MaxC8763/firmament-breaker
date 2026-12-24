@@ -178,7 +178,7 @@ export const SLASH = {
 export const SOUND = { hitGapMs: 80, windFadeMs: 150, musicGain: 0.6 };
 
 /** 森林怪物出招的音效（assets/sfx/ 的檔名） */
-export type FoeSfx = 'slime_jump' | 'slime_spit' | 'monster_dash' | 'large_monster_dash' | 'large_monster_impact';
+export type FoeSfx = 'slime_jump' | 'slime_spit' | 'monster_dash' | 'large_monster_dash' | 'large_monster_impact' | 'giant_slime_body_slam';
 
 /** 有自己一組音效的事件 */
 export type SfxEvent = 'swing' | 'slash_hit' | 'hero_hurt' | 'a_beam_wind' | 'a_beam_cut' | 'd_storm_hit';
@@ -242,8 +242,8 @@ export const WALL_SHAKE = { ms: 250, intensity: 0.006 };
  * 攻擊期間碰到主角造成 damage（取代一般的碰撞傷害），一次攻擊只打中一次。預備結束、攻擊開始的那一刻播 sfx
  */
 export type ForestAttack = { minRange?: number; range: number; everyMs: number; windupMs: number; recoverMs: number; damage: number; sfx: FoeSfx } & (
-  /** 飛撲：跳到 px 遠、最高 height；aim＝落在起跳那一刻主角的位置，最遠 px */
-  | { type: 'leap'; px: number; height: number; aim?: boolean }
+  /** 飛撲：跳到 px 遠、最高 height；aim＝落在起跳那一刻主角的位置，最遠 px；landSfx＝落地的音效 */
+  | { type: 'leap'; px: number; height: number; aim?: boolean; landSfx?: FoeSfx }
   /** 突刺：貼地在 ms 內衝 px 遠 */
   | { type: 'dash'; px: number; ms: number }
   /**
@@ -298,7 +298,7 @@ export const FOREST: Record<ForestKind, ForestFoe> = {
   big_slime: {
     hp: 360, chaseRange: 600, armorHits: 8, breakMs: 2500, breakStaggerMs: 1200,
     hop: { px: 50, height: 15, speed: 50 },
-    attacks: [{ type: 'leap', range: 480, everyMs: 3000, windupMs: 800, recoverMs: 700, damage: 120, sfx: 'slime_jump', px: 480, height: 240, aim: true }],
+    attacks: [{ type: 'leap', range: 480, everyMs: 3000, windupMs: 800, recoverMs: 700, damage: 120, sfx: 'slime_jump', px: 480, height: 240, aim: true, landSfx: 'giant_slime_body_slam' }],
   },
   /** 角兔頭目：近的用突刺，遠的刨地長衝刺，撞牆會暈 */
   rabbit_chief: {

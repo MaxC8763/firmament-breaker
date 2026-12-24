@@ -147,16 +147,20 @@ test('大史萊姆重壓：霸體中被打照樣撲出，落在起跳那一刻�
     if (!e) return;
     if (r.from === undefined && e.y < s.groundY - 1) { r.from = e.x; r.hero = s.hero.x; }
     if (r.from !== undefined) r.top = Math.min(r.top ?? Infinity, e.y);
-    if (r.top < s.groundY - 200 && e.y === s.groundY && !r.landed) r.landed = { x: e.x, hp: s.hero.hp, outlined: e.outlined };
+    if (r.top < s.groundY - 200 && e.y === s.groundY && !r.landed) r.landed = { x: e.x, hp: s.hero.hp, outlined: e.outlined, tick: s.tick };
+    if (r.landed) r.slams = s.sounds.giant_slime_body_slam ?? r.slams;
   `);
   await game(page, "spawn('big_slime', 1500)");
   await until(page, "s.enemies[0].state === 'Attack'");
   // 預備中揮一刀：霸體少一段，照樣撲出
   await page.keyboard.press('x');
-  await untilRec(page, 'r.landed');
-  const { hero, landed } = await rec(page);
+  await untilRec(page, 'r.slams');
+  const { hero, landed, slams } = await rec(page);
   expect(Math.abs(landed.x - hero)).toBeLessThanOrEqual(3);
   expect(landed).toMatchObject({ hp: 880, outlined: true });
+  // 撞地聲跟著落地的那一刻，只播一次
+  expect(slams).toHaveLength(1);
+  expect(Math.abs(slams[0] - landed.tick)).toBeLessThanOrEqual(6);
   const [e] = (await state(page)).enemies;
   expect(e.armor.left).toBeLessThan(e.armor.max);
   await game(page, 'placeHero(950)');
@@ -348,6 +352,10 @@ test('頭目戰：鏡頭鎖在場地、出現血條；走路、裂空刃、X、�
     r.storm = Math.min(r.storm ?? Infinity, ...s.storms.map((o) => o.x));
     if (s.storms.length) r.stormed = true;
     if (/charge_0[45]$/.test(chief.frame)) r.chief = Math.min(r.chief ?? Infinity, chief.x);
+    // 主角的部分做完了還沒看到牠撞左邊的牆：在場地兩端引牠長衝刺，錯過一次就等下一次
+    const left = r.chief < 2400;
+    if (r.stormed && !left && !s.storms.length && s.hero.move === null && chief.state !== 'Attack') window.__game.placeHero(chief.x > 2900 ? 2000 : 3700);
+    r.done = r.stormed && left;
     r.camera = Math.min(r.camera ?? Infinity, s.cameraX);
   `);
   await page.keyboard.down('ArrowLeft');
@@ -359,7 +367,7 @@ test('頭目戰：鏡頭鎖在場地、出現血條；走路、裂空刃、X、�
   await until(page, "s.hero.move === 'x1' || s.hero.move === null");
   await until(page, 's.hero.move === null');
   await page.keyboard.press('d');
-  await untilRec(page, 'r.stormed && r.chief !== undefined');
+  await untilRec(page, 'r.done');
   await until(page, 's.storms.length === 0');
   const r = await rec(page);
   // 牆在 1944；主角半寬 30、頭目半寬 90
