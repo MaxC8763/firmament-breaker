@@ -10,7 +10,7 @@ import { hitVolume, mixTick, nextKey, type HitSound, type SfxVariants } from '..
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
-import { DOOR, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, STAGES, type Entry, type MapData, type StageData } from '../data/maps';
+import { DOOR, doorOpen, levelStart, nextEntry, PLATFORM_THICKNESS, STAGES, type Entry, type MapData, type StageData } from '../data/maps';
 import { DASH, ENEMIES, FOREST, GROUND_Y, HERO, MUSIC, MUSIC_GAIN, SFX_EVENTS, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, WORLD_WIDTH, ticks, type EnemyKind, type ForestKind, type FoeSfx, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
@@ -181,6 +181,18 @@ export function onKey(scene: Phaser.Scene, code: number, fn: () => void) {
   });
 }
 
+/** 換成這首音樂（同時只播一首），沒給就停掉。已經在播的接著播；停在暫停選單裡、從那裡離開的，在這裡恢復 */
+export function playMusic({ sound }: Phaser.Scene, key: Music | undefined) {
+  for (const other of MUSIC) if (other !== key) sound.removeByKey(other);
+  if (!key) return;
+  const now = sound.get(key);
+  if (!now) sound.add(key, { loop: true, volume: MUSIC_GAIN[key] }).play();
+  else if (now.isPaused) now.resume();
+}
+
+/** 記在 registry：開發模式從網址或選關清單進的關卡，過關不記進度。從大地圖進關卡時關掉 */
+export const PRACTICE_KEY = 'practice';
+
 export class Stage extends Phaser.Scene {
   /** 這張地圖和進入時的 HP／MP（死亡重來用） */
   entry: Entry;
@@ -270,9 +282,9 @@ export class Stage extends Phaser.Scene {
     return this.cache.json.get('manifest');
   }
 
-  /** 換地圖、死亡重來、從關卡開頭重來都用 scene.restart 帶進入口的值；開機沒帶值就是第一關的開頭 */
-  init(data?: Partial<Entry>) {
-    this.entry = data?.map === undefined ? levelStart(FIRST_STAGE) : (data as Entry);
+  /** 換地圖、死亡重來、從關卡開頭重來都用 scene.restart 帶進入口的值 */
+  init(entry: Entry) {
+    this.entry = entry;
     this.complete = false;
     this.doorShown = null;
     this.elapsed = 0;
@@ -328,7 +340,7 @@ export class Stage extends Phaser.Scene {
     this.gate = this.add.graphics().fillStyle(WALL_COLOR).fillRect(map.arena?.left ?? 0, 0, WALL, GROUND_Y).setVisible(false);
     this.hero = new Hero(this, manifest);
     if (this.entry.boss) this.hero.setX(map.arena!.start - 100);
-    this.playMusic(this.stageMusic);
+    playMusic(this, this.stageMusic);
     this.hero.logic.hp = this.entry.hp;
     this.hero.logic.mp = this.entry.mp;
     this.hero.show();
@@ -552,12 +564,12 @@ export class Stage extends Phaser.Scene {
         for (const { body } of [this.hero, ...this.enemies]) body.setBoundsRectangle();
         this.gate.setVisible(false);
         camera.startFollow(this.hero, false, 0.15, 0);
-        this.playMusic(this.stageMusic);
+        playMusic(this, this.stageMusic);
       }
       fight.state = 'over';
     } else if (fight.state === 'waiting' && this.hero.x >= arena.start) {
       fight.state = 'on';
-      this.playMusic(arena.music);
+      playMusic(this, arena.music);
       this.bounds = { left: arena.left + WALL, right: WORLD_WIDTH - WALL };
       const rect = (left: number, right: number) => new Phaser.Geom.Rectangle(left, 0, right - left, GROUND_Y);
       const inside = rect(this.bounds.left, this.bounds.right);
@@ -848,15 +860,6 @@ export class Stage extends Phaser.Scene {
   /** 打得到的雜兵（死亡動畫中、已移除的、融化成一灘的、還沒開戰的頭目不算；待死亡的照樣打得到） */
   private targets() {
     return this.enemies.filter((e) => e.logic.state !== EnemyState.Death && e.logic.state !== EnemyState.Gone && e.hittable && !this.waitingBoss(e));
-  }
-
-  /** 換成這首音樂（同時只播一首），沒給就停掉。已經在播的接著播；停在暫停選單裡、從那裡重來的，在這裡恢復 */
-  private playMusic(key: Music | undefined) {
-    for (const other of MUSIC) if (other !== key) this.sound.removeByKey(other);
-    if (!key) return;
-    const now = this.sound.get(key);
-    if (!now) this.sound.add(key, { loop: true, volume: MUSIC_GAIN[key] }).play();
-    else if (now.isPaused) now.resume();
   }
 
   /** 播單獨一個檔的音效 */

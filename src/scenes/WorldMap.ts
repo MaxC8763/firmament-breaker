@@ -1,0 +1,84 @@
+import Phaser from 'phaser';
+import { levelStart, ROUTE, STAGES } from '../data/maps';
+import { installMapTools } from '../dev/devTools';
+import { cleared, latest, unlocked } from '../save';
+import { onKey, playMusic, PRACTICE_KEY } from './Stage';
+
+const KEY = Phaser.Input.Keyboard.KeyCodes;
+/** 關卡點的位置（畫面座標）：森林裡的三塊空地，照冒險的順序。還沒有關卡的點畫成鎖著的 */
+const SPOTS = [
+  [237, 712],
+  [384, 547],
+  [562, 722],
+] as const;
+const INK = 0x201a33;
+/** 點的顏色：打過的、進得去的、鎖著的 */
+const COLOR = { cleared: 0xffd23f, open: 0xe5394a, locked: 0x8d8d95 };
+const RADIUS = 32;
+
+// 大地圖：開機先到這裡，←→ 選關卡、Z 進入；打過一關，下一關才進得去
+export class WorldMap extends Phaser.Scene {
+  selected: number;
+  /** 每個點的狀態 */
+  nodes: (keyof typeof COLOR)[];
+  private cursor: Phaser.GameObjects.Triangle;
+  label: Phaser.GameObjects.Text;
+
+  constructor() {
+    super('WorldMap');
+  }
+
+  create() {
+    const { width, height } = this.scale;
+    const done = cleared();
+    const open = unlocked(done);
+    this.nodes = SPOTS.map((_, i) => (done.includes(ROUTE[i]) ? 'cleared' : open.includes(ROUTE[i]) ? 'open' : 'locked'));
+    this.selected = ROUTE.indexOf(latest(done));
+
+    // 圖比畫面高：放大到畫面寬，上下各裁一點
+    const back = this.add.image(width / 2, height / 2, 'world_map');
+    back.setScale(width / back.width);
+    const g = this.add.graphics();
+    g.fillStyle(INK);
+    SPOTS.slice(1).forEach(([x, y], i) => {
+      const [fromX, fromY] = SPOTS[i];
+      const dots = Math.round(Math.hypot(x - fromX, y - fromY) / 22);
+      for (let d = 2; d < dots - 1; d++) g.fillCircle(fromX + ((x - fromX) * d) / dots, fromY + ((y - fromY) * d) / dots, 5);
+    });
+    const text = (x: number, y: number, s: string, size: number, color: string) =>
+      this.add.text(x, y, s, { fontFamily: 'sans-serif', fontSize: `${size}px`, color }).setOrigin(0.5);
+    SPOTS.forEach(([x, y], i) => {
+      const node = this.nodes[i];
+      g.fillStyle(COLOR[node]).fillCircle(x, y, RADIUS).lineStyle(6, INK).strokeCircle(x, y, RADIUS);
+      if (node === 'cleared') g.beginPath().moveTo(x - 12, y).lineTo(x - 3, y + 10).lineTo(x + 13, y - 11).strokePath();
+      else text(x, y, `${i + 1}`, 36, node === 'open' ? '#ffffff' : '#201a33');
+    });
+    this.cursor = this.add.triangle(0, 0, 0, 0, 40, 0, 20, 32, 0xffffff).setStrokeStyle(5, INK);
+    this.add.graphics().fillStyle(INK, 0.95).fillRoundedRect(width / 2 - 400, 960, 800, 84, 20);
+    this.label = text(width / 2, 1002, '', 36, '#ffffff');
+    this.move(0);
+
+    onKey(this, KEY.LEFT, () => this.move(-1));
+    onKey(this, KEY.RIGHT, () => this.move(1));
+    onKey(this, KEY.Z, () => this.enter());
+    onKey(this, KEY.ENTER, () => this.enter());
+    playMusic(this, 'berry_trail');
+
+    if (import.meta.env.DEV) installMapTools(this);
+    // smoke 與 e2e 靠這個旗標判斷遊戲已經起來
+    document.body.dataset.game = 'ready';
+  }
+
+  private move(d: number) {
+    this.selected = Phaser.Math.Clamp(this.selected + d, 0, SPOTS.length - 1);
+    const [x, y] = SPOTS[this.selected];
+    this.cursor.setPosition(x, y - RADIUS - 28);
+    this.label.setText(this.nodes[this.selected] === 'locked' ? '還沒解鎖' : `${STAGES[ROUTE[this.selected]].name}　　Z 進入`);
+  }
+
+  private enter() {
+    if (this.nodes[this.selected] === 'locked') return;
+    this.registry.set(PRACTICE_KEY, false);
+    this.scene.start('Stage', levelStart(ROUTE[this.selected]));
+  }
+}

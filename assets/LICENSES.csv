@@ -51,6 +51,7 @@ assets/terrain/common_grass_platform.png,,MaxC8763,All rights reserved,,,2026-12
 assets/props/common_door.png,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,出口的門：關、開
 assets/props/forest_props.png,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,邂逅之森的擺設：莓叢兩種、路標、倒木、石頭、蕨類
 assets/music/sunbeam_dash.mp3,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,邂逅之森的音樂（晴空疾走），整首循環
+assets/music/berry_trail.mp3,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,no,大地圖的音樂（野莓小徑），整首循環
 assets/music/horn_rush.mp3,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,角兔頭目戰的音樂（尖角突擊），整首循環
 assets/music/distorted_life.mp3,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,no,異空角兔戰的音樂（扭曲的生命），整首循環
 assets/sfx/slime_jump.wav,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,史萊姆、大史萊姆撲出去
@@ -64,3 +65,4 @@ assets/sfx/rabbit_chief_paw.wav,,MaxC8763,All rights reserved,,,2026-12-24,asset
 assets/sfx/void_melt.wav,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,no,異空擬體融化
 assets/sfx/void_pillar_break.wav,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,no,異空柱打碎
 assets/sfx/void_emerge.wav,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,no,異空柱生出擬體
+assets/backgrounds/world_map.webp,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,yes,大地圖的背景；從 PNG 轉成 WebP

@@ -311,7 +311,7 @@ export type StageId = keyof typeof STAGES;
 /** 冒險的順序：打過一關就解鎖下一關。測試關不在裡面，也不進存檔 */
 export const ROUTE: readonly StageId[] = ['forest-1', 'forest-2'];
 
-/** 沒指定關卡時進哪一關 */
+/** 開發模式的網址寫了不存在的關卡時進哪一關 */
 export const FIRST_STAGE: StageId = 'forest-1';
 
 /** 進入一張地圖時帶進來的值：換地圖、死亡重來、從關卡開頭重來都用它重開關卡場景 */

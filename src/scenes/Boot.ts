@@ -3,9 +3,10 @@ import { BEAM, beamTexture } from '../combat/beam';
 import type { Manifest } from '../data/manifest';
 import { PROPS } from '../data/maps';
 import { entryFromQuery } from '../dev/stageList';
+import { PRACTICE_KEY } from './Stage';
 
 // 背景與地形的圖不進 atlas：用 Vite 的 ?url 拿到建置後的網址（已經含正式站的子路徑），鍵是檔名（不含副檔名）
-const IMAGES = import.meta.glob<string>(['../../assets/backgrounds/*.png', '../../assets/terrain/*.png', '../../assets/props/*.png'], { query: '?url', import: 'default', eager: true });
+const IMAGES = import.meta.glob<string>(['../../assets/backgrounds/*', '../../assets/terrain/*.png', '../../assets/props/*.png'], { query: '?url', import: 'default', eager: true });
 const SOUNDS = import.meta.glob<string>(['../../assets/sfx/*', '../../assets/music/*'], { query: '?url', import: 'default', eager: true });
 // 長條劍氣的圖集頁（npm run art:beam 產生；source/ 底下的原檔不載入）
 const BEAM_PAGES = import.meta.glob<string>('../../art/a_beam/*.webp', { query: '?url', import: 'default', eager: true });
@@ -54,7 +55,10 @@ export class Boot extends Phaser.Scene {
     cut('common_door', { closed: [145, 201, 479, 719], open: [913, 201, 479, 719] });
     cut('common_grass_platform', { 480: [168, 197, 1200, 120], 240: [468, 709, 600, 120] });
     cut('forest_props', Object.fromEntries(PROPS.map((p, i) => [p, [(i % 3) * 512, Math.floor(i / 3) * 512, 512, 512]])));
-    // 開發模式可以用網址直接進某一關的某一張；正式站一律從第一關開始
-    this.scene.start('Stage', import.meta.env.DEV ? entryFromQuery(window.location.search) : undefined);
+    // 開發模式可以用網址直接進某一關的某一張，不記進度；其他一律先到大地圖
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('stage')) {
+      this.registry.set(PRACTICE_KEY, true);
+      this.scene.start('Stage', entryFromQuery(window.location.search));
+    } else this.scene.start('WorldMap');
   }
 }

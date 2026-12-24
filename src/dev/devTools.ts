@@ -11,6 +11,7 @@ import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { cutinProgress, heroView, HeroState, phaseOf, type Attack, type XMoveStats } from '../entities/heroLogic';
 import { CREDITS_KEY } from '../scenes/Pause';
 import { CUTIN_TEXTURE, FLASH_FRAME, HIT_EVENT, MELT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
+import type { WorldMap } from '../scenes/WorldMap';
 import { installStageSelect, STAGE_SELECT_KEY } from './StageSelect';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
@@ -157,30 +158,41 @@ export interface GameState {
   music: Record<string, { state: 'playing' | 'paused' | null; seek: number }>;
   /** 畫面正在震動 */
   shaking: boolean;
+  /** 不在大地圖 */
+  worldMap: null;
+}
+
+/** 在大地圖時的 getState()：每個點的狀態、游標在第幾個、下面那一行字 */
+export interface MapState {
+  worldMap: { nodes: string[]; selected: number; label: string };
+  music: GameState['music'];
+}
+
+interface Tools {
+  getState(): GameState | MapState;
+  /** 暫停與繼續關卡場景（畫面照樣算繪）：瀏覽器測試用來定格截圖 */
+  pause(): void;
+  resume(): void;
+  /** 設定主角的 HP：不用等被打很久 */
+  setHp(hp: number): void;
+  /** 直接進這一關第 map 張地圖（0 起算）的入口，HP／MP 沒給就照目前的 */
+  enter(map: number, hp?: number, mp?: number): void;
+  /** 把主角放到 (x, y)（腳底；y 沒給就是地面） */
+  placeHero(x: number, y?: number): void;
+  /** 在 x 放一隻敵人：每種怪物不用等地圖排好就能單獨測；mimic＝異空擬體 */
+  spawn(kind: EnemyKind, x: number, mimic?: boolean): void;
+  /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊、森林怪物不出招，場景重來就恢復 */
+  enemyAttacks(on: boolean): void;
+  /** 每幀最多只跑一個 tick（on）或照常補跑（off）：逐 tick 取樣、定格在指定的 tick 用，場景重來就恢復 */
+  oneTickPerFrame(on: boolean): void;
+  /** 要不要畫面：關掉時邏輯照跑、不算繪，沒有 GPU 的瀏覽器測試才跑得到 60 fps */
+  render(on: boolean): void;
 }
 
 declare global {
   interface Window {
-    __game?: {
-      getState(): GameState;
-      /** 暫停與繼續關卡場景（畫面照樣算繪）：瀏覽器測試用來定格截圖 */
-      pause(): void;
-      resume(): void;
-      /** 設定主角的 HP：不用等被打很久 */
-      setHp(hp: number): void;
-      /** 直接進這一關第 map 張地圖（0 起算）的入口，HP／MP 沒給就照目前的 */
-      enter(map: number, hp?: number, mp?: number): void;
-      /** 把主角放到 (x, y)（腳底；y 沒給就是地面） */
-      placeHero(x: number, y?: number): void;
-      /** 在 x 放一隻敵人：每種怪物不用等地圖排好就能單獨測；mimic＝異空擬體 */
-      spawn(kind: EnemyKind, x: number, mimic?: boolean): void;
-      /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊、森林怪物不出招，場景重來就恢復 */
-      enemyAttacks(on: boolean): void;
-      /** 每幀最多只跑一個 tick（on）或照常補跑（off）：逐 tick 取樣、定格在指定的 tick 用，場景重來就恢復 */
-      oneTickPerFrame(on: boolean): void;
-      /** 要不要畫面：關掉時邏輯照跑、不算繪，沒有 GPU 的瀏覽器測試才跑得到 60 fps */
-      render(on: boolean): void;
-    };
+    /** 大地圖只有這兩個 */
+    __game?: Tools | Pick<Tools, 'getState' | 'render'>;
   }
 }
 
@@ -189,6 +201,27 @@ let shown = true;
 
 /** 風聲的狀態：有一個在播就是 'playing'，都沒在播但有暫停中的是 'paused' */
 const windState = (all: Phaser.Sound.BaseSound[]) => (all.some((s) => s.isPlaying) ? 'playing' : all.some((s) => s.isPaused) ? 'paused' : null);
+
+/** 開著的音樂：檔名 → 狀態、播到第幾秒 */
+const musicState = (scene: Phaser.Scene): GameState['music'] =>
+  Object.fromEntries(MUSIC.flatMap((key) => scene.sound.getAll(key).filter((s) => !s.pendingRemove).map((s) => [key, { state: windState([s]), seek: (s as Phaser.Sound.WebAudioSound).seek }])));
+
+/** 要不要畫面：不算繪時邏輯照跑 */
+const renderSwitch = (game: Phaser.Game) => (on: boolean) => {
+  // 鏡頭跟隨在算繪前的 preRender 才更新：不算繪時自己叫，不然鏡頭不會動
+  const skip = (time: number, delta: number) => {
+    game.headlessStep(time, delta);
+    for (const s of game.scene.getScenes(true)) for (const c of s.cameras.cameras) (c as unknown as { preRender(): void }).preRender();
+  };
+  game.loop.callback = on ? game.step.bind(game) : skip;
+};
+
+export function installMapTools(scene: WorldMap) {
+  window.__game = {
+    getState: () => ({ worldMap: { nodes: [...scene.nodes], selected: scene.selected, label: scene.label.text }, music: musicState(scene) }),
+    render: renderSwitch(scene.game),
+  };
+}
 
 /** 圖裁切後看得到的部分在世界座標的範圍：用物件自己的世界變換算，所在容器的放大與鏡射都算進去 */
 function visibleBox(image: Phaser.GameObjects.Image): Box {
@@ -439,7 +472,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         stageSelect: scene.registry.get(STAGE_SELECT_KEY) ?? null,
         sounds,
         wind: windState(scene.sound.getAll('storm')),
-        music: Object.fromEntries(MUSIC.flatMap((key) => scene.sound.getAll(key).filter((s) => !s.pendingRemove).map((s) => [key, { state: windState([s]), seek: (s as Phaser.Sound.WebAudioSound).seek }]))),
+        music: musicState(scene),
         beamWind: windState(scene.sound.getAll('a_beam_wind_b')),
         xMove: hero.logic.attack?.xm ? { action: hero.logic.attack.move, phase: phaseOf(hero.logic), ...hero.logic.attack.xm, modes: [...hero.logic.attack.xm.modes] } : null,
         xMoveLog: [...xMoveLog],
@@ -448,6 +481,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         fight: scene.fight && { state: scene.fight.state, name: scene.bossName.text },
         bounds: scene.bounds,
         shaking: scene.cameras.main.shakeEffect.isRunning,
+        worldMap: null,
       };
     },
     // 除錯函式都不回傳值：Playwright 會把 evaluate 的回傳值序列化傳回測試，ScenePlugin 這種大物件要花好幾秒，期間遊戲照跑
@@ -458,15 +492,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     placeHero: (x, y = GROUND_Y) => hero.body.reset(x, y),
     spawn: (kind, x, mimic) => void scene.addEnemy(kind, x, mimic),
     enemyAttacks: (on) => void (scene.enemyAttacks = on),
-    render: (on) => {
-      const { game } = scene;
-      // 鏡頭跟隨在算繪前的 preRender 才更新：不算繪時自己叫，不然鏡頭不會動
-      const skip = (time: number, delta: number) => {
-        game.headlessStep(time, delta);
-        for (const s of game.scene.getScenes(true)) for (const c of s.cameras.cameras) (c as unknown as { preRender(): void }).preRender();
-      };
-      game.loop.callback = on ? game.step.bind(game) : skip;
-    },
+    render: renderSwitch(scene.game),
     oneTickPerFrame: (on) => void (scene.maxDeltaMs = on ? 1000 / TICK_HZ : normalDelta),
   };
 }
