@@ -846,8 +846,8 @@ async function main() {
     canvas: [128, 128], pivot: [64, 64], scale: SCALE, fps: FPS, loop: true,
     frames: [0, 1].map((k) => ({ file: `bullet_${id2(k)}`, hold: 2, grounded: false })),
   });
-  for (const [k, svg] of SPLASH.entries()) await put(`enemies/poison_slime/splash/splash_${id2(k)}.png`, await toPng(svgDoc(128, 128, svg)));
-  // 貼地：地面在畫布中心（球心）下方 22
+  // 貼地：地面在畫布中心（球心）下方 22。往上移 3 是描邊的粗細，最低點才剛好在地面
+  for (const [k, svg] of SPLASH.entries()) await put(`enemies/poison_slime/splash/splash_${id2(k)}.png`, await toPng(svgDoc(128, 128, `<g transform="translate(0 -3)">${svg}</g>`)));
   await putJson('enemies/poison_slime/splash/meta.json', {
     canvas: [128, 128], pivot: [64, 86], scale: SCALE, fps: FPS, loop: false,
     frames: SPLASH.map((_, k) => ({ file: `splash_${id2(k)}`, hold: 1, grounded: true })),
