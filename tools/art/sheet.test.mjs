@@ -85,6 +85,17 @@ describe('切動作表', () => {
     expect(Math.abs((await h('idle/idle_00.png')) - 100)).toBeLessThanOrEqual(2);
   });
 
+  test('可以整組往左右移；移完超出畫布但放得下的，往內推到剛好不超出', async () => {
+    const file = await sheet(SIX);
+    await cut(file, { shift: -20 });
+    const { box } = await pixels('idle/idle_00.png');
+    expect(Math.abs((box.left + box.right) / 2 - (256 - 40))).toBeLessThanOrEqual(2);
+    await cut(file, { shift: -100 });
+    const pushed = await pixels('idle/idle_00.png');
+    expect(pushed.box.left).toBeLessThanOrEqual(2);
+    expect(Math.abs(pushed.box.right - pushed.box.left - (box.right - box.left))).toBeLessThanOrEqual(1);
+  });
+
   test('不貼地的圖（飛行的球）用格子的中心對齊 pivot；同一張表裡貼地的照樣對齊地面', async () => {
     meta('bullet', 2, false, [128, 128]);
     meta('splash', 3, true, [128, 150]);
