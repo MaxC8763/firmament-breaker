@@ -1,4 +1,4 @@
-// 一關的 3 張小地圖與關卡流程：座標是世界座標，地面 y＝GROUND_Y，地圖兩端是牆，入口在左端、門在右端
+// 每一關的小地圖與關卡流程：座標是世界座標，地面 y＝GROUND_Y，地圖兩端是牆，入口在左端、門在右端
 import { GROUND_Y, HERO, WORLD_WIDTH, type EnemyKind } from './tuning';
 
 /** 單向平台：只有上緣擋得住，從下面跳得上去。x 是左緣、top 是上緣的 y，寬是一個地板方格（240）的倍數 */
@@ -27,6 +27,8 @@ export interface MapData {
   /** 道具的腳底：放在地面（GROUND_Y）或平台的上緣 */
   items: { kind: 'hp' | 'mp'; x: number; y: number }[];
   theme: Theme;
+  /** 頭目的場地：從 left 到地圖右端，剛好一個畫面寬。主角走到 start 就開戰：左邊封住、鏡頭鎖定，打倒頭目才解除 */
+  arena?: { left: number; start: number };
 }
 
 /** 平台的厚度：畫出來的樣子，也是 ↓＋Z 往下穿時要掉過的距離 */
@@ -40,6 +42,7 @@ export const HIGH = GROUND_Y - 400;
 /** 出口的門：每張都在右端，x 是門的中心；主角腳底在門的寬度內按 ↑ 就進門 */
 export const DOOR = { x: WORLD_WIDTH - 160, w: 160, h: 240 };
 
+/** 測試關：三種測試雜兵，招式與規則的瀏覽器測試都在這裡跑 */
 export const MAPS: MapData[] = [
   // 第 1 張：平台少而低
   {
@@ -102,15 +105,102 @@ export const MAPS: MapData[] = [
   },
 ];
 
+const FOREST_THEME: Theme = { far: 'far_grass', mid: 'mid_hills', midTint: 0x8fcf8a, ground: 'grass' };
+
+/** 邂逅之森 */
+const FOREST_1: MapData[] = [
+  // 第 1 張：先遇到一刀就倒的史萊姆，再遇到角兔
+  {
+    platforms: [
+      { x: 1080, top: LOW, w: 240 },
+      { x: 1920, top: LOW, w: 480 },
+      { x: 2880, top: LOW, w: 240 },
+    ],
+    enemies: [
+      { kind: 'slime', x: 1100 },
+      { kind: 'slime', x: 1500 },
+      { kind: 'horned_rabbit', x: 2200 },
+      { kind: 'slime', x: 2700 },
+      { kind: 'slime', x: 2900 },
+      { kind: 'horned_rabbit', x: 3300 },
+    ],
+    items: [
+      { kind: 'mp', x: 2160, y: LOW },
+      { kind: 'hp', x: 3000, y: LOW },
+    ],
+    theme: FOREST_THEME,
+  },
+  // 第 2 張：毒液史萊姆站在平台後面，要靠近、反射或走位；最後是有霸體的大史萊姆
+  {
+    platforms: [
+      { x: 720, top: LOW, w: 480 },
+      { x: 1200, top: HIGH, w: 240 },
+      { x: 2040, top: LOW, w: 240 },
+      { x: 2280, top: HIGH, w: 480 },
+      { x: 3000, top: LOW, w: 480 },
+    ],
+    enemies: [
+      { kind: 'poison_slime', x: 1300 },
+      { kind: 'slime', x: 1600 },
+      { kind: 'horned_rabbit', x: 2000 },
+      { kind: 'poison_slime', x: 2600 },
+      { kind: 'big_slime', x: 3200 },
+    ],
+    items: [
+      { kind: 'hp', x: 1320, y: HIGH },
+      { kind: 'mp', x: 2520, y: HIGH },
+    ],
+    theme: FOREST_THEME,
+  },
+  // 第 3 張：左半邊短暫熱身，右半邊是頭目的場地
+  {
+    platforms: [
+      { x: 600, top: LOW, w: 240 },
+      { x: 1080, top: HIGH, w: 480 },
+    ],
+    enemies: [
+      { kind: 'slime', x: 900 },
+      { kind: 'horned_rabbit', x: 1300 },
+      { kind: 'poison_slime', x: 1600 },
+      { kind: 'rabbit_chief', x: 3300 },
+    ],
+    items: [
+      { kind: 'hp', x: 1320, y: HIGH },
+      { kind: 'mp', x: 700, y: LOW },
+    ],
+    theme: FOREST_THEME,
+    arena: { left: 1920, start: 2200 },
+  },
+];
+
+/** 一關：顯示的名稱與照順序走的小地圖 */
+export interface StageData {
+  name: string;
+  maps: MapData[];
+}
+
+/** 所有關卡，鍵是代號 */
+export const STAGES = {
+  'forest-1': { name: '邂逅之森', maps: FOREST_1 },
+  test: { name: '測試關', maps: MAPS },
+} satisfies Record<string, StageData>;
+export type StageId = keyof typeof STAGES;
+
+/** 開機進哪一關 */
+export const FIRST_STAGE: StageId = 'forest-1';
+
 /** 進入一張地圖時帶進來的值：換地圖、死亡重來、從關卡開頭重來都用它重開關卡場景 */
 export interface Entry {
+  stage: StageId;
   map: number;
   hp: number;
   mp: number;
+  /** 從頭目的場地前開始，只有頭目（開發模式的選關用） */
+  boss?: true;
 }
 
-/** 關卡開頭：第 1 張、HP 全滿、MP 0 */
-export const LEVEL_START: Readonly<Entry> = { map: 0, hp: HERO.hpMax, mp: 0 };
+/** 關卡開頭：那一關的第 1 張、HP 全滿、MP 0 */
+export const levelStart = (stage: StageId): Entry => ({ stage, map: 0, hp: HERO.hpMax, mp: 0 });
 
 /** 這張地圖的敵人全部 HP 歸零才開門（不等死亡動畫） */
 export const doorOpen = (enemyHp: number[]) => enemyHp.every((hp) => hp === 0);
@@ -121,5 +211,5 @@ export const doorOpen = (enemyHp: number[]) => enemyHp.every((hp) => hp === 0);
  */
 export function nextEntry(event: 'door' | 'death', entry: Entry, hero: { hp: number; mp: number }): Entry | null {
   if (event === 'death') return { ...entry };
-  return entry.map + 1 < MAPS.length ? { map: entry.map + 1, hp: hero.hp, mp: hero.mp } : null;
+  return entry.map + 1 < STAGES[entry.stage].maps.length ? { ...entry, map: entry.map + 1, hp: hero.hp, mp: hero.mp } : null;
 }

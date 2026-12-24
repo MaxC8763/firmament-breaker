@@ -514,7 +514,135 @@ const HEAVY_ACTIONS = {
   death: A([F(2, { lean: -10, eyes: 'hurt' }), F(2, { squash: 0.75, eyes: 'dead' }), F(4, { squash: 0.45, eyes: 'dead' })]),
 };
 
+// ---------------- 森林怪物：眼睛泛紅光。移動 4 格＝壓扁、彈起、騰空、落地；攻擊 6 格＝預備 2、攻擊 2、收招 2，時間由遊戲決定 ----------------
+/** 泛紅光的一對眼睛，中心在 at、放大 k 倍；受擊與死亡沿用雜兵的表情 */
+function wildEyes(eyes, at, k = 1) {
+  const inner = eyes === 'open'
+    ? [-13, 13].map((x) =>
+      `<ellipse cx="${x}" cy="0" rx="11" ry="14" fill="#ff4b3e" fill-opacity="0.35"/><ellipse cx="${x}" cy="0" rx="7.5" ry="10.5" fill="#ff6a55" stroke="${COL.line}" stroke-width="3"/>` +
+      `<circle cx="${x + 2}" cy="1" r="3.5" fill="${COL.line}"/>`).join('') + strokeSVG('M -23,-17 L -5,-11') + strokeSVG('M 5,-11 L 23,-17')
+    : enemyFace(eyes, -12, 0);
+  return `<g transform="translate(${n(at[0])} ${n(at[1])}) scale(${n(k)})">${inner}</g>`;
+}
+
+/** 圓丘形的果凍：w＝半寬、h＝高、eye＝眼睛的大小、top＝頭頂的東西（原點在頭頂）、mouth＝嘴巴（原點在嘴的位置，收到姿勢）；squash 壓扁時往兩側攤開 */
+function jellySVG({ w, h, color, shade, eye = h / 100, top = '', mouth }, pose) {
+  const { squash = 1, lean = 0, eyes = 'open' } = pose;
+  const H = h * squash, W = w * (1 + (1 - squash) * 0.3);
+  const dome = `M ${n(-W)},${n(-H * 0.16)} C ${n(-W)},${n(-H * 0.8)} ${n(-W * 0.6)},${n(-H)} 0,${n(-H)} C ${n(W * 0.6)},${n(-H)} ${n(W)},${n(-H * 0.8)} ${n(W)},${n(-H * 0.16)} ` +
+    `Q ${n(W)},0 ${n(W * 0.8)},0 L ${n(-W * 0.8)},0 Q ${n(-W)},0 ${n(-W)},${n(-H * 0.16)} Z`;
+  return {
+    lean,
+    inner: group([shape(dome)], OUTLINE, color) +
+      `<ellipse cx="0" cy="${n(-H * 0.12)}" rx="${n(W * 0.78)}" ry="${n(H * 0.08)}" fill="${shade}"/>` +
+      `<ellipse cx="${n(-W * 0.35)}" cy="${n(-H * 0.8)}" rx="${n(W * 0.2)}" ry="${n(H * 0.08)}" fill="#ffffff" fill-opacity="0.8"/>` +
+      `<g transform="translate(0 ${n(-H)})">${top}</g>` + wildEyes(eyes, [W * 0.32, -H * 0.5], eye * Math.max(0.6, squash)) +
+      (mouth ? `<g transform="translate(${n(W * 0.4)} ${n(-H * 0.24)}) scale(1 ${n(squash)})">${mouth(pose)}</g>` : ''),
+  };
+}
+
+const JELLY_BASE = {
+  idle: A([F(6), F(6, { squash: 0.94 })], { loop: true }),
+  move: A([F(2, { squash: 0.8 }), F(2, { squash: 1.1, lean: 6 }), F(2, { squash: 1.02 }), F(2, { squash: 0.86 })], { loop: true }),
+  hurt: A([F(2, { lean: -14, eyes: 'hurt' }), F(2, { lean: -7, eyes: 'hurt', squash: 0.95 })]),
+  death: A([F(2, { squash: 0.8, eyes: 'dead' }), F(2, { squash: 0.45, eyes: 'dead' }), F(4, { squash: 0.2, eyes: 'dead' })]),
+};
+/** 飛撲：壓扁兩格 → 撲出、最高點往下 → 落地攤平、彈回 */
+const POUNCE = A([
+  F(3, { squash: 0.6 }, { phase: S }), F(3, { squash: 0.42, lean: -4 }, { phase: S }),
+  F(3, { squash: 1.2, lean: 24 }, { phase: ACT }), F(3, { squash: 1.05, lean: -14 }, { phase: ACT }),
+  F(3, { squash: 0.45 }, { phase: REC }), F(3, { squash: 1.08 }, { phase: REC }),
+]);
+const SLIME = { w: 256, h: 256, px: 128, py: 236 };
+const SLIME_BODY = { w: 62, h: 97, color: '#7cc8f0', shade: '#4fa3d6' };
+
+/** 頭頂的青苔與小蘑菇 */
+const MOSS = group([shape('M -62,26 Q -48,-8 0,-8 Q 48,-8 62,26 Q 44,16 34,30 Q 20,18 6,32 Q -10,18 -26,30 Q -42,16 -62,26 Z')], OUTLINE, '#7fae4a') +
+  group([cap([-18, -10], [-18, -20], 5)], OUTLINE, '#f4ead2') + group([shape('M -36,-20 Q -34,-40 -18,-40 Q -2,-40 0,-20 Z')], OUTLINE, '#d9574a');
+const BIG_SLIME = { w: 320, h: 320, px: 160, py: 300 };
+const BIG_SLIME_BODY = { w: 116, h: 176, color: '#5468b8', shade: '#37468a', eye: 1.05, top: MOSS };
+
+const RABBIT_COL = { fur: '#f6eedc', brown: '#a9744f', skin: '#f3c9ae', horn: '#f7e7bd' };
+
+/** 角兔：四腳著地，頭可以低下去讓角朝前。head＝頭的位移、nod＝低頭的角度、stretch＝身體拉長、feet＝後腳與前腳的 [x, y] 位移 */
+function rabbitSVG({ lean = 0, squash = 1, stretch = 1, head = [0, 0], nod = 0, feet = [[0, 0], [0, 0]], eyes = 'open' }) {
+  const by = -46 * squash;
+  const paw = ([x, y], at) => ellipse([at + x, -8 + y], 19, 8);
+  const ear = (dx) => group([ellipse([-22 + dx, -56], 11, 34, -24)], OUTLINE, RABBIT_COL.fur) +
+    `<ellipse cx="${n(-20 + dx)}" cy="-52" rx="5" ry="22" transform="rotate(-24 ${n(-20 + dx)} -52)" fill="${RABBIT_COL.skin}"/>` +
+    `<path d="${poly([[-46 + dx, -75], [-29 + dx, -87], [-40 + dx, -91]], true)}" fill="${RABBIT_COL.brown}"/>`;
+  const skull = ear(-10) + ear(12) +
+    `<path d="${poly([[10, -34], [58, -72], [32, -26]], true)}" fill="${RABBIT_COL.horn}" stroke="${COL.line}" stroke-width="5" stroke-linejoin="round"/>` +
+    group([circle([0, 0], 39)], OUTLINE, RABBIT_COL.fur) + `<ellipse cx="38" cy="8" rx="5" ry="4" fill="${COL.line}"/>` + wildEyes(eyes, [14, -4], 0.95);
+  return {
+    lean,
+    inner: group([circle([-54 * stretch, by - 12], 14), paw(feet[0], -30), paw(feet[1], 30)], OUTLINE, RABBIT_COL.brown) +
+      group([ellipse([-6, by], 52 * stretch, 36 * squash)], OUTLINE, RABBIT_COL.fur) +
+      `<g transform="translate(${n(26 + head[0])} ${n(-80 * squash + head[1])}) rotate(${n(nod)})">${skull}</g>`,
+  };
+}
+const CHARGE = { stretch: 1.12, squash: 0.85, head: [4, 22], nod: 42 };
+const RABBIT_ACTIONS = {
+  idle: A([F(6), F(6, { squash: 0.95 })], { loop: true }),
+  move: A([
+    F(2, { squash: 0.78 }), F(2, { lean: -14, stretch: 1.1, feet: [[-14, 2], [12, -6]] }),
+    F(2, { stretch: 1.12, feet: [[-20, -8], [20, -8]] }), F(2, { lean: 8, squash: 0.88 }),
+  ], { loop: true }),
+  attack: A([
+    F(3, { squash: 0.8, head: [6, 10], nod: 20 }, { phase: S }), F(3, { squash: 0.68, head: [-6, 16], nod: 38 }, { phase: S }),
+    F(3, { ...CHARGE, feet: [[-26, 0], [24, -10]] }, { phase: ACT }), F(3, { ...CHARGE, feet: [[8, -8], [-8, 0]] }, { phase: ACT }),
+    F(3, { squash: 0.85, head: [8, 8], nod: 18, feet: [[10, 0], [10, 0]] }, { phase: REC }), F(3, { squash: 0.95 }, { phase: REC }),
+  ]),
+  hurt: A([F(2, { lean: -14, eyes: 'hurt', nod: -12 }), F(2, { lean: -7, eyes: 'hurt' })]),
+  death: A([F(2, { lean: -14, eyes: 'hurt', nod: -12 }), F(2, { squash: 0.6, head: [6, 8], eyes: 'dead' }), F(4, { squash: 0.45, head: [14, 2], nod: 14, eyes: 'dead' })]),
+};
+
+const VENOM_COL = { acid: '#b9dc3a', acidDark: '#8cae22' };
+const bubble = (x, y, r) => `<circle cx="${n(x)}" cy="${n(y)}" r="${r}" fill="${VENOM_COL.acid}" stroke="${COL.line}" stroke-width="3"/><circle cx="${n(x - r * 0.3)}" cy="${n(y - r * 0.35)}" r="${n(r * 0.25)}" fill="#ffffff"/>`;
+/** puff＝鼓起的臉頰；spit＝嘴巴張開、裡面是酸液 */
+const venomMouth = ({ puff, spit }) =>
+  (puff ? `<ellipse cx="2" cy="0" rx="26" ry="17" fill="#a878d8" stroke="${COL.line}" stroke-width="3"/>` : '') +
+  (spit ? `<ellipse cx="10" cy="0" rx="13" ry="12" fill="${VENOM_COL.acidDark}" stroke="${COL.line}" stroke-width="3.5"/>`
+    : strokeSVG('M -14,-2 Q 2,9 18,-4') + `<path d="M 13,0 q -6,11 0,13 q 6,-2 0,-13 Z" fill="${VENOM_COL.acid}" stroke="${COL.line}" stroke-width="2"/>`);
+const VENOM_BODY = {
+  w: 62, h: 92, color: '#9260c8', shade: '#6d42a0', eye: 0.9, mouth: venomMouth,
+  top: bubble(-26, 8, 10) + bubble(20, 5, 8) + bubble(-4, -4, 13),
+};
+/** 吐球：鼓起臉頰兩格 → 吐出、吐完 → 收招；球另外生成，所以沒有攻擊格 */
+const SPIT = A([
+  F(3, { squash: 1.05, puff: true }, { phase: S }), F(3, { squash: 1.15, lean: -8, puff: true }, { phase: S }),
+  F(3, { squash: 0.85, lean: 12, spit: true }, { phase: REC }), F(3, { squash: 0.8, lean: 6, spit: true }, { phase: REC }),
+  F(3, { squash: 0.9 }, { phase: REC }), F(3, {}, { phase: REC }),
+]);
+/** 酸液球：畫布 128×128、pivot 在中心；飛行兩格的泡泡換位置 */
+const acidSVG = (k) =>
+  `<ellipse cx="64" cy="64" rx="${k ? 25 : 23}" ry="${k ? 22 : 24}" fill="${VENOM_COL.acid}" stroke="${COL.line}" stroke-width="3.5"/>` +
+  `<ellipse cx="55" cy="54" rx="7" ry="5" fill="#ffffff"/><circle cx="${k ? 72 : 69}" cy="${k ? 66 : 73}" r="5" fill="${VENOM_COL.acidDark}"/><circle cx="${k ? 58 : 77}" cy="${k ? 75 : 62}" r="3" fill="${VENOM_COL.acidDark}"/>`;
+/** 濺開 3 格：皇冠狀水花、往兩側散開、剩幾滴；地面在 pivot 下方 22（球的半高） */
+const drops = (list) => group(list.map(([x, y, rx, ry = rx]) => ellipse([64 + x, 86 - ry + y], rx, ry)), OUTLINE, VENOM_COL.acid);
+const SPLASH = [
+  group([shape('M 26,86 Q 22,66 16,58 Q 34,62 40,70 Q 42,52 38,40 Q 54,52 58,66 Q 62,46 68,34 Q 72,52 74,66 Q 84,54 94,44 Q 88,62 88,72 Q 98,64 112,60 Q 102,70 102,86 Z')], OUTLINE, VENOM_COL.acid),
+  drops([[-46, -14, 7], [-26, -26, 6], [24, -28, 7], [46, -12, 8], [0, 0, 34, 5]]),
+  drops([[-44, 0, 8, 4], [-14, 0, 6, 3], [16, 0, 9, 4], [46, 0, 6, 3]]),
+];
+/** 角兔頭目：同一隻角兔放大；多一個長衝刺：刨地 2 → 衝刺 2 → 撞牆 → 暈眩 */
+const CHIEF = { w: 480, h: 480, px: 240, py: 450 };
+const chiefSVG = (pose) => {
+  const { lean, inner } = rabbitSVG(pose);
+  return { lean, inner: `<g transform="scale(1.75)">${inner}</g>` };
+};
+const LONG_CHARGE = A([
+  F(3, { squash: 0.85, head: [4, 14], nod: 24, feet: [[0, 0], [14, -14]] }, { phase: S }), F(3, { squash: 0.8, head: [2, 18], nod: 38, feet: [[0, 0], [-20, 0]] }, { phase: S }),
+  F(3, { ...CHARGE, feet: [[-26, 0], [24, -10]] }, { phase: ACT }), F(3, { ...CHARGE, feet: [[8, -8], [-8, 0]] }, { phase: ACT }),
+  F(2, { squash: 1.08, stretch: 0.8, head: [-2, 4], nod: 30, eyes: 'hurt' }, { phase: REC }), F(8, { lean: -16, head: [-6, 4], nod: -14, eyes: 'dead' }, { phase: REC }),
+]);
+
 const ENEMIES = {
+  rabbit_chief: { C: CHIEF, svg: chiefSVG, actions: { ...RABBIT_ACTIONS, charge: LONG_CHARGE } },
+  poison_slime: { C: SLIME, svg: (pose) => jellySVG(VENOM_BODY, pose), actions: { ...JELLY_BASE, attack: SPIT } },
+  horned_rabbit: { C: SLIME, svg: rabbitSVG, actions: RABBIT_ACTIONS },
+  big_slime: { C: BIG_SLIME, svg: (pose) => jellySVG(BIG_SLIME_BODY, pose), actions: { ...JELLY_BASE, attack: POUNCE } },
+  slime: { C: SLIME, svg: (pose) => jellySVG(SLIME_BODY, pose), actions: { ...JELLY_BASE, attack: POUNCE } },
   grunt: { C: GRUNT, svg: gruntSVG, actions: GRUNT_ACTIONS },
   gunner: { C: GUNNER, svg: gunnerSVG, actions: GUNNER_ACTIONS },
   heavy: { C: HEAVY, svg: heavySVG, actions: HEAVY_ACTIONS },
@@ -712,6 +840,17 @@ async function main() {
   await putJson('enemies/gunner/bullet/meta.json', {
     canvas: [64, 64], pivot: [32, 32], scale: SCALE, fps: FPS, loop: true,
     frames: [0, 1].map((k) => ({ file: `bullet_${id2(k)}`, hold: 2, grounded: false })),
+  });
+  for (const k of [0, 1]) await put(`enemies/poison_slime/bullet/bullet_${id2(k)}.png`, await toPng(svgDoc(128, 128, acidSVG(k))));
+  await putJson('enemies/poison_slime/bullet/meta.json', {
+    canvas: [128, 128], pivot: [64, 64], scale: SCALE, fps: FPS, loop: true,
+    frames: [0, 1].map((k) => ({ file: `bullet_${id2(k)}`, hold: 2, grounded: false })),
+  });
+  // 貼地：地面在畫布中心（球心）下方 22。往上移 3 是描邊的粗細，最低點才剛好在地面
+  for (const [k, svg] of SPLASH.entries()) await put(`enemies/poison_slime/splash/splash_${id2(k)}.png`, await toPng(svgDoc(128, 128, `<g transform="translate(0 -3)">${svg}</g>`)));
+  await putJson('enemies/poison_slime/splash/meta.json', {
+    canvas: [128, 128], pivot: [64, 86], scale: SCALE, fps: FPS, loop: false,
+    frames: SPLASH.map((_, k) => ({ file: `splash_${id2(k)}`, hold: 1, grounded: true })),
   });
   for (const kind of ['hp', 'mp']) {
     await put(`items/${kind}/${kind}_00.png`, await renderGrounded(ITEM, itemSVG(kind), `items/${kind}`));

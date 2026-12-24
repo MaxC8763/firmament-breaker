@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { DOOR, doorOpen, LEVEL_START, MAPS, nextEntry } from './maps';
-import { GROUND_Y, HERO } from './tuning';
+import { DOOR, doorOpen, FIRST_STAGE, levelStart, MAPS, nextEntry, STAGES } from './maps';
+import { ENEMIES, GROUND_Y, HERO } from './tuning';
 
 describe('關卡流程', () => {
   test('敵人全部 HP 歸零才開門', () => {
@@ -11,29 +11,83 @@ describe('關卡流程', () => {
   });
 
   test('走進門到下一張的入口，HP／MP 照離開時的值', () => {
-    expect(nextEntry('door', { map: 0, hp: 1000, mp: 0 }, { hp: 640, mp: 120 })).toEqual({ map: 1, hp: 640, mp: 120 });
+    expect(nextEntry('door', { stage: 'test', map: 0, hp: 1000, mp: 0 }, { hp: 640, mp: 120 })).toEqual({ stage: 'test', map: 1, hp: 640, mp: 120 });
   });
 
   test('最後一張的門是關卡完成', () => {
-    expect(nextEntry('door', { map: MAPS.length - 1, hp: 500, mp: 50 }, { hp: 500, mp: 50 })).toBeNull();
+    expect(nextEntry('door', { stage: 'test', map: STAGES.test.maps.length - 1, hp: 500, mp: 50 }, { hp: 500, mp: 50 })).toBeNull();
   });
 
   test('死亡重來：從這張的入口開始，HP／MP 是進入這張地圖時的值', () => {
-    expect(nextEntry('death', { map: 1, hp: 640, mp: 120 }, { hp: 0, mp: 300 })).toEqual({ map: 1, hp: 640, mp: 120 });
+    expect(nextEntry('death', { stage: 'test', map: 1, hp: 640, mp: 120 }, { hp: 0, mp: 300 })).toEqual({ stage: 'test', map: 1, hp: 640, mp: 120 });
   });
 
-  test('從關卡開頭重來：第 1 張、HP 1000、MP 0', () => {
-    expect(LEVEL_START).toEqual({ map: 0, hp: HERO.hpMax, mp: 0 });
+  test('從頭目前面開始的，死亡後回到頭目前面', () => {
+    const entry = { stage: 'forest-1', map: 2, hp: 1000, mp: 0, boss: true } as const;
+    expect(nextEntry('death', entry, { hp: 0, mp: 50 })).toEqual(entry);
+  });
+
+  test('從關卡開頭重來：同一關的第 1 張、HP 1000、MP 0', () => {
+    expect(levelStart('test')).toEqual({ stage: 'test', map: 0, hp: HERO.hpMax, mp: 0 });
     expect(HERO.hpMax).toBe(1000);
   });
 });
 
 describe('地圖資料', () => {
+  test('測試關就是那 3 張地圖', () => {
+    expect(STAGES.test.maps).toBe(MAPS);
+  });
+
   test('第 1 張就有一隻重甲兵；第 3 張照樣有', () => {
     const kinds = MAPS.map((m) => m.enemies.map((e) => e.kind));
     expect(kinds[0]).toEqual(['grunt', 'heavy', 'grunt']);
     expect(kinds[1]).toEqual(['gunner', 'grunt', 'grunt', 'gunner']);
     expect(kinds[2]).toEqual(['grunt', 'grunt', 'gunner', 'heavy']);
+  });
+
+  test('邂逅之森：平台、敵人、道具照關卡設計', () => {
+    const layout = STAGES['forest-1'].maps.map((m) => ({
+      platforms: m.platforms.map((p) => [p.x, GROUND_Y - p.top, p.w]),
+      enemies: m.enemies.map((e) => `${e.kind} ${e.x}`),
+      items: m.items.map((i) => [i.kind, i.x, GROUND_Y - i.y]),
+    }));
+    expect(layout).toEqual([
+      {
+        platforms: [[1080, 200, 240], [1920, 200, 480], [2880, 200, 240]],
+        enemies: ['slime 1100', 'slime 1500', 'horned_rabbit 2200', 'slime 2700', 'slime 2900', 'horned_rabbit 3300'],
+        items: [['mp', 2160, 200], ['hp', 3000, 200]],
+      },
+      {
+        platforms: [[720, 200, 480], [1200, 400, 240], [2040, 200, 240], [2280, 400, 480], [3000, 200, 480]],
+        enemies: ['poison_slime 1300', 'slime 1600', 'horned_rabbit 2000', 'poison_slime 2600', 'big_slime 3200'],
+        items: [['hp', 1320, 400], ['mp', 2520, 400]],
+      },
+      {
+        platforms: [[600, 200, 240], [1080, 400, 480]],
+        enemies: ['slime 900', 'horned_rabbit 1300', 'poison_slime 1600', 'rabbit_chief 3300'],
+        items: [['hp', 1320, 400], ['mp', 700, 200]],
+      },
+    ]);
+  });
+
+  test('頭目在場地裡，場地裡沒有平台，入口在場地外', () => {
+    const { arena, enemies, platforms } = STAGES['forest-1'].maps[2];
+    const boss = enemies.find((e) => 'boss' in ENEMIES[e.kind])!;
+    expect(boss.x).toBeGreaterThan(arena!.start);
+    expect(arena!.start).toBeGreaterThan(arena!.left);
+    for (const p of platforms) expect(p.x + p.w).toBeLessThanOrEqual(arena!.left);
+  });
+
+  test('正式站從邂逅之森開始', () => {
+    expect(FIRST_STAGE).toBe('forest-1');
+  });
+
+  test('每一張的道具都站在平台的上緣，平台不蓋到門', () => {
+    for (const { maps } of Object.values(STAGES))
+      for (const map of maps) {
+        for (const p of map.platforms) expect(p.x + p.w).toBeLessThanOrEqual(DOOR.x - DOOR.w / 2);
+        for (const i of map.items) expect(map.platforms.some((p) => p.top === i.y && p.x < i.x && i.x < p.x + p.w)).toBe(true);
+      }
   });
 
   test('3 張地圖，每張 3–5 個平台：離地 200 或 400、寬是 240 的倍數、不蓋到門', () => {

@@ -5,7 +5,7 @@
  * art/export（手繪）與 art/placeholder（佔位圖）以單張為單位合併 → 用 lanczos3 縮成 1x 寫進 art/build/1x/
  * → 算每張圖的不透明範圍與貼地距離 → 寫 art/build/manifest.json → 打包 atlas。
  * export 的圖尺寸不是「meta 的畫布 × scale」時，印出錯誤並改用佔位圖，遊戲不會因此壞掉。
- * 遊戲用的檔案（atlas.png、atlas.json、manifest.json）寫在 art/build/game/，也就是 Vite 的 publicDir；
+ * 遊戲用的檔案（主角等的 atlas.png／.json、怪物的 foes.png／.json、manifest.json）寫在 art/build/game/，也就是 Vite 的 publicDir；
  * 1x 單張只給對齊工具用，不會進正式建置。
  *
  * manifest.json：
@@ -116,7 +116,11 @@ export async function buildArt({ placeholderDir, exportDir, buildDir, log = cons
   }
 
   const gameDir = path.join(buildDir, 'game');
-  await packAtlas(manifest, path.join(buildDir, '1x'), gameDir);
+  // 怪物自己一張，其他（主角、特效、道具、立繪）一張：兩邊都會一直加圖，放在一起很快就超過貼圖的上限
+  const isFoe = (key) => key.startsWith('enemies/');
+  const keys = Object.keys(manifest.images);
+  await packAtlas(manifest, path.join(buildDir, '1x'), gameDir, 'atlas', keys.filter((k) => !isFoe(k)));
+  await packAtlas(manifest, path.join(buildDir, '1x'), gameDir, 'foes', keys.filter(isFoe));
   const text = JSON.stringify(manifest, null, 2) + '\n';
   writeFileSync(path.join(gameDir, 'manifest.json'), text);
   writeFileSync(path.join(buildDir, 'manifest.json'), text);

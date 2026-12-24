@@ -5,12 +5,13 @@ import type { Area, Box } from '../combat/hitbox';
 import type { XMoveMode } from '../combat/resolveXMove';
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
-import { GROUND_Y, HERO, TICK_HZ, X_SPACING } from '../data/tuning';
-import type { Enemy } from '../entities/Enemy';
+import { GROUND_Y, HERO, TICK_HZ, X_SPACING, type EnemyKind } from '../data/tuning';
+import { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { cutinProgress, heroView, HeroState, phaseOf, type Attack, type XMoveStats } from '../entities/heroLogic';
 import { CREDITS_KEY } from '../scenes/Pause';
 import { CUTIN_TEXTURE, FLASH_FRAME, HIT_EVENT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
+import { installStageSelect, STAGE_SELECT_KEY } from './StageSelect';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
 const COLOR = { hurtbox: 0x2f7bff, attack: 0xff3040, wave: 0xff9a1f, enemyAttack: 0x9b30ff, cross: 0xe0218a };
@@ -84,14 +85,17 @@ export interface GameState {
     textures: number;
     canvasPool: number;
   };
-  /** id＝這張地圖裡的編號，對得上長條劍氣的 hits；outlined＝霸體的外框有沒有顯示、flash＝整隻正在閃什麼顏色 */
-  enemies: { id: number; kind: string; x: number; y: number; state: string; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null }[];
+  /** id＝這張地圖裡的編號，對得上長條劍氣的 hits；outlined＝霸體的外框有沒有顯示、flash＝整隻正在閃什麼顏色；
+   * frame＝顯示中的格名、lift＝小跳讓圖離地多高、bodyBottom＝身體判定框的下緣 */
+  enemies: { id: number; kind: string; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null }[];
   /** 地圖上還沒被吃掉的道具 */
   items: { kind: string; x: number; y: number }[];
   /** 這張地圖打中敵人回了多少 MP（不含自然回復與道具；超過上限捨去的也算） */
   mpFromHits: number;
   /** 飛行中的彈丸（中心）；reflected＝被主角反射、改成主角陣營 */
   bullets: { x: number; y: number; reflected: boolean }[];
+  /** 正在播的酸液球濺開特效 */
+  splashes: { x: number; y: number }[];
   /** 旋風刀的暴風圈（中心）；hits＝它對同一個敵人最多造成了幾段傷害 */
   storms: { x: number; y: number; hits: number }[];
   /**
@@ -115,6 +119,8 @@ export interface GameState {
   cameraX: number;
   /** 邏輯跑過的 tick 數 */
   tick: number;
+  /** 哪一關（代號） */
+  stage: string;
   /** 第幾張地圖（0 起算） */
   map: number;
   /** 進入這張地圖時的 HP／MP：死亡重來用 */
@@ -126,6 +132,8 @@ export interface GameState {
   paused: boolean;
   /** 暫停選單的 Credits 開著時顯示的每一行；沒開是 null */
   credits: string[] | null;
+  /** 選關清單開著時的項目與選到第幾項；沒開是 null */
+  stageSelect: { options: string[]; selected: number } | null;
   /** 這一局播過的音效：鍵 → 每次播放時的 tick */
   sounds: Record<string, number[]>;
   /** 暴風圈的風聲，看音效管理器裡實際的音效：有在播是 'playing'，都暫停中是 'paused'，沒有是 null */
@@ -138,6 +146,11 @@ export interface GameState {
   xMoveLog: XMoveView[];
   /** 主角吃到碰撞傷害的次數（這張地圖） */
   contactHits: number;
+  /** 必殺技的靜止中 */
+  frozen: boolean;
+  /** 頭目戰：狀態、血條上的名字（沒有血條是空字串）、目前左右能走到哪 */
+  fight: { state: string; name: string } | null;
+  bounds: { left: number; right: number };
 }
 
 declare global {
@@ -149,11 +162,13 @@ declare global {
       resume(): void;
       /** 設定主角的 HP：不用等被打很久 */
       setHp(hp: number): void;
-      /** 直接進第 map 張地圖（0 起算）的入口，HP／MP 沒給就照目前的 */
+      /** 直接進這一關第 map 張地圖（0 起算）的入口，HP／MP 沒給就照目前的 */
       enter(map: number, hp?: number, mp?: number): void;
       /** 把主角放到 (x, y)（腳底；y 沒給就是地面） */
       placeHero(x: number, y?: number): void;
-      /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊，場景重來就恢復 */
+      /** 在 x 放一隻敵人：每種怪物不用等地圖排好就能單獨測 */
+      spawn(kind: EnemyKind, x: number): void;
+      /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊、森林怪物不出招，場景重來就恢復 */
       enemyAttacks(on: boolean): void;
       /** 每幀最多只跑一個 tick（on）或照常補跑（off）：逐 tick 取樣、定格在指定的 tick 用，場景重來就恢復 */
       oneTickPerFrame(on: boolean): void;
@@ -181,6 +196,7 @@ function visibleBox(image: Phaser.GameObjects.Image): Box {
 }
 
 export function installDevTools(scene: Stage, manifest: Manifest) {
+  installStageSelect(scene);
   const hero = scene.hero;
   // 敵人與攻擊實例的編號：測試用來分辨是哪一隻、哪一次
   const ids = new WeakMap<object, number>();
@@ -221,7 +237,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
       if (box) rect(box, COLOR.wave, true);
     }
     if (scene.sword) rect(scene.swordBox(scene.sword), COLOR.wave, true);
-    for (const b of scene.bullets) rect(scene.bulletBox(b.p), b.p.attack ? COLOR.wave : COLOR.enemyAttack, true);
+    for (const b of scene.bullets) rect(scene.bulletBox(b), b.p.attack ? COLOR.wave : COLOR.enemyAttack, true);
     for (const e of scene.enemies) if (swingActive(e.logic)) rect(e.attackBox()!, COLOR.enemyAttack, true);
     // 有霸體的雜兵頭上顯示「霸體 n／段數」，破甲時顯示剩幾秒
     for (const [e, t] of armorTexts) if (!scene.enemies.includes(e)) (t.destroy(), armorTexts.delete(e));
@@ -360,6 +376,9 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
           x: e.x,
           y: e.y,
           state: EnemyState[e.logic.state],
+          frame: e.frame.name,
+          lift: e.lift,
+          bodyBottom: e.body.bottom,
           facing: e.logic.facing,
           hp: e.logic.hp,
           armor: { ...e.logic.armor },
@@ -368,6 +387,9 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         })),
         items: scene.items.map((i) => ({ kind: i.kind, x: i.sprite.x, y: i.sprite.y })),
         mpFromHits,
+        splashes: scene.children.list
+          .filter((o) => o instanceof Phaser.GameObjects.Sprite && o.anims.getName() === 'enemies/poison_slime/splash')
+          .map((o) => ({ x: (o as Phaser.GameObjects.Sprite).x, y: (o as Phaser.GameObjects.Sprite).y })),
         bullets: scene.bullets.map((b) => ({ x: b.p.x, y: b.p.y, reflected: b.p.attack !== undefined })),
         storms: scene.storms.map((s) => ({ x: s.sprite.x, y: s.sprite.y, hits: Math.max(0, ...[...s.attack.contacts.values()].map((c) => c.count)) })),
         beams: scene.beams.map((b) => ({
@@ -396,26 +418,32 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         devShown: shown,
         cameraX: scene.cameras.main.scrollX,
         tick: hero.logic.tick,
+        stage: scene.entry.stage,
         map: scene.entry.map,
         entry: { hp: scene.entry.hp, mp: scene.entry.mp },
         doorOpen: scene.isDoorOpen(),
         complete: scene.complete,
         paused: scene.scene.isPaused(),
         credits: scene.registry.get(CREDITS_KEY) ?? null,
+        stageSelect: scene.registry.get(STAGE_SELECT_KEY) ?? null,
         sounds,
         wind: windState(scene.sound.getAll('storm')),
         beamWind: windState(scene.sound.getAll('a_beam_wind_b')),
         xMove: hero.logic.attack?.xm ? { action: hero.logic.attack.move, phase: phaseOf(hero.logic), ...hero.logic.attack.xm, modes: [...hero.logic.attack.xm.modes] } : null,
         xMoveLog: [...xMoveLog],
         contactHits: scene.contactHits,
+        frozen: scene.frozen,
+        fight: scene.fight && { state: scene.fight.state, name: scene.bossName.text },
+        bounds: scene.bounds,
       };
     },
     // 除錯函式都不回傳值：Playwright 會把 evaluate 的回傳值序列化傳回測試，ScenePlugin 這種大物件要花好幾秒，期間遊戲照跑
     pause: () => void scene.scene.pause(),
     resume: () => void scene.scene.resume(),
     setHp: (hp) => void (hero.logic.hp = hp),
-    enter: (map, hp = hero.logic.hp, mp = hero.logic.mp) => void scene.scene.restart({ map, hp, mp }),
+    enter: (map, hp = hero.logic.hp, mp = hero.logic.mp) => void scene.scene.restart({ ...scene.entry, map, hp, mp }),
     placeHero: (x, y = GROUND_Y) => hero.body.reset(x, y),
+    spawn: (kind, x) => void scene.enemies.push(new Enemy(scene, manifest, kind, x, `${kind}${scene.enemies.length}s`)),
     enemyAttacks: (on) => void (scene.enemyAttacks = on),
     render: (on) => {
       const { game } = scene;

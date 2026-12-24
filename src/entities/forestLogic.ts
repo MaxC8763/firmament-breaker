@@ -1,0 +1,163 @@
+// 森林怪物的決策：一彈一彈地前進，出招分成預備、攻擊、收招三段。受擊、霸體、死亡和其他雜兵共用 enemyLogic；不 import phaser，數值從 tuning 來
+import { lob, type Projectile } from '../combat/projectile';
+import hitboxes from '../data/hitboxes.json';
+import type { ArtFrame } from '../data/manifest';
+import { FOREST, GRAVITY, GROUND_Y, TICK_HZ, ticks, type ForestAttack, type ForestKind } from '../data/tuning';
+import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyLogic';
+import { launchSpeed } from './heroLogic';
+
+/** 正在出的招：i＝數值裡的第幾招，t＝這一段經過幾個 tick，vx＝攻擊期間的水平速度，x＝上一個 tick 的位置（長衝刺看有沒有撞牆） */
+export interface ForestMove {
+  i: number;
+  phase: 'startup' | 'active' | 'recovery';
+  t: number;
+  vx: number;
+  x?: number;
+}
+
+export const isForest = (kind: string): kind is ForestKind => Object.hasOwn(FOREST, kind);
+const specOf = (e: EnemyLogic) => FOREST[e.kind as ForestKind];
+/** 離地：只看高度。物理的 blocked 在靜止那段時間會被清掉，不能拿來判斷 */
+export const airborne = (e: EnemyLogic) => e.y < GROUND_Y - 0.5;
+
+/** 一下小跳分三段：壓扁、離地、落地緩衝，各占多少；只有離地那段往前 */
+const HOP = { squat: 0.2, air: 0.6 };
+
+/** 一下小跳幾個 tick */
+const hopTicks = ({ px, speed }: { px: number; speed: number }) => Math.round((px / speed) * TICK_HZ);
+
+/** 小跳進行到哪：離地那段的進度（0～1），不在離地那段是 null */
+function hopAir(t: number, n: number): number | null {
+  const u = (t / n - HOP.squat) / HOP.air;
+  return u >= 0 && u < 1 ? u : null;
+}
+
+/**
+ * 小跳的畫面：圖往上移 lift px（身體的判定框留在地面）、顯示移動動作的第幾格（壓扁、彈起、騰空、落地）；沒在跳是 null
+ */
+export function hopView(e: EnemyLogic): { lift: number; frame: number } | null {
+  if (!isForest(e.kind) || e.state !== EnemyState.Walk) return null;
+  const { hop } = specOf(e);
+  const u = hopAir(e.hopT - 1, hopTicks(hop));
+  if (u === null) return { lift: 0, frame: e.hopT - 1 < hopTicks(hop) * HOP.squat ? 0 : 3 };
+  return { lift: hop.height * 4 * u * (1 - u), frame: u < 0.5 ? 1 : 2 };
+}
+
+/** 能自由行動的一個 tick：這一下跳完才重新看主角在哪，可以出招就出招 */
+export function tickForest(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyOutput {
+  // 空中被打斷，硬直結束了還沒落地
+  if (airborne(e)) return { vx: 0 };
+  const { chaseRange, stopRange = 0, hop, attacks } = specOf(e);
+  const n = hopTicks(hop);
+  if (e.state !== EnemyState.Walk || e.hopT >= n) {
+    e.hopT = 0;
+    if (dx) e.facing = dx > 0 ? 1 : -1;
+    const i = mayAttack ? attacks.findIndex((a, k) => e.cool[k] === 0 && Math.abs(dx) <= a.range && Math.abs(dx) >= (a.minRange ?? 0)) : -1;
+    if (i >= 0) {
+      e.state = EnemyState.Attack;
+      e.move = { i, phase: 'startup', t: 0, vx: 0 };
+      e.cool[i] = ticks(attacks[i].everyMs);
+      return { vx: 0 };
+    }
+    e.state = Math.abs(dx) > stopRange && Math.abs(dx) <= chaseRange ? EnemyState.Walk : EnemyState.Idle;
+    if (e.state === EnemyState.Idle) return { vx: 0 };
+  }
+  const air = hopAir(e.hopT++, n);
+  // 往前的 tick 數是整數：用實際的格數分攤，一下剛好前進 px
+  return { vx: air === null ? 0 : (e.facing * hop.px * TICK_HZ) / airTicks(n) };
+}
+
+const airTicks = (n: number) => Array.from({ length: n }, (_, t) => hopAir(t, n)).filter((u) => u !== null).length;
+
+/** 跳到 height 高、落回原本高度，要幾個 tick（和物理同樣的順序：先加重力再移動） */
+function flightTicks(height: number): number {
+  let v = -launchSpeed(height, GRAVITY);
+  let n = 0;
+  for (let y = 0; n === 0 || y < -0.5; n++) {
+    v += GRAVITY / TICK_HZ;
+    y += v / TICK_HZ;
+  }
+  return n;
+}
+
+/** 攻擊那一段幾個 tick */
+const activeTicks = (a: ForestAttack) => (a.type === 'leap' ? flightTicks(a.height) : a.type === 'dash' ? ticks(a.ms) : 0);
+
+/** 正在出的招；沒在出招是 undefined */
+const current = (e: EnemyLogic) => (e.state === EnemyState.Attack && e.move && isForest(e.kind) ? specOf(e).attacks[e.move.i] : undefined);
+
+/** 出招播哪個動作 */
+export const attackAction = (e: EnemyLogic) => (current(e)?.type === 'charge' ? 'charge' : 'attack');
+
+/** 長衝刺撞牆後暈住 */
+export const dizzy = (e: EnemyLogic) => current(e)?.type === 'charge' && e.move!.phase === 'recovery';
+
+/** 被打的範圍：長衝刺時身體壓低，跳得過去 */
+export const hurtRect = (e: EnemyLogic) =>
+  current(e)?.type === 'charge' && e.move!.phase === 'active' ? hitboxes.enemies.rabbit_chief.charge : hitboxes.enemies[e.kind].hurtbox;
+
+/** 出招中的一個 tick。攻擊的方向在預備結束那一刻決定，之後不追蹤 */
+export function forestAttacking(e: EnemyLogic, dx: number): EnemyOutput {
+  const m = e.move!;
+  const { attacks, gapMs = 0 } = specOf(e);
+  const a = attacks[m.i];
+  m.t++;
+  const enter = (phase: ForestMove['phase'], vx: number) => {
+    m.phase = phase;
+    m.t = 0;
+    m.vx = vx;
+  };
+  if (m.phase === 'startup' && m.t >= ticks(a.windupMs)) {
+    if (dx) e.facing = dx > 0 ? 1 : -1;
+    // 吐球只是動作，傷害在球上：吐完直接收招
+    if (a.type === 'spit') {
+      enter('recovery', 0);
+      return { vx: 0, shoot: true };
+    }
+    e.swingHit = false;
+    if (a.type === 'charge') {
+      enter('active', e.facing * a.speed);
+      m.x = undefined;
+      return { vx: m.vx };
+    }
+    const px = a.type === 'leap' && a.aim ? Math.min(Math.abs(dx), a.px) : a.px;
+    enter('active', (e.facing * px * TICK_HZ) / activeTicks(a));
+    return a.type === 'leap' ? { vx: m.vx, vy: -launchSpeed(a.height, GRAVITY) } : { vx: m.vx };
+  }
+  // 長衝刺：一個 tick 走不到一半的路就是撞牆了
+  const hitWall = m.x !== undefined && Math.abs(e.x - m.x) < Math.abs(m.vx) / TICK_HZ / 2;
+  m.x = e.x;
+  if (m.phase === 'active' && (a.type === 'leap' ? !airborne(e) : a.type === 'charge' ? hitWall : m.t >= activeTicks(a))) enter('recovery', 0);
+  else if (m.phase === 'recovery' && m.t >= ticks(a.recoverMs)) {
+    e.state = EnemyState.Idle;
+    e.move = null;
+    e.cool = e.cool.map((t) => Math.max(t, ticks(gapMs)));
+  }
+  return { vx: m.vx };
+}
+
+/** 吐球的那個 tick 生成的球：瞄準主角當下的水平位置，之後不追蹤 */
+export function spitBall(e: EnemyLogic, heroX: number): Projectile {
+  const a = specOf(e).attacks.find((x) => x.type === 'spit')!;
+  const x = e.x + e.facing * a.muzzleX;
+  const y = GROUND_Y - a.muzzleY;
+  const { y: top, h } = hitboxes.enemies.poison_slime.bullet;
+  const dx = e.facing * Math.max(a.minPx, e.facing * (heroX - x));
+  return { x, y, damage: a.damage, ...lob(dx, a.muzzleY - (top + h), a.peak, ticks(a.flyMs)) };
+}
+
+/** 攻擊期間碰到主角的傷害；不在攻擊期間是 null */
+export const forestHit = (e: EnemyLogic): number | null =>
+  e.state === EnemyState.Attack && e.move?.phase === 'active' ? specOf(e).attacks[e.move.i].damage : null;
+
+/** 出招顯示哪一格：這一段的時間由數值決定，照 hold 的比例分給標了同一段的格；衝刺的長度不一定，兩格輪流 */
+export function forestFrame(e: EnemyLogic): ArtFrame | undefined {
+  const m = e.move!;
+  const a = specOf(e).attacks[m.i];
+  const g = attackAction(e) === 'charge' ? e.charge : e.attack;
+  const length = { startup: ticks(a.windupMs), active: activeTicks(a), recovery: ticks(a.recoverMs) }[m.phase];
+  const frames = (g?.frames ?? []).filter((f) => f.phase === m.phase);
+  if (a.type === 'charge' && m.phase === 'active') return frames[Math.floor(m.t / 6) % frames.length];
+  let left = (m.t / length) * frames.reduce((n, f) => n + f.hold, 0);
+  return frames.find((f) => (left -= f.hold) < 0) ?? frames.at(-1);
+}

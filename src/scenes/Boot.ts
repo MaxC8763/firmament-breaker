@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { BEAM, beamTexture } from '../combat/beam';
 import type { Manifest } from '../data/manifest';
+import { entryFromQuery } from '../dev/stageList';
 
 // 背景與地形的圖不進 atlas：用 Vite 的 ?url 拿到建置後的網址（已經含正式站的子路徑），鍵是檔名（不含副檔名）
 const IMAGES = import.meta.glob<string>(['../../assets/backgrounds/*.png', '../../assets/terrain/*.png'], { query: '?url', import: 'default', eager: true });
@@ -9,7 +10,7 @@ const SOUNDS = import.meta.glob<string>('../../assets/sfx/*', { query: '?url', i
 const BEAM_PAGES = import.meta.glob<string>('../../art/a_beam/*.webp', { query: '?url', import: 'default', eager: true });
 const fileKey = (path: string) => path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.'));
 
-// 載入美術管線產出的 atlas 與 manifest，替每個有格的資料夾建好動畫
+// 載入美術管線產出的 atlas（主角等一張、怪物一張）與 manifest，替每個有格的資料夾建好動畫
 export class Boot extends Phaser.Scene {
   constructor() {
     super('Boot');
@@ -19,6 +20,7 @@ export class Boot extends Phaser.Scene {
     // 正式站在子路徑底下，路徑要從 BASE_URL 開始
     this.load.setPath(import.meta.env.BASE_URL);
     this.load.atlas('art', 'atlas.png', 'atlas.json');
+    this.load.atlas('foes', 'foes.png', 'foes.json');
     this.load.json('manifest', 'manifest.json');
     // ?url 的網址已經是完整路徑，不再加前綴
     this.load.setPath('');
@@ -35,7 +37,7 @@ export class Boot extends Phaser.Scene {
         key: group,
         // 每格停 hold 格；v4 的每格 duration 是取代 frameRate 算出的時間，不是加上去
         frames: meta.frames
-          .map((f) => ({ key: 'art', frame: `${group}/${f.file}`, duration: (f.hold * 1000) / meta.fps }))
+          .map((f) => ({ key: group.startsWith('enemies/') ? 'foes' : 'art', frame: `${group}/${f.file}`, duration: (f.hold * 1000) / meta.fps }))
           .filter((f) => f.frame in manifest.images),
         frameRate: meta.fps,
         repeat: meta.loop ? -1 : 0,
@@ -43,6 +45,7 @@ export class Boot extends Phaser.Scene {
     }
     // 長條劍氣的每張圖：照時間表的矩形切在圖集頁上
     for (const [name, f] of Object.entries(BEAM.frames)) this.textures.get(beamTexture(f.page)).add(name, 0, ...f.rect);
-    this.scene.start('Stage');
+    // 開發模式可以用網址直接進某一關的某一張；正式站一律從第一關開始
+    this.scene.start('Stage', import.meta.env.DEV ? entryFromQuery(window.location.search) : undefined);
   }
 }

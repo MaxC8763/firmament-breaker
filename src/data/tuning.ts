@@ -231,6 +231,77 @@ export const ENEMY = {
  */
 export const ARMOR_FX = { color: 0xffe45c, outlinePx: 3, flashMs: 150 };
 
+/**
+ * 森林怪物的一招：主角在水平 range 內（有 minRange 的還要比它遠）、距上次出招的開始滿 everyMs 才出；預備 windupMs → 攻擊 → 收招 recoverMs。
+ * 攻擊期間碰到主角造成 damage（取代一般的碰撞傷害），一次攻擊只打中一次
+ */
+export type ForestAttack = { minRange?: number; range: number; everyMs: number; windupMs: number; recoverMs: number; damage: number } & (
+  /** 飛撲：跳到 px 遠、最高 height；aim＝落在起跳那一刻主角的位置，最遠 px */
+  | { type: 'leap'; px: number; height: number; aim?: boolean }
+  /** 突刺：貼地在 ms 內衝 px 遠 */
+  | { type: 'dash'; px: number; ms: number }
+  /** 長衝刺：貼地用 speed（px/s）一路衝到牆，撞牆後暈 recoverMs，暈的時候碰到不受傷 */
+  | { type: 'charge'; speed: number }
+  /** 吐球：拋物線飛 flyMs，落在主角的位置、至少 minPx 遠，最高點在出手點上方 peak；出手點在腳底前方 muzzleX、上方 muzzleY。damage 是球的傷害 */
+  | { type: 'spit'; flyMs: number; peak: number; minPx: number; muzzleX: number; muzzleY: number }
+);
+/** 森林怪物的數值 */
+export interface ForestFoe {
+  hp: number;
+  /** 主角在水平這個距離內就靠近 */
+  chaseRange: number;
+  /** 靠近到這個距離就停下；沒有就一直靠近 */
+  stopRange?: number;
+  armorHits: number;
+  breakMs: number;
+  breakStaggerMs: number;
+  /** 一彈一彈地前進：每下 px 遠、圖離地 height，平均 speed（px/s） */
+  hop: { px: number; height: number; speed: number };
+  attacks: ForestAttack[];
+  /** 打完一招至少隔這麼久才出下一招；沒有就只看每一招的 everyMs */
+  gapMs?: number;
+  /** 頭目：血條上顯示的名字 */
+  boss?: string;
+}
+export type ForestKind = 'slime' | 'poison_slime' | 'horned_rabbit' | 'big_slime' | 'rabbit_chief';
+export const FOREST: Record<ForestKind, ForestFoe> = {
+  /** 史萊姆：X 斬擊一下就倒 */
+  slime: {
+    hp: 40, chaseRange: 600, armorHits: 0, breakMs: 0, breakStaggerMs: 0,
+    hop: { px: 60, height: 20, speed: 80 },
+    attacks: [{ type: 'leap', range: 240, everyMs: 2000, windupMs: 500, recoverMs: 500, damage: 50, px: 240, height: 120 }],
+  },
+  /** 毒液史萊姆：保持距離，吐拋物線的酸液球。peak 再低，主角在最遠處朝牠走就會被球擦到頭 */
+  poison_slime: {
+    hp: 40, chaseRange: 900, stopRange: 500, armorHits: 0, breakMs: 0, breakStaggerMs: 0,
+    hop: { px: 45, height: 20, speed: 60 },
+    attacks: [{ type: 'spit', range: 700, everyMs: 2500, windupMs: 600, recoverMs: 400, damage: 60, flyMs: 900, peak: 260, minPx: 120, muzzleX: 40, muzzleY: 80 }],
+  },
+  /** 角兔：跑得快，壓低身體用角突刺 */
+  horned_rabbit: {
+    hp: 120, chaseRange: 600, armorHits: 0, breakMs: 0, breakStaggerMs: 0,
+    hop: { px: 90, height: 40, speed: 150 },
+    attacks: [{ type: 'dash', range: 260, everyMs: 2000, windupMs: 400, recoverMs: 500, damage: 80, px: 240, ms: 300 }],
+  },
+  /** 大史萊姆：有霸體，撲向主角重壓 */
+  big_slime: {
+    hp: 360, chaseRange: 600, armorHits: 8, breakMs: 2500, breakStaggerMs: 1200,
+    hop: { px: 50, height: 15, speed: 50 },
+    attacks: [{ type: 'leap', range: 480, everyMs: 3000, windupMs: 800, recoverMs: 700, damage: 120, px: 480, height: 240, aim: true }],
+  },
+  /** 角兔頭目：近的用突刺，遠的刨地長衝刺，撞牆會暈 */
+  rabbit_chief: {
+    boss: '角兔頭目',
+    hp: 1800, chaseRange: 2000, armorHits: 12, breakMs: 3000, breakStaggerMs: 1200,
+    hop: { px: 120, height: 50, speed: 160 },
+    gapMs: 1500,
+    attacks: [
+      { type: 'dash', range: 260, everyMs: 2000, windupMs: 400, recoverMs: 500, damage: 80, px: 240, ms: 300 },
+      { type: 'charge', minRange: 400, range: 2000, everyMs: 4000, windupMs: 800, recoverMs: 1500, damage: 150, speed: 900 },
+    ],
+  },
+};
+
 /** 各種雜兵的數值；chaseRange＝主角在水平這個距離內就追；armorHits＝霸體段數（0＝沒有霸體）、
  * breakMs＝破甲多久、breakStaggerMs＝打破霸體的那一擊硬直多久（算在破甲時間裡，不能比它長） */
 export const ENEMIES = {
@@ -240,6 +311,7 @@ export const ENEMIES = {
   gunner: { hp: 120, armorHits: 0, breakMs: 0, breakStaggerMs: 0, range: 900, intervalMs: 2000, bulletSpeed: 500, bulletDamage: 60, muzzleX: 90, muzzleY: 110 },
   /** C 重甲兵：主角在揮擊範圍內、距上次揮擊滿 swingEveryMs 才揮；揮擊的預備、判定、收招照 attack 動作的格 */
   heavy: { hp: 360, speed: 60, chaseRange: 600, armorHits: 8, breakMs: 2500, breakStaggerMs: 1200, swingEveryMs: 3000, swingDamage: 120 },
+  ...FOREST,
 };
 
 export type EnemyKind = keyof typeof ENEMIES;

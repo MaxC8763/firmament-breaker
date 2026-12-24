@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { newTarget, strike } from './attack';
 import type { Box } from './hitbox';
-import { stepProjectile, type Projectile } from './projectile';
+import { lob, stepProjectile, type Projectile } from './projectile';
 
 const SHAPE = { x: -16, y: -16, w: 32, h: 32 };
 const BOUNDS = { left: 24, right: 3816 };
@@ -78,5 +78,69 @@ describe('反射', () => {
     expect(p.vx).toBe(10);
     p.x = 3790;
     expect(stepProjectile(p, SHAPE, BOUNDS, FAR, [])).toBe('wall');
+  });
+});
+
+describe('拋物線的球', () => {
+  const GROUND = { ...BOUNDS, bottom: 900 };
+  const FLY = 54;
+  const PEAK = 240;
+  /** 從離地 84 px 的地方丟到 dx 遠；球的半高 16，中心在 884 就碰到地面 */
+  const ball = (dx: number): Projectile => ({ x: 1000, y: 816, damage: 60, ...lob(dx, 68, PEAK, FLY) });
+
+  test('在指定的 tick 數剛好落在目標的水平位置，最高點照數值，不穿過地面', () => {
+    for (const dx of [-500, 120, 700]) {
+      const p = ball(dx);
+      let top = p.y;
+      let n = 0;
+      let result;
+      do {
+        result = stepProjectile(p, SHAPE, GROUND, FAR, []);
+        top = Math.min(top, p.y);
+        expect(p.y + 16).toBeLessThanOrEqual(900.01);
+        n++;
+      } while (result === 'fly');
+      expect({ n, result }).toEqual({ n: FLY, result: 'wall' });
+      expect(p.x).toBeCloseTo(1000 + dx, 5);
+      expect(Math.abs(816 - top - PEAK)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test('飛了 N 個 tick 後被反射，再過 N 個 tick 回到出手點；沒打中就繼續飛到落地', () => {
+    for (const n of [10, 30, 50]) {
+      const p = ball(-500);
+      for (let i = 1; i < n; i++) stepProjectile(p, SHAPE, GROUND, FAR, []);
+      expect(stepProjectile(p, SHAPE, GROUND, FAR, [], false, [{ left: 0, right: 4000, top: -4000, bottom: 4000 }])).toBe('reflect');
+      for (let i = 0; i < n; i++) expect(stepProjectile(p, SHAPE, GROUND, FAR, [])).toBe('fly');
+      expect(Math.hypot(p.x - 1000, p.y - 816)).toBeLessThanOrEqual(1);
+      while (stepProjectile(p, SHAPE, GROUND, FAR, []) === 'fly');
+      expect(p.x).toBeGreaterThan(1000);
+      expect(p.y).toBeCloseTo(884);
+    }
+  });
+
+  test('靜止中停在半空，解除後落點不變；被反射的照樣飛', () => {
+    const p = ball(500);
+    for (let i = 0; i < 27; i++) stepProjectile(p, SHAPE, GROUND, FAR, []);
+    const { x, y } = p;
+    for (let i = 0; i < 90; i++) expect(stepProjectile(p, SHAPE, GROUND, FAR, [], true)).toBe('fly');
+    expect(p).toMatchObject({ x, y });
+    while (stepProjectile(p, SHAPE, GROUND, FAR, []) === 'fly');
+    expect(Math.abs(p.x - 1500)).toBeLessThanOrEqual(2);
+
+    const q = ball(500);
+    stepProjectile(q, SHAPE, GROUND, FAR, [], true, [{ left: 0, right: 4000, top: 0, bottom: 900 }]);
+    const from = q.x;
+    stepProjectile(q, SHAPE, GROUND, FAR, [], true);
+    expect(q.x).toBeLessThan(from);
+  });
+
+  test('撞到兩端的牆就停在牆邊', () => {
+    const p: Projectile = { x: 200, y: 816, damage: 60, ...lob(-600, 68, PEAK, FLY) };
+    let result;
+    do result = stepProjectile(p, SHAPE, GROUND, FAR, []);
+    while (result === 'fly');
+    expect(result).toBe('wall');
+    expect(p.y).toBeLessThan(884);
   });
 });

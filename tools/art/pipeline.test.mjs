@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { pack } from './atlas.mjs';
+import { pack, packAtlas } from './atlas.mjs';
 import { buildArt, measure } from './pipeline.mjs';
 
 // 測試用的小畫布：1x 16×32、腳底 y＝20；檔案一律 2x（32×64）
@@ -252,5 +252,26 @@ describe('atlas', () => {
     const fromAtlas = await region(game('atlas.png'), frame);
     const from1x = await region(path.join(dirs.buildDir, '1x/hero/act/a_01.png'), s);
     expect(fromAtlas.equals(from1x)).toBe(true);
+  });
+
+  test('怪物的格只在怪物那張，其他的格都在另一張，兩張都不超過 4096×4096', async () => {
+    await placeholderAction();
+    json('placeholder/enemies/foe/act/meta.json', META);
+    await png('placeholder/enemies/foe/act/a_00.png');
+    await png('placeholder/enemies/foe/act/a_01.png');
+    await build();
+    const read = (f) => JSON.parse(readFileSync(path.join(dirs.buildDir, 'game', f), 'utf8'));
+    expect(Object.keys(read('atlas.json').frames)).toEqual(['hero/act/a_00', 'hero/act/a_01']);
+    expect(Object.keys(read('foes.json').frames)).toEqual(['enemies/foe/act/a_00', 'enemies/foe/act/a_01']);
+    for (const name of ['atlas', 'foes']) {
+      const { width, height } = await sharp(path.join(dirs.buildDir, 'game', `${name}.png`)).metadata();
+      expect(read(`${name}.json`).meta).toMatchObject({ image: `${name}.png`, size: { w: width, h: height } });
+      expect(Math.max(width, height)).toBeLessThanOrEqual(4096);
+    }
+  });
+
+  test('放不下時報錯，說明是哪一張', async () => {
+    const images = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`enemies/big/${i}`, { canvas: [2100, 2100], trim: [0, 0, 2100, 2100] }]));
+    await expect(packAtlas({ images }, tmp, tmp, 'foes', Object.keys(images))).rejects.toThrow(/foes.*4096/);
   });
 });
