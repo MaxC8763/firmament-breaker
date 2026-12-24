@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { DOOR, doorOpen, levelStart, MAPS, nextEntry, STAGES } from './maps';
+import { DOOR, doorOpen, FIRST_STAGE, levelStart, MAPS, nextEntry, STAGES } from './maps';
 import { GROUND_Y, HERO } from './tuning';
 
 describe('關卡流程', () => {
@@ -38,6 +38,43 @@ describe('地圖資料', () => {
     expect(kinds[0]).toEqual(['grunt', 'heavy', 'grunt']);
     expect(kinds[1]).toEqual(['gunner', 'grunt', 'grunt', 'gunner']);
     expect(kinds[2]).toEqual(['grunt', 'grunt', 'gunner', 'heavy']);
+  });
+
+  test('邂逅之森：平台、敵人、道具照關卡設計', () => {
+    const layout = STAGES['forest-1'].maps.map((m) => ({
+      platforms: m.platforms.map((p) => [p.x, GROUND_Y - p.top, p.w]),
+      enemies: m.enemies.map((e) => `${e.kind} ${e.x}`),
+      items: m.items.map((i) => [i.kind, i.x, GROUND_Y - i.y]),
+    }));
+    expect(layout).toEqual([
+      {
+        platforms: [[1080, 200, 240], [1920, 200, 480], [2880, 200, 240]],
+        enemies: ['slime 1100', 'slime 1500', 'horned_rabbit 2200', 'slime 2700', 'slime 2900', 'horned_rabbit 3300'],
+        items: [['mp', 2160, 200], ['hp', 3000, 200]],
+      },
+      {
+        platforms: [[720, 200, 480], [1200, 400, 240], [2040, 200, 240], [2280, 400, 480], [3000, 200, 480]],
+        enemies: ['poison_slime 1300', 'slime 1600', 'horned_rabbit 2000', 'poison_slime 2600', 'big_slime 3200'],
+        items: [['hp', 1320, 400], ['mp', 2520, 400]],
+      },
+      {
+        platforms: [[600, 200, 240], [1080, 400, 480]],
+        enemies: ['slime 900', 'horned_rabbit 1300', 'poison_slime 1600'],
+        items: [['hp', 1320, 400], ['mp', 700, 200]],
+      },
+    ]);
+  });
+
+  test('正式站從邂逅之森開始', () => {
+    expect(FIRST_STAGE).toBe('forest-1');
+  });
+
+  test('每一張的道具都站在平台的上緣，平台不蓋到門', () => {
+    for (const { maps } of Object.values(STAGES))
+      for (const map of maps) {
+        for (const p of map.platforms) expect(p.x + p.w).toBeLessThanOrEqual(DOOR.x - DOOR.w / 2);
+        for (const i of map.items) expect(map.platforms.some((p) => p.top === i.y && p.x < i.x && i.x < p.x + p.w)).toBe(true);
+      }
   });
 
   test('3 張地圖，每張 3–5 個平台：離地 200 或 400、寬是 240 的倍數、不蓋到門', () => {

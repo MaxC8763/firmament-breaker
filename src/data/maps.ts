@@ -103,6 +103,72 @@ export const MAPS: MapData[] = [
   },
 ];
 
+const FOREST_THEME: Theme = { far: 'far_grass', mid: 'mid_hills', midTint: 0x8fcf8a, ground: 'grass' };
+
+/** 邂逅之森 */
+const FOREST_1: MapData[] = [
+  // 第 1 張：先遇到一刀就倒的史萊姆，再遇到角兔
+  {
+    platforms: [
+      { x: 1080, top: LOW, w: 240 },
+      { x: 1920, top: LOW, w: 480 },
+      { x: 2880, top: LOW, w: 240 },
+    ],
+    enemies: [
+      { kind: 'slime', x: 1100 },
+      { kind: 'slime', x: 1500 },
+      { kind: 'horned_rabbit', x: 2200 },
+      { kind: 'slime', x: 2700 },
+      { kind: 'slime', x: 2900 },
+      { kind: 'horned_rabbit', x: 3300 },
+    ],
+    items: [
+      { kind: 'mp', x: 2160, y: LOW },
+      { kind: 'hp', x: 3000, y: LOW },
+    ],
+    theme: FOREST_THEME,
+  },
+  // 第 2 張：毒液史萊姆站在平台後面，要靠近、反射或走位；最後是有霸體的大史萊姆
+  {
+    platforms: [
+      { x: 720, top: LOW, w: 480 },
+      { x: 1200, top: HIGH, w: 240 },
+      { x: 2040, top: LOW, w: 240 },
+      { x: 2280, top: HIGH, w: 480 },
+      { x: 3000, top: LOW, w: 480 },
+    ],
+    enemies: [
+      { kind: 'poison_slime', x: 1300 },
+      { kind: 'slime', x: 1600 },
+      { kind: 'horned_rabbit', x: 2000 },
+      { kind: 'poison_slime', x: 2600 },
+      { kind: 'big_slime', x: 3200 },
+    ],
+    items: [
+      { kind: 'hp', x: 1320, y: HIGH },
+      { kind: 'mp', x: 2520, y: HIGH },
+    ],
+    theme: FOREST_THEME,
+  },
+  // 第 3 張：左半邊短暫熱身，右半邊留空
+  {
+    platforms: [
+      { x: 600, top: LOW, w: 240 },
+      { x: 1080, top: HIGH, w: 480 },
+    ],
+    enemies: [
+      { kind: 'slime', x: 900 },
+      { kind: 'horned_rabbit', x: 1300 },
+      { kind: 'poison_slime', x: 1600 },
+    ],
+    items: [
+      { kind: 'hp', x: 1320, y: HIGH },
+      { kind: 'mp', x: 700, y: LOW },
+    ],
+    theme: FOREST_THEME,
+  },
+];
+
 /** 一關：顯示的名稱與照順序走的小地圖 */
 export interface StageData {
   name: string;
@@ -111,12 +177,13 @@ export interface StageData {
 
 /** 所有關卡，鍵是代號 */
 export const STAGES = {
+  'forest-1': { name: '邂逅之森', maps: FOREST_1 },
   test: { name: '測試關', maps: MAPS },
 } satisfies Record<string, StageData>;
 export type StageId = keyof typeof STAGES;
 
 /** 開機進哪一關 */
-export const FIRST_STAGE: StageId = 'test';
+export const FIRST_STAGE: StageId = 'forest-1';
 
 /** 進入一張地圖時帶進來的值：換地圖、死亡重來、從關卡開頭重來都用它重開關卡場景 */
 export interface Entry {

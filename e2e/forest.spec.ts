@@ -30,7 +30,7 @@ test('網址指定關卡與第幾張：直接進那一張；不存在的關卡�
   await ready(page, '?stage=test&map=2');
   expect(await state(page)).toMatchObject({ stage: 'test', map: 1 });
   await ready(page, '?stage=xxx');
-  expect(await state(page)).toMatchObject({ map: 0, hero: { hp: 1000, mp: 0 } });
+  expect(await state(page)).toMatchObject({ stage: 'forest-1', map: 0, hero: { hp: 1000, mp: 0 } });
 });
 
 test('按 Tab 開選關清單：關卡停住，選一張就從那裡開始；再按一次 Tab 關掉', async ({ page }) => {
@@ -249,4 +249,21 @@ test('D 把酸液球反射回去：沿原路飛回，打倒毒液史萊姆，不
   const r = await rec(page);
   expect(r.top).toBeLessThan(620);
   expect(r.hit).toEqual({ hp: 0, mp: r.reflected });
+});
+
+test('邂逅之森走完一輪：三張地圖清光敵人、進門 → 關卡完成 → 按 Z 回到同一關的第 1 張', async ({ page }) => {
+  await ready(page, '');
+  for (const map of [0, 1, 2]) {
+    await until(page, `s.stage === 'forest-1' && s.map === ${map} && s.hero.state === 'Idle'`);
+    await shoot(page, { path: shotPath(`forest-map${map + 1}`) });
+    expect((await state(page)).doorOpen).toBe(false);
+    await pressOnce(page, '4', 's.doorOpen');
+    await game(page, 'placeHero(3680)');
+    await until(page, "s.hero.x === 3680 && s.hero.state === 'Idle'");
+    await page.keyboard.press('ArrowUp');
+  }
+  await until(page, 's.complete');
+  await page.keyboard.press('z');
+  await until(page, "!s.complete && s.stage === 'forest-1' && s.map === 0");
+  expect((await state(page)).hero).toMatchObject({ hp: 1000, mp: 0 });
 });
