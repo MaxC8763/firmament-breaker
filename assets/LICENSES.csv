@@ -53,7 +53,7 @@ assets/props/forest_props.png,,MaxC8763,All rights reserved,,,2026-12-24,assets/
 assets/music/sunbeam_dash.mp3,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,邂逅之森的音樂（晴空疾走），整首循環
 assets/music/berry_trail.mp3,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,no,大地圖的音樂（野莓小徑），整首循環
 assets/music/horn_rush.mp3,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,角兔頭目戰的音樂（尖角突擊），整首循環
-assets/music/distorted_life.mp3,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,no,異空角兔戰的音樂（扭曲的生命），整首循環
+assets/music/distorted_life.mp3,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,no,異空系頭目戰的音樂（扭曲的生命），整首循環
 assets/sfx/slime_jump.wav,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,史萊姆、大史萊姆撲出去
 assets/sfx/slime_spit.wav,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,毒液史萊姆吐球
 assets/sfx/slime_land.wav,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,酸液球濺開
@@ -67,3 +67,9 @@ assets/sfx/void_pillar_break.wav,,MaxC8763,All rights reserved,,,2026-12-25,asse
 assets/sfx/void_emerge.wav,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,no,異空柱生出擬體
 assets/backgrounds/world_map.webp,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,yes,大地圖的背景；從 PNG 轉成 WebP
 assets/sfx/slime_king_jump.wav,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,no,史萊姆王撲出與跳出畫面
+assets/music/obsidian_pulse.mp3,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,no,邂逅之森第三關的音樂，整首循環
+assets/backgrounds/forest_void_far.png,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,yes,邂逅之森的遠景，混入紅黑色
+assets/backgrounds/forest_void_mid.png,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,yes,邂逅之森的中景，混入紅黑色
+assets/terrain/forest_void_ground.png,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,yes,草地的地面，混入紅黑色
+assets/terrain/forest_void_platform.png,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,yes,草地的單向平台，混入紅黑色
+assets/props/forest_void_props.png,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,yes,邂逅之森的擺設，混入紅黑色

@@ -53,8 +53,8 @@ export class Boot extends Phaser.Scene {
       for (const [name, rect] of Object.entries(frames)) this.textures.get(key).add(name, 0, ...rect);
     };
     cut('common_door', { closed: [145, 201, 479, 719], open: [913, 201, 479, 719] });
-    cut('common_grass_platform', { 480: [168, 197, 1200, 120], 240: [468, 709, 600, 120] });
-    cut('forest_props', Object.fromEntries(PROPS.map((p, i) => [p, [(i % 3) * 512, Math.floor(i / 3) * 512, 512, 512]])));
+    for (const key of ['common_grass_platform', 'forest_void_platform']) cut(key, { 480: [168, 197, 1200, 120], 240: [468, 709, 600, 120] });
+    for (const key of ['forest_props', 'forest_void_props']) cut(key, Object.fromEntries(PROPS.map((p, i) => [p, [(i % 3) * 512, Math.floor(i / 3) * 512, 512, 512]])));
     // 開發模式可以用網址直接進某一關的某一張，不記進度；其他一律先到大地圖
     if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('stage')) {
       this.registry.set(PRACTICE_KEY, true);

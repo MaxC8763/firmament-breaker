@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { buildArt } from './pipeline.mjs';
 import { FOREST } from '../../src/data/tuning.ts';
 import { spawnKinds } from '../../src/entities/pillarLogic.ts';
+import { pixels, SCENE, voidScene } from './scene.mjs';
 import { toVoid, VOID } from './void.mjs';
 
 const px = (...list) => Buffer.from(list.flat());
@@ -133,6 +134,16 @@ test('自己有圖的那幾組：幾乎透明的雜點清掉，其他像素的 a
   const px = (a) => [200, 100, 100, a];
   const out = toVoid(Buffer.from([px(0), px(7), px(15), px(16), px(255)].flat()), 1, { floor: 16 });
   expect([3, 7, 11, 15, 19].map((i) => out[i])).toEqual([0, 0, 0, 16, 255]);
+});
+
+test('半套紅黑的森林和目前的原圖對得上：尺寸與 alpha 相同，原圖換掉要重跑 art:scene', async () => {
+  expect(SCENE).toHaveLength(5);
+  for (const [from, to] of SCENE) {
+    const [want, got, src] = await Promise.all([voidScene(from), pixels(to), pixels(from)]);
+    expect([got.info.width, got.info.height]).toEqual([src.info.width, src.info.height]);
+    expect(got.data.equals(want.data), to).toBe(true);
+    expect(got.data.equals(src.data)).toBe(false);
+  }
 });
 
 test('異空柱生得出來的每一種怪物都有紅黑色的圖', () => {

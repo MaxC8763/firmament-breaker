@@ -99,8 +99,20 @@ describe('地圖資料', () => {
     expect(maps[2].arena).toEqual({ left: 1920, start: 2200, music: 'distorted_life' });
   });
 
-  test.each(['forest-1', 'forest-2'] as const)('%s：頭目在場地裡，場地裡沒有平台，入口在場地外', (stage) => {
-    const { arena, enemies, platforms } = STAGES[stage].maps[2];
+  test('邂逅之森第三關：一張，左半邊沒有敵人，右半邊是史萊姆王的場地；整套紅黑的場景', () => {
+    const { maps, music } = STAGES['forest-3'];
+    expect(maps).toHaveLength(1);
+    const [{ platforms, enemies, items, arena, theme }] = maps;
+    expect(platforms).toEqual([{ x: 720, top: GROUND_Y - 200, w: 480 }]);
+    expect(enemies).toEqual([{ kind: 'slime_king', x: 3200 }]);
+    expect(items).toEqual([{ kind: 'hp', x: 960, y: GROUND_Y - 200 }, { kind: 'mp', x: 1320, y: GROUND_Y }]);
+    expect(arena).toEqual({ left: 1920, start: 2200, music: 'distorted_life' });
+    expect(music).toBe('obsidian_pulse');
+    expect(theme).toMatchObject({ far: 'forest_void_far', mid: 'forest_void_mid', ground: 'forest_void', props: 'forest_void_props', painted: true });
+  });
+
+  test.each(['forest-1', 'forest-2', 'forest-3'] as const)('%s：頭目在場地裡，場地裡沒有平台，入口在場地外', (stage) => {
+    const { arena, enemies, platforms } = STAGES[stage].maps.at(-1)!;
     const boss = enemies.find((e) => 'boss' in ENEMIES[e.kind])!;
     expect(boss.x).toBeGreaterThan(arena!.start);
     expect(arena!.start).toBeGreaterThan(arena!.left);
@@ -124,11 +136,11 @@ describe('地圖資料', () => {
     expect(FIRST_STAGE).toBe('forest-1');
   });
 
-  test('每一張的道具都站在平台的上緣，平台不蓋到門', () => {
+  test('每一張的道具都站在地面或平台的上緣，平台不蓋到門', () => {
     for (const { maps } of Object.values(STAGES))
       for (const map of maps) {
         for (const p of map.platforms) expect(p.x + p.w).toBeLessThanOrEqual(DOOR.x - DOOR.w / 2);
-        for (const i of map.items) expect(map.platforms.some((p) => p.top === i.y && p.x < i.x && i.x < p.x + p.w)).toBe(true);
+        for (const i of map.items) expect(i.y === GROUND_Y || map.platforms.some((p) => p.top === i.y && p.x < i.x && i.x < p.x + p.w)).toBe(true);
       }
   });
 

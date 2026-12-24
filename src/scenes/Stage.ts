@@ -1117,7 +1117,7 @@ export class Stage extends Phaser.Scene {
    */
   private drawBackground(map: MapData) {
     const { width, height } = this.scale;
-    const { far, farTint, mid, midTint, ground, painted } = map.theme;
+    const { far, farTint, mid, midTint, ground, painted, props = 'forest_props' } = map.theme;
     // 捲動係數 f 的圖層要涵蓋的寬度：畫面寬，加上鏡頭捲到底時這一層跟著移動的距離
     const span = (f: number) => width + (WORLD_WIDTH - width) * f;
     const imageHeight = (key: string) => this.textures.get(key).getSourceImage().height;
@@ -1132,7 +1132,7 @@ export class Stage extends Phaser.Scene {
     g.fillRect(WORLD_WIDTH - WALL, 0, WALL, GROUND_Y);
     if (painted) {
       const { groundScale, groundSurface, tuft, platformScale, platformSurface, propScale, propBase } = PAINTED;
-      for (const p of map.props ?? []) this.add.image(p.x, GROUND_Y, 'forest_props', p.kind).setOrigin(0.5, propBase / 512).setScale(propScale);
+      for (const p of map.props ?? []) this.add.image(p.x, GROUND_Y, props, p.kind).setOrigin(0.5, propBase / 512).setScale(propScale);
       const above = tuft * groundScale;
       this.add
         .tileSprite(0, GROUND_Y - above, WORLD_WIDTH, height - GROUND_Y + above, `${ground}_ground`)

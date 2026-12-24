@@ -17,9 +17,11 @@ export interface Theme {
   farTint?: number;
   mid: string;
   midTint?: number;
-  ground: 'grass' | 'sand' | 'stone' | 'common_grass';
+  ground: 'grass' | 'sand' | 'stone' | 'common_grass' | 'forest_void';
   /** 手繪的整套圖：遠景與中景剛好一個畫面高，地面是一整條，平台是整塊（只有 480 和 240 寬） */
   painted?: true;
+  /** 擺設用哪一張圖；沒給就是 forest_props */
+  props?: string;
 }
 
 /** forest_props.png 的擺設，由左到右、由上到下（每格 512×512） */
@@ -113,6 +115,9 @@ export const MAPS: MapData[] = [
 ];
 
 const FOREST_THEME: Theme = { far: 'forest_far', mid: 'forest_mid', ground: 'common_grass', painted: true };
+
+/** 被異空影響的森林：同一套圖混入紅黑色 */
+const FOREST_VOID_THEME: Theme = { far: 'forest_void_far', mid: 'forest_void_mid', ground: 'forest_void', props: 'forest_void_props', painted: true };
 
 /** 邂逅之森第一關 */
 const FOREST_1: MapData[] = [
@@ -293,6 +298,28 @@ const FOREST_2: MapData[] = [
   },
 ];
 
+/** 邂逅之森第三關：左半邊沒有敵人，補給完就去打史萊姆王 */
+const FOREST_3: MapData[] = [
+  {
+    platforms: [{ x: 720, top: LOW, w: 480 }],
+    enemies: [{ kind: 'slime_king', x: 3200 }],
+    items: [
+      { kind: 'hp', x: 960, y: LOW },
+      { kind: 'mp', x: 1320, y: GROUND_Y },
+    ],
+    theme: FOREST_VOID_THEME,
+    props: [
+      { kind: 'bush', x: 420 },
+      { kind: 'fern', x: 1060 },
+      { kind: 'log', x: 1560 },
+      { kind: 'rocks', x: 1800 },
+      { kind: 'fern', x: 2140 },
+      { kind: 'bush_small', x: 3460 },
+    ],
+    arena: { left: 1920, start: 2200, music: 'distorted_life' },
+  },
+];
+
 /** 一關：顯示的名稱、音樂（沒有就是安靜的）與照順序走的小地圖 */
 export interface StageData {
   name: string;
@@ -304,12 +331,13 @@ export interface StageData {
 export const STAGES = {
   'forest-1': { name: '邂逅之森 第一關', music: 'sunbeam_dash', maps: FOREST_1 },
   'forest-2': { name: '邂逅之森 第二關', music: 'sunbeam_dash', maps: FOREST_2 },
+  'forest-3': { name: '邂逅之森 第三關', music: 'obsidian_pulse', maps: FOREST_3 },
   test: { name: '測試關', maps: MAPS },
 } satisfies Record<string, StageData>;
 export type StageId = keyof typeof STAGES;
 
 /** 冒險的順序：打過一關就解鎖下一關。測試關不在裡面，也不進存檔 */
-export const ROUTE: readonly StageId[] = ['forest-1', 'forest-2'];
+export const ROUTE: readonly StageId[] = ['forest-1', 'forest-2', 'forest-3'];
 
 /** 開發模式的網址寫了不存在的關卡時進哪一關 */
 export const FIRST_STAGE: StageId = 'forest-1';

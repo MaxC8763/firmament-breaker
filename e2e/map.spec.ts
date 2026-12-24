@@ -41,6 +41,15 @@ test('大地圖：打過的有標記，游標停在最新解鎖的關；重新�
   await until(page, "s.stage === 'forest-2' && s.map === 0");
 });
 
+test('大地圖：打過前兩關，第三關進得去', async ({ page }) => {
+  await ready(page, '');
+  await page.evaluate(() => localStorage.setItem('firmament-breaker:cleared', '["forest-1","forest-2"]'));
+  await ready(page, '');
+  expect((await state(page)).worldMap).toEqual({ nodes: ['cleared', 'cleared', 'open'], selected: 2, label: '邂逅之森 第三關　　Z 進入' });
+  await page.keyboard.press('z');
+  await until(page, `s.stage === 'forest-3' && s.map === 0 && ${music('obsidian_pulse')}`);
+});
+
 /** 直接到這一關的最後一張，清光、進門 */
 async function finish(page: Page, stage: string) {
   await game(page, 'enter(2)');

@@ -124,3 +124,27 @@ test('史萊姆王的樣子：飛撲的四個階段、三連泰山壓頂的深�
   await page.keyboard.press('4');
   await death;
 });
+
+test('邂逅之森第三關走完：開戰、打倒、進門 → 關卡完成 → 回大地圖；音樂照順序換', async ({ page }) => {
+  const music = (key: string) => `Object.keys(s.music).join() === '${key}' && s.music.${key}.state === 'playing'`;
+  await ready(page, '?stage=forest-3');
+  await until(page, `s.stage === 'forest-3' && s.hero.state === 'Idle' && ${music('obsidian_pulse')}`);
+  await shoot(page, { path: shotPath('forest3-map') });
+  await pressOnce(page, '3', 's.hero.invincible');
+  await game(page, 'placeHero(2250)');
+  await until(page, `s.fight.state === 'on' && s.cameraX === 1920 && ${music('distorted_life')}`);
+  expect((await state(page)).fight.name).toBe('史萊姆王');
+  await shoot(page, { path: shotPath('forest3-boss') });
+  // 開戰不久，還不會用三連泰山壓頂
+  await game(page, 'placeHero(2400)');
+  await until(page, "/attack_0/.test(s.enemies[0].frame)");
+  expect((await state(page)).doorOpen).toBe(false);
+  await pressOnce(page, '4', 's.doorOpen');
+  await until(page, `s.fight.state === 'over' && ${music('obsidian_pulse')}`);
+  await game(page, 'placeHero(3680)');
+  await until(page, "s.hero.x === 3680 && s.hero.state === 'Idle'");
+  await page.keyboard.press('ArrowUp');
+  await until(page, 's.complete');
+  await page.keyboard.press('z');
+  await until(page, `s.worldMap !== null && ${music('berry_trail')}`);
+});
