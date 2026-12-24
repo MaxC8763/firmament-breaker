@@ -1,5 +1,5 @@
 // 每一關的小地圖與關卡流程：座標是世界座標，地面 y＝GROUND_Y，地圖兩端是牆，入口在左端、門在右端
-import { GROUND_Y, HERO, WORLD_WIDTH, type EnemyKind } from './tuning';
+import { GROUND_Y, HERO, WORLD_WIDTH, type EnemyKind, type Music } from './tuning';
 
 /** 單向平台：只有上緣擋得住，從下面跳得上去。x 是左緣、top 是上緣的 y，寬是一個地板方格（240）的倍數 */
 export interface Platform {
@@ -25,13 +25,10 @@ export interface Theme {
 /** forest_props.png 的擺設，由左到右、由上到下（每格 512×512） */
 export const PROPS = ['bush', 'bush_small', 'sign', 'log', 'rocks', 'fern'] as const;
 
-/** 音樂（assets/music/ 的檔名），整首循環 */
-export type Music = 'sunbeam_dash' | 'horn_rush';
-
 export interface MapData {
   platforms: Platform[];
-  /** 敵人的腳底 x；敵人只走地面 */
-  enemies: { kind: EnemyKind; x: number }[];
+  /** 敵人的腳底 x；敵人只走地面。mimic＝換成異空擬體 */
+  enemies: { kind: EnemyKind; x: number; mimic?: true }[];
   /** 道具的腳底：放在地面（GROUND_Y）或平台的上緣 */
   items: { kind: 'hp' | 'mp'; x: number; y: number }[];
   theme: Theme;
@@ -117,7 +114,7 @@ export const MAPS: MapData[] = [
 
 const FOREST_THEME: Theme = { far: 'forest_far', mid: 'forest_mid', ground: 'common_grass', painted: true };
 
-/** 邂逅之森 */
+/** 邂逅之森第一關 */
 const FOREST_1: MapData[] = [
   // 第 1 張：先遇到一刀就倒的史萊姆，再遇到角兔
   {
@@ -207,6 +204,95 @@ const FOREST_1: MapData[] = [
   },
 ];
 
+/** 邂逅之森第二關：紅黑色的柱子會一直生出擬體 */
+const FOREST_2: MapData[] = [
+  // 第 1 張：認識異空柱，先打怪還是先打柱子
+  {
+    platforms: [
+      { x: 840, top: LOW, w: 480 },
+      { x: 1680, top: HIGH, w: 240 },
+      { x: 2400, top: LOW, w: 480 },
+    ],
+    enemies: [
+      { kind: 'slime', x: 1000 },
+      { kind: 'void_pillar', x: 1700 },
+      { kind: 'horned_rabbit', x: 2200 },
+      { kind: 'slime', x: 2600, mimic: true },
+      { kind: 'void_pillar', x: 3100 },
+    ],
+    items: [
+      { kind: 'mp', x: 1080, y: LOW },
+      { kind: 'hp', x: 2640, y: LOW },
+    ],
+    theme: FOREST_THEME,
+    props: [
+      { kind: 'fern', x: 460 },
+      { kind: 'rocks', x: 740 },
+      { kind: 'bush', x: 1420 },
+      { kind: 'bush_small', x: 2060 },
+      { kind: 'log', x: 2700 },
+      { kind: 'fern', x: 3380 },
+    ],
+  },
+  // 第 2 張：柱子前面有遠程和霸體擋著
+  {
+    platforms: [
+      { x: 600, top: LOW, w: 240 },
+      { x: 1200, top: LOW, w: 480 },
+      { x: 1680, top: HIGH, w: 480 },
+      { x: 2640, top: LOW, w: 240 },
+      { x: 2880, top: HIGH, w: 240 },
+    ],
+    enemies: [
+      { kind: 'poison_slime', x: 1400 },
+      { kind: 'void_pillar', x: 1900 },
+      { kind: 'horned_rabbit', x: 2300, mimic: true },
+      { kind: 'big_slime', x: 2800 },
+      { kind: 'void_pillar', x: 3200 },
+    ],
+    items: [
+      { kind: 'hp', x: 1800, y: HIGH },
+      { kind: 'mp', x: 3000, y: HIGH },
+    ],
+    theme: FOREST_THEME,
+    props: [
+      { kind: 'bush_small', x: 440 },
+      { kind: 'log', x: 1000 },
+      { kind: 'fern', x: 1600 },
+      { kind: 'rocks', x: 2180 },
+      { kind: 'bush', x: 2520 },
+      { kind: 'bush_small', x: 3460 },
+    ],
+  },
+  // 第 3 張：左半邊短暫熱身，右半邊是頭目的場地
+  {
+    platforms: [
+      { x: 480, top: LOW, w: 480 },
+      { x: 1200, top: HIGH, w: 240 },
+    ],
+    enemies: [
+      { kind: 'void_pillar', x: 1100 },
+      { kind: 'slime', x: 1400, mimic: true },
+      { kind: 'poison_slime', x: 1700, mimic: true },
+      { kind: 'void_rabbit', x: 3300 },
+    ],
+    items: [
+      { kind: 'mp', x: 720, y: LOW },
+      { kind: 'hp', x: 1320, y: HIGH },
+    ],
+    theme: FOREST_THEME,
+    props: [
+      { kind: 'bush', x: 420 },
+      { kind: 'fern', x: 860 },
+      { kind: 'log', x: 1520 },
+      { kind: 'rocks', x: 1840 },
+      { kind: 'fern', x: 2140 },
+      { kind: 'bush_small', x: 3500 },
+    ],
+    arena: { left: 1920, start: 2200, music: 'distorted_life' },
+  },
+];
+
 /** 一關：顯示的名稱、音樂（沒有就是安靜的）與照順序走的小地圖 */
 export interface StageData {
   name: string;
@@ -216,12 +302,16 @@ export interface StageData {
 
 /** 所有關卡，鍵是代號 */
 export const STAGES = {
-  'forest-1': { name: '邂逅之森', music: 'sunbeam_dash', maps: FOREST_1 },
+  'forest-1': { name: '邂逅之森 第一關', music: 'sunbeam_dash', maps: FOREST_1 },
+  'forest-2': { name: '邂逅之森 第二關', music: 'sunbeam_dash', maps: FOREST_2 },
   test: { name: '測試關', maps: MAPS },
 } satisfies Record<string, StageData>;
 export type StageId = keyof typeof STAGES;
 
-/** 開機進哪一關 */
+/** 冒險的順序：打過一關就解鎖下一關。測試關不在裡面，也不進存檔 */
+export const ROUTE: readonly StageId[] = ['forest-1', 'forest-2'];
+
+/** 開發模式的網址寫了不存在的關卡時進哪一關 */
 export const FIRST_STAGE: StageId = 'forest-1';
 
 /** 進入一張地圖時帶進來的值：換地圖、死亡重來、從關卡開頭重來都用它重開關卡場景 */

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import chargeMeta from '../../art/placeholder/enemies/rabbit_chief/charge/meta.json';
 import dizzyMeta from '../../art/placeholder/enemies/rabbit_chief/dizzy/meta.json';
+import burstMeta from '../../art/placeholder/enemies/void_rabbit/burst/meta.json';
 import { newAttack, strike } from '../combat/attack';
 import { overlaps, toWorld } from '../combat/hitbox';
 import { MOVE_HIT } from '../combat/moves';
@@ -482,7 +483,7 @@ describe('角兔頭目', () => {
           if (y >= GROUND_Y) [y, vy] = [GROUND_Y, 0];
         }
         step(e, heroX);
-        if (contact(e)?.attack && overlaps(toWorld(hitboxes.hurtbox, heroX, y, 1), toWorld(hurtRect(e), e.x, e.y, e.facing))) return false;
+        if (contact(e)?.attack && overlaps(toWorld(hitboxes.hurtbox, heroX, y, 1), toWorld(hurtRect(e)!, e.x, e.y, e.facing))) return false;
       }
       return true;
     };
@@ -492,8 +493,150 @@ describe('角兔頭目', () => {
   });
 });
 
+describe('異空角兔的融化突襲', () => {
+  const { attacks, armorHits } = FOREST.void_rabbit;
+  const burst = attacks.find((a) => a.type === 'burst') as Extract<ForestAttack, { type: 'burst' }>;
+  const BURST = attacks.indexOf(burst);
+  const STEP = burst.speed / TICK_HZ;
+  /** 站在 1000，主角在 heroX：開始刨地 */
+  const paw = (heroX: number) => {
+    const e = foe('void_rabbit');
+    e.charge = chargeMeta as unknown as ArtGroup;
+    e.burst = burstMeta as unknown as ArtGroup;
+    step(e, heroX, true);
+    expect(e.move?.i).toBe(BURST);
+    return e;
+  };
+  const heroBox = (x: number, y = GROUND_Y) => toWorld(hitboxes.hurtbox, x, y, 1);
+  const hits = (e: EnemyLogic, x: number, y?: number) => {
+    const rect = hurtRect(e);
+    return !!contact(e)?.attack && rect !== null && overlaps(heroBox(x, y), toWorld(rect, e.x, e.y, e.facing));
+  };
+
+  test('刨地 → 融化滑到主角的位置 → 冒泡 → 竄出 → 重新成形，時間照數值；不會出現長衝刺', () => {
+    const e = paw(1600);
+    expect(attackAction(e)).toBe('charge');
+    expect(until(e, 1600, () => phase(e) !== 'startup')).toBe(ticks(burst.windupMs));
+    expect(phase(e)).toBe('slide');
+    const slide = until(e, 1600, () => phase(e) !== 'slide');
+    expect(slide).toBeCloseTo(600 / STEP, -0.5);
+    expect(e.x).toBeCloseTo(1600, 0);
+    expect(phase(e)).toBe('bubble');
+    expect(until(e, 1600, () => phase(e) !== 'bubble')).toBe(ticks(burst.bubbleMs));
+    expect(phase(e)).toBe('active');
+    expect(until(e, 1600, () => phase(e) !== 'active')).toBe(ticks(burst.riseMs));
+    expect(until(e, 1600, () => e.state !== EnemyState.Attack)).toBe(ticks(burst.recoverMs));
+    expect(attacks.some((a) => a.type === 'charge')).toBe(false);
+  });
+
+  test('融化後主角移動：竄出的位置不變', () => {
+    const e = paw(1600);
+    until(e, 1500, () => phase(e) === 'slide');
+    until(e, 700, () => phase(e) === 'active');
+    expect(e.x).toBeCloseTo(1500, 0);
+  });
+
+  test('一灘的時候不造成傷害、也打不到；竄出與成形時打得到', () => {
+    const e = paw(1600);
+    until(e, 1600, () => phase(e) === 'slide');
+    for (; phase(e) !== 'active'; step(e, 1600)) {
+      expect(hurtRect(e)).toBeNull();
+      expect(contact(e)).toBeNull();
+    }
+    for (; e.state === EnemyState.Attack; step(e, 1600)) expect(hurtRect(e)).not.toBeNull();
+  });
+
+  test('竄出一次只打中一次；重新成形時碰到不受傷', () => {
+    const e = paw(1600);
+    until(e, 1600, () => phase(e) === 'active');
+    expect(contact(e)).toEqual({ damage: burst.damage, attack: true });
+    e.swingHit = true;
+    expect(contact(e)).toBeNull();
+    until(e, 1600, () => phase(e) === 'recovery');
+    expect(contact(e)).toBeNull();
+  });
+
+  test('主角貼在牆邊：滑到牆就停下，照樣竄出、打得到牆邊的主角', () => {
+    const heroX = WALLS[0] - 56;
+    const e = paw(heroX);
+    until(e, heroX, () => phase(e) === 'active');
+    expect(e.x).toBe(WALLS[0]);
+    expect(hits(e, heroX)).toBe(true);
+  });
+
+  test('滑行中必殺技靜止：停在原地，解除後照樣滑到同一個位置', () => {
+    const e = paw(1600);
+    until(e, 1600, () => phase(e) === 'slide');
+    for (let i = 0; i < 5; i++) step(e, 1600);
+    const { x } = e;
+    for (let i = 0; i < 90; i++) step(e, 1600, false, true);
+    expect(e.x).toBe(x);
+    until(e, 1600, () => phase(e) === 'active');
+    expect(e.x).toBeCloseTo(1600, 0);
+  });
+
+  test('站著、原地一段跳（不管何時起跳）都會被竄出打中；融化後用走的離開就打不中', () => {
+    /** 主角在融化後第 jumpAt 個 tick 原地起跳，或往 dir 走開 */
+    const struck = (gap: number, { jumpAt = Infinity, dir = 0 }) => {
+      let x = 1000 + gap;
+      let y = GROUND_Y;
+      let vy = 0;
+      const e = paw(x);
+      until(e, x, () => phase(e) === 'slide');
+      let hit = false;
+      for (let t = 0; phase(e) !== 'recovery'; t++) {
+        x += (dir * HERO.walkSpeed) / TICK_HZ;
+        if (t === jumpAt) vy = -launchSpeed(HERO.jumpHeight, HERO.gravity);
+        if (vy !== 0) {
+          vy += HERO.gravity / TICK_HZ;
+          y += vy / TICK_HZ;
+          if (y >= GROUND_Y) [y, vy] = [GROUND_Y, 0];
+        }
+        step(e, x);
+        hit ||= hits(e, x, y);
+      }
+      return hit;
+    };
+    for (const gap of [burst.minRange!, 700, 1200]) {
+      expect(struck(gap, {})).toBe(true);
+      for (let jumpAt = 0; jumpAt < 120; jumpAt += 3) expect({ jumpAt, hit: struck(gap, { jumpAt }) }).toEqual({ jumpAt, hit: true });
+      for (const dir of [1, -1]) expect({ gap, dir, hit: struck(gap, { dir }) }).toEqual({ gap, dir, hit: false });
+    }
+  });
+
+  test('顯示的圖：刨地兩張 → 塌下 → 一灘 → 冒泡 → 竄出兩張 → 成形', () => {
+    const e = paw(1600);
+    const seen: string[] = [];
+    for (; e.state === EnemyState.Attack; step(e, 1600)) {
+      const f = `${attackAction(e)}/${forestFrame(e)!.file}`;
+      if (seen.at(-1) !== f) seen.push(f);
+    }
+    expect(seen).toEqual(['charge/charge_00', 'charge/charge_01', ...[0, 1, 2, 3, 4, 5].map((i) => `burst/burst_0${i}`)]);
+  });
+
+  test('刨地中被打破霸體就取消', () => {
+    const e = paw(1600);
+    for (let i = 0; i < armorHits; i++) hurtEnemy(e, 0);
+    expect(e.state).toBe(EnemyState.Hurt);
+  });
+
+  test('倒下時融化，直接離場', () => {
+    const e = foe('void_rabbit');
+    e.hp = 0;
+    e.dying = true;
+    hurtEnemy(e, 0);
+    until(e, 1200, () => e.state !== EnemyState.Dying);
+    expect(e.state).toBe(EnemyState.Gone);
+  });
+});
+
+test('頭目破甲時的硬直不超過破甲時間', () => {
+  for (const f of Object.values(FOREST)) if (f.boss) expect(f.breakStaggerMs).toBeLessThanOrEqual(f.breakMs);
+});
+
 test('頭目都有霸體，段數互不重複', () => {
   const hits = Object.values(FOREST).filter((f) => f.boss).map((f) => f.armorHits);
+  expect(hits).toContain(14);
   expect(hits.length).toBeGreaterThan(0);
   expect(Math.min(...hits)).toBeGreaterThan(0);
   expect(new Set(hits).size).toBe(hits.length);
@@ -526,7 +669,8 @@ test('每一招在預備結束的那個 tick 給一次音效；長衝刺撞牆�
         was = phase(e);
       }
       expect(log).toEqual([
-        { phase: a.type === 'spit' ? 'startup>recovery' : 'startup>active', sfx: a.sfx },
+        { phase: { spit: 'startup>recovery', burst: 'startup>slide' }[a.type as string] ?? 'startup>active', sfx: a.sfx },
+        ...(a.type === 'burst' ? [{ phase: 'bubble>active', sfx: a.riseSfx }] : []),
         ...(a.type === 'charge' ? [{ phase: 'active>recovery', sfx: a.wallSfx }] : []),
         ...(a.type === 'leap' && a.landSfx ? [{ phase: 'active>recovery', sfx: a.landSfx }] : []),
       ]);

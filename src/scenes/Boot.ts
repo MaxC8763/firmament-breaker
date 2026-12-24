@@ -3,15 +3,16 @@ import { BEAM, beamTexture } from '../combat/beam';
 import type { Manifest } from '../data/manifest';
 import { PROPS } from '../data/maps';
 import { entryFromQuery } from '../dev/stageList';
+import { PRACTICE_KEY } from './Stage';
 
 // 背景與地形的圖不進 atlas：用 Vite 的 ?url 拿到建置後的網址（已經含正式站的子路徑），鍵是檔名（不含副檔名）
-const IMAGES = import.meta.glob<string>(['../../assets/backgrounds/*.png', '../../assets/terrain/*.png', '../../assets/props/*.png'], { query: '?url', import: 'default', eager: true });
+const IMAGES = import.meta.glob<string>(['../../assets/backgrounds/*', '../../assets/terrain/*.png', '../../assets/props/*.png'], { query: '?url', import: 'default', eager: true });
 const SOUNDS = import.meta.glob<string>(['../../assets/sfx/*', '../../assets/music/*'], { query: '?url', import: 'default', eager: true });
 // 長條劍氣的圖集頁（npm run art:beam 產生；source/ 底下的原檔不載入）
 const BEAM_PAGES = import.meta.glob<string>('../../art/a_beam/*.webp', { query: '?url', import: 'default', eager: true });
 const fileKey = (path: string) => path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.'));
 
-// 載入美術管線產出的 atlas（主角等一張、怪物一張）與 manifest，替每個有格的資料夾建好動畫
+// 載入美術管線產出的 atlas（主角等一張、怪物一張、異空系一張）與 manifest，替每個有格的資料夾建好動畫
 export class Boot extends Phaser.Scene {
   constructor() {
     super('Boot');
@@ -22,6 +23,7 @@ export class Boot extends Phaser.Scene {
     this.load.setPath(import.meta.env.BASE_URL);
     this.load.atlas('art', 'atlas.png', 'atlas.json');
     this.load.atlas('foes', 'foes.png', 'foes.json');
+    this.load.atlas('void', 'void.png', 'void.json');
     this.load.json('manifest', 'manifest.json');
     // ?url 的網址已經是完整路徑，不再加前綴
     this.load.setPath('');
@@ -38,7 +40,7 @@ export class Boot extends Phaser.Scene {
         key: group,
         // 每格停 hold 格；v4 的每格 duration 是取代 frameRate 算出的時間，不是加上去
         frames: meta.frames
-          .map((f) => ({ key: group.startsWith('enemies/') ? 'foes' : 'art', frame: `${group}/${f.file}`, duration: (f.hold * 1000) / meta.fps }))
+          .map((f) => ({ key: meta.atlas, frame: `${group}/${f.file}`, duration: (f.hold * 1000) / meta.fps }))
           .filter((f) => f.frame in manifest.images),
         frameRate: meta.fps,
         repeat: meta.loop ? -1 : 0,
@@ -53,7 +55,10 @@ export class Boot extends Phaser.Scene {
     cut('common_door', { closed: [145, 201, 479, 719], open: [913, 201, 479, 719] });
     cut('common_grass_platform', { 480: [168, 197, 1200, 120], 240: [468, 709, 600, 120] });
     cut('forest_props', Object.fromEntries(PROPS.map((p, i) => [p, [(i % 3) * 512, Math.floor(i / 3) * 512, 512, 512]])));
-    // 開發模式可以用網址直接進某一關的某一張；正式站一律從第一關開始
-    this.scene.start('Stage', import.meta.env.DEV ? entryFromQuery(window.location.search) : undefined);
+    // 開發模式可以用網址直接進某一關的某一張，不記進度；其他一律先到大地圖
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('stage')) {
+      this.registry.set(PRACTICE_KEY, true);
+      this.scene.start('Stage', entryFromQuery(window.location.search));
+    } else this.scene.start('WorldMap');
   }
 }

@@ -29,8 +29,8 @@ export interface ArtImage {
 }
 
 export interface Manifest {
-  /** 資料夾（例如 hero/idle）→ 它的 meta.json */
-  groups: Record<string, ArtGroup>;
+  /** 資料夾（例如 hero/idle）→ 它的 meta.json；atlas＝圖在哪一張貼圖：主角、特效、道具、立繪／怪物／異空系 */
+  groups: Record<string, ArtGroup & { atlas: 'art' | 'foes' | 'void' }>;
   /** 有成功產出的圖；key 是 atlas 的格名（<資料夾>/<file>） */
   images: Record<string, ArtImage>;
 }

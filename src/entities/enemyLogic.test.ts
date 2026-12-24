@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import { armored } from '../combat/armor';
 import { multiHit, newAttack, strike } from '../combat/attack';
+import { MOVE_HIT } from '../combat/moves';
 import type { ArtGroup } from '../data/manifest';
 import { ENEMIES, ENEMY, SUPER_D, TICK_HZ, ticks } from '../data/tuning';
-import { enemyHarmful, EnemyState, hurtEnemy, newEnemy, swingActive, tickEnemy, type EnemyLogic } from './enemyLogic';
+import { enemyHarmful, EnemyState, hurtEnemy, newEnemy, skinOf, swingActive, tickEnemy, type EnemyLogic } from './enemyLogic';
 
 const DEATH_TICKS = 40;
 
@@ -426,5 +427,41 @@ describe('必殺技的靜止', () => {
     expect(h.armor.broken).toBe(breakTicks);
     tickEnemy(h, 3000);
     expect(h.armor.broken).toBe(breakTicks - 1);
+  });
+});
+
+describe('異空擬體', () => {
+  const mimicOf = (kind: 'slime' | 'horned_rabbit') => {
+    const e = newEnemy(kind, 1000, DEATH_TICKS);
+    e.mimic = true;
+    return e;
+  };
+
+  test('史萊姆擬體被 X1 打中一次就倒，回 5 MP', () => {
+    const e = mimicOf('slime');
+    expect(strike(newAttack(MOVE_HIT.x1.spec), e, 0)).toEqual({ result: 'damage', mp: 5 });
+    expect(e.hp).toBe(0);
+  });
+
+  test('HP 讀原版的數值', () => {
+    expect(mimicOf('horned_rabbit').hp).toBe(ENEMIES.horned_rabbit.hp);
+  });
+
+  test('倒下時直接離場，不播原版的死亡動作；原版照播', () => {
+    for (const [e, state] of [[mimicOf('slime'), EnemyState.Gone], [newEnemy('slime', 1000, DEATH_TICKS), EnemyState.Death]] as const) {
+      const a = newAttack(MOVE_HIT.x1.spec);
+      strike(a, e, 0);
+      hurtEnemy(e, 1);
+      tickEnemy(e, 900);
+      expect(e.state).toBe(EnemyState.Dying);
+      a.ended = true;
+      tickEnemy(e, 900);
+      expect(e.state).toBe(state);
+    }
+  });
+
+  test('用紅黑色的那組圖，原版用自己的', () => {
+    expect(skinOf(mimicOf('slime'))).toBe('void_slime');
+    expect(skinOf(newEnemy('slime', 1000, DEATH_TICKS))).toBe('slime');
   });
 });

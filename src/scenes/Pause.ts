@@ -5,7 +5,7 @@ import { levelStart } from '../data/maps';
 import { onKey, type Stage } from './Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
-const OPTIONS = ['繼續', '從關卡開頭重來', 'Credits'];
+const OPTIONS = ['繼續', '從關卡開頭重來', '回大地圖', 'Credits'];
 /** Credits：外部素材授權清單裡第三方素材的每一列（建置時就讀進來）。開著時也記在 registry，開發模式讀得到 */
 const CREDITS = creditLines(parseCsv(licenses));
 export const CREDITS_KEY = 'credits';
@@ -77,7 +77,12 @@ export class Pause extends Phaser.Scene {
 
   private choose() {
     if (this.selected === 0) this.resumeStage();
-    else if (this.selected === 2) this.showCredits(true);
+    else if (this.selected === 3) this.showCredits(true);
+    // 回大地圖：沒打完的不記進度
+    else if (this.selected === 2) {
+      this.scene.stop('Stage');
+      this.scene.start('WorldMap');
+    }
     // 從關卡開頭重來：關掉選單、重開關卡場景（目前這一關的第 1 張、HP 全滿、MP 0）
     else this.scene.start('Stage', levelStart((this.scene.get('Stage') as Stage).entry.stage));
   }

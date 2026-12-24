@@ -5,11 +5,11 @@
  * art/export（手繪）與 art/placeholder（佔位圖）以單張為單位合併 → 用 lanczos3 縮成 1x 寫進 art/build/1x/
  * → 算每張圖的不透明範圍與貼地距離 → 寫 art/build/manifest.json → 打包 atlas。
  * export 的圖尺寸不是「meta 的畫布 × scale」時，印出錯誤並改用佔位圖，遊戲不會因此壞掉。
- * 遊戲用的檔案（主角等的 atlas.png／.json、怪物的 foes.png／.json、manifest.json）寫在 art/build/game/，也就是 Vite 的 publicDir；
+ * 遊戲用的檔案（主角等的 atlas.png／.json、怪物的 foes.png／.json、異空系的 void.png／.json、manifest.json）寫在 art/build/game/，也就是 Vite 的 publicDir；
  * 1x 單張只給對齊工具用，不會進正式建置。
  *
  * manifest.json：
- *   groups[資料夾]：那個資料夾的 meta.json（metaFrom＝它來自哪一層）
+ *   groups[資料夾]：那個資料夾的 meta.json（metaFrom＝它來自哪一層、atlas＝圖在哪一張貼圖）；enemies/void_<怪物> 由原版的圖轉成紅黑色
  *   images[key]：key＝去掉 .png 的相對路徑（動作的格是 <資料夾>/<file>，特效是 <資料夾>/fx/<fx>），也是 atlas 的格名；
  *     source、mtime、canvas（1x）、bounds（alpha ≥ 128 的範圍 [左, 上, 右, 下)）、trim（alpha > 0 的範圍）、
  *     edge（碰到畫布邊緣）、ground（最下緣和地平線的距離，1x，正＝低於地平線；沒有腳底 pivot 的圖是 null）
@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { packAtlas } from './atlas.mjs';
 import { candidates, groundOf, imagesOf, listGroups, pickMeta } from './sources.mjs';
+import { ownBody, toVoid, voidGroups } from './void.mjs';
 
 const ALPHA = 128; // 不透明的門檻，和佔位圖產生器一致
 
@@ -53,6 +54,9 @@ export function measure(data, width, height, groundY) {
   };
 }
 
+/** 這一組圖放在哪一張 atlas：主角、特效、道具、立繪一張；怪物一張；異空系另外一張。都放在一起很快就超過貼圖的上限 */
+const atlasOf = (group) => (!group.startsWith('enemies/') ? 'art' : /^enemies\/void_/.test(group) ? 'void' : 'foes');
+
 const sizeOf = (file) =>
   sharp(file).metadata().then(({ width, height }) => `${width}×${height}`, () => '讀不到的檔案');
 
@@ -64,7 +68,10 @@ export async function buildArt({ placeholderDir, exportDir, buildDir, log = cons
   for (const group of listGroups(dirs)) {
     const { from, meta } = pickMeta(group, dirs);
     const scale = meta.scale ?? 2;
-    manifest.groups[group] = { metaFrom: from, ...meta };
+    manifest.groups[group] = { metaFrom: from, ...meta, atlas: atlasOf(group) };
+    const body = ownBody(group, meta);
+    const derived = voidGroups(group, meta);
+    for (const v of derived) manifest.groups[v.group] = { metaFrom: from, ...v.meta, atlas: atlasOf(v.group) };
     let missing = 0;
 
     for (const { key, canvas, pivot } of imagesOf(group, meta, dirs)) {
@@ -90,21 +97,26 @@ export async function buildArt({ placeholderDir, exportDir, buildDir, log = cons
         continue;
       }
 
-      const { data } = await sharp(chosen.file)
+      const { data: own } = await sharp(chosen.file)
         .resize(w, h, { kernel: 'lanczos3' })
         .ensureAlpha()
         .raw()
         .toBuffer({ resolveWithObject: true });
-      const out = path.join(buildDir, '1x', `${key}.png`);
-      mkdirSync(path.dirname(out), { recursive: true });
-      await sharp(data, { raw: { width: w, height: h, channels: 4 } }).png().toFile(out);
-      manifest.images[key] = {
-        group,
-        source: chosen.from,
-        mtime: statSync(chosen.file).mtime.toISOString(),
-        canvas: [w, h],
-        ...measure(data, w, h, pivot?.[1]),
+      const put = async (to, name, data) => {
+        const out = path.join(buildDir, '1x', `${name}.png`);
+        mkdirSync(path.dirname(out), { recursive: true });
+        await sharp(data, { raw: { width: w, height: h, channels: 4 } }).png().toFile(out);
+        manifest.images[name] = {
+          group: to,
+          source: chosen.from,
+          mtime: statSync(chosen.file).mtime.toISOString(),
+          canvas: [w, h],
+          ...measure(data, w, h, pivot?.[1]),
+        };
       };
+      await put(group, key, body === null ? own : toVoid(own, body, { floor: 16 }));
+      const file = key.slice(group.length + 1);
+      for (const v of derived) if (v.meta.frames.some((f) => f.file === file)) await put(v.group, `${v.group}/${file}`, toVoid(own, v.body));
     }
     // 空中版要和地面版一格對一格：缺任何一格就整組不用，遊戲照地面版顯示
     if (missing && groundOf(group)) {
@@ -116,11 +128,8 @@ export async function buildArt({ placeholderDir, exportDir, buildDir, log = cons
   }
 
   const gameDir = path.join(buildDir, 'game');
-  // 怪物自己一張，其他（主角、特效、道具、立繪）一張：兩邊都會一直加圖，放在一起很快就超過貼圖的上限
-  const isFoe = (key) => key.startsWith('enemies/');
-  const keys = Object.keys(manifest.images);
-  await packAtlas(manifest, path.join(buildDir, '1x'), gameDir, 'atlas', keys.filter((k) => !isFoe(k)));
-  await packAtlas(manifest, path.join(buildDir, '1x'), gameDir, 'foes', keys.filter(isFoe));
+  const inAtlas = (atlas) => Object.keys(manifest.images).filter((k) => atlasOf(k) === atlas);
+  for (const [atlas, file] of [['art', 'atlas'], ['foes', 'foes'], ['void', 'void']]) await packAtlas(manifest, path.join(buildDir, '1x'), gameDir, file, inAtlas(atlas));
   const text = JSON.stringify(manifest, null, 2) + '\n';
   writeFileSync(path.join(gameDir, 'manifest.json'), text);
   writeFileSync(path.join(buildDir, 'manifest.json'), text);

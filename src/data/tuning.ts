@@ -174,11 +174,17 @@ export const SLASH = {
   hitstopMs: 60,
 };
 
-/** 音效：同一個攻擊實例的命中音效至少隔 hitGapMs 才再播；暴風圈都消失後，風聲在 windFadeMs 內淡出；音樂的音量（0～1）是 musicGain */
-export const SOUND = { hitGapMs: 80, windFadeMs: 150, musicGain: 0.6 };
+/** 音效：同一個攻擊實例的命中音效至少隔 hitGapMs 才再播；暴風圈都消失後，風聲在 windFadeMs 內淡出 */
+export const SOUND = { hitGapMs: 80, windFadeMs: 150 };
+
+/** 每首音樂（assets/music/ 的檔名）的音量（0～1）：原檔的響度不同，調到聽起來差不多大聲 */
+export const MUSIC_GAIN = { berry_trail: 0.55, sunbeam_dash: 0.6, horn_rush: 0.6, distorted_life: 0.34 };
+/** 音樂，整首循環 */
+export type Music = keyof typeof MUSIC_GAIN;
+export const MUSIC = Object.keys(MUSIC_GAIN) as Music[];
 
 /** 森林怪物出招的音效（assets/sfx/ 的檔名） */
-export type FoeSfx = 'slime_jump' | 'slime_spit' | 'monster_dash' | 'large_monster_dash' | 'large_monster_impact' | 'giant_slime_body_slam' | 'rabbit_chief_paw';
+export type FoeSfx = 'slime_jump' | 'slime_spit' | 'monster_dash' | 'large_monster_dash' | 'large_monster_impact' | 'giant_slime_body_slam' | 'rabbit_chief_paw' | 'void_pillar_break' | 'void_emerge';
 
 /** 有自己一組音效的事件 */
 export type SfxEvent = 'swing' | 'slash_hit' | 'hero_hurt' | 'a_beam_wind' | 'a_beam_cut' | 'd_storm_hit';
@@ -252,6 +258,11 @@ export type ForestAttack = { minRange?: number; range: number; everyMs: number; 
    * pawSfx＝預備時換到刨下去那一格的音效，wallSfx＝撞牆的音效
    */
   | { type: 'charge'; speed: number; pawSfx: FoeSfx; wallSfx: FoeSfx; bounce: { px: number; ms: number; height: number } }
+  /**
+   * 融化突襲：預備和長衝刺一樣刨地（pawSfx），接著融化成一灘，貼地用 speed（px/s）滑到融化那一刻主角的位置，之後不追蹤；
+   * 停下冒泡 bubbleMs，再往上竄出 riseMs（riseSfx）。一灘的時候不傷人也打不到；recoverMs 是重新成形，打得到、碰到不受傷
+   */
+  | { type: 'burst'; speed: number; bubbleMs: number; riseMs: number; pawSfx: FoeSfx; riseSfx: FoeSfx }
   /** 吐球：拋物線飛 flyMs，落在主角的位置、至少 minPx 遠，最高點在出手點上方 peak；出手點在腳底前方 muzzleX、上方 muzzleY。damage 是球的傷害 */
   | { type: 'spit'; flyMs: number; peak: number; minPx: number; muzzleX: number; muzzleY: number }
 );
@@ -275,7 +286,9 @@ export interface ForestFoe {
   /** 頭目：血條上顯示的名字 */
   boss?: string;
 }
-export type ForestKind = 'slime' | 'poison_slime' | 'horned_rabbit' | 'big_slime' | 'rabbit_chief';
+export type ForestKind = 'slime' | 'poison_slime' | 'horned_rabbit' | 'big_slime' | 'rabbit_chief' | 'void_rabbit';
+/** 角兔頭目與異空角兔共用的頂角突刺 */
+const CHIEF_STAB: ForestAttack = { type: 'dash', range: 260, everyMs: 2000, windupMs: 400, recoverMs: 500, damage: 80, sfx: 'large_monster_dash', px: 240, ms: 300 };
 export const FOREST: Record<ForestKind, ForestFoe> = {
   /** 史萊姆：X 斬擊一下就倒 */
   slime: {
@@ -309,8 +322,20 @@ export const FOREST: Record<ForestKind, ForestFoe> = {
     gapMs: 1500,
     wakeMs: 1000,
     attacks: [
-      { type: 'dash', range: 260, everyMs: 2000, windupMs: 400, recoverMs: 500, damage: 80, sfx: 'large_monster_dash', px: 240, ms: 300 },
+      CHIEF_STAB,
       { type: 'charge', minRange: 400, range: 2000, everyMs: 4000, windupMs: 800, recoverMs: 1500, damage: 150, sfx: 'large_monster_dash', speed: 900, pawSfx: 'rabbit_chief_paw', wallSfx: 'large_monster_impact', bounce: { px: 90, ms: 250, height: 24 } },
+    ],
+  },
+  /** 異空角兔：刨地之後不衝刺，融化滑到主角腳下再竄出來 */
+  void_rabbit: {
+    boss: '異空角兔',
+    hp: 2000, chaseRange: 2000, armorHits: 14, breakMs: 3000, breakStaggerMs: 1200,
+    hop: { px: 120, height: 50, speed: 160 },
+    gapMs: 1500,
+    wakeMs: 1000,
+    attacks: [
+      CHIEF_STAB,
+      { type: 'burst', minRange: 400, range: 2000, everyMs: 5000, windupMs: 800, recoverMs: 1200, damage: 150, sfx: 'large_monster_dash', speed: 900, bubbleMs: 400, riseMs: 300, pawSfx: 'rabbit_chief_paw', riseSfx: 'large_monster_dash' },
     ],
   },
 };
@@ -324,6 +349,11 @@ export const ENEMIES = {
   gunner: { hp: 120, armorHits: 0, breakMs: 0, breakStaggerMs: 0, range: 900, intervalMs: 2000, bulletSpeed: 500, bulletDamage: 60, muzzleX: 90, muzzleY: 110 },
   /** C 重甲兵：主角在揮擊範圍內、距上次揮擊滿 swingEveryMs 才揮；揮擊的預備、判定、收招照 attack 動作的格 */
   heavy: { hp: 360, speed: 60, chaseRange: 600, armorHits: 8, breakMs: 2500, breakStaggerMs: 1200, swingEveryMs: 3000, swingDamage: 120 },
+  /**
+   * 異空柱：打得碎的柱子，不移動、不硬直、碰到不受傷。主角在水平 range 內每 everyMs 生 1 隻異空擬體，自己生的最多同時 max 隻；
+   * 生之前 warnMs 換圖預告，擬體從柱子中心往主角那一側 spawnX 冒出，先站 emergeMs 才行動，這段時間碰到不受傷
+   */
+  void_pillar: { hp: 240, armorHits: 0, breakMs: 0, breakStaggerMs: 0, range: 1400, everyMs: 6000, warnMs: 500, max: 3, spawnX: 95, emergeMs: 500 },
   ...FOREST,
 };
 

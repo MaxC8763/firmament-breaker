@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { onKey, type Stage } from '../scenes/Stage';
+import { onKey, PRACTICE_KEY, type Stage } from '../scenes/Stage';
 import { stageList } from './stageList';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
@@ -27,7 +27,10 @@ class StageSelect extends Phaser.Scene {
     show(0);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.registry.set(STAGE_SELECT_KEY, null));
 
-    const enter = () => this.scene.start('Stage', list[selected].entry);
+    const enter = () => {
+      this.registry.set(PRACTICE_KEY, true);
+      this.scene.start('Stage', list[selected].entry);
+    };
     const close = () => {
       this.scene.resume('Stage');
       this.scene.stop();

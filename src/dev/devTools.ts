@@ -5,12 +5,13 @@ import type { Area, Box } from '../combat/hitbox';
 import type { XMoveMode } from '../combat/resolveXMove';
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
-import { GROUND_Y, HERO, TICK_HZ, X_SPACING, type EnemyKind } from '../data/tuning';
-import { Enemy } from '../entities/Enemy';
+import { GROUND_Y, HERO, MUSIC, TICK_HZ, X_SPACING, type EnemyKind } from '../data/tuning';
+import type { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { cutinProgress, heroView, HeroState, phaseOf, type Attack, type XMoveStats } from '../entities/heroLogic';
 import { CREDITS_KEY } from '../scenes/Pause';
-import { CUTIN_TEXTURE, FLASH_FRAME, HIT_EVENT, MUSIC, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
+import { CUTIN_TEXTURE, FLASH_FRAME, HIT_EVENT, MELT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
+import type { WorldMap } from '../scenes/WorldMap';
 import { installStageSelect, STAGE_SELECT_KEY } from './StageSelect';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
@@ -85,9 +86,9 @@ export interface GameState {
     textures: number;
     canvasPool: number;
   };
-  /** id＝這張地圖裡的編號，對得上長條劍氣的 hits；outlined＝霸體的外框有沒有顯示、flash＝整隻正在閃什麼顏色、dazed＝頭上有星星在轉；
+  /** id＝這張地圖裡的編號，對得上長條劍氣的 hits；mimic＝異空擬體、owner＝生出它的異空柱的編號；outlined＝霸體的外框有沒有顯示、flash＝整隻正在閃什麼顏色、dazed＝頭上有星星在轉；
    * frame＝顯示中的格名、lift＝小跳讓圖離地多高、bodyBottom＝身體判定框的下緣 */
-  enemies: { id: number; kind: string; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null; dazed: boolean }[];
+  enemies: { id: number; kind: string; mimic: boolean; owner: number | null; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null; dazed: boolean }[];
   /** 地圖上還沒被吃掉的道具 */
   items: { kind: string; x: number; y: number }[];
   /** 這張地圖打中敵人回了多少 MP（不含自然回復與道具；超過上限捨去的也算） */
@@ -96,6 +97,8 @@ export interface GameState {
   bullets: { x: number; y: number; reflected: boolean }[];
   /** 正在播的酸液球濺開特效 */
   splashes: { x: number; y: number }[];
+  /** 正在播的融化動畫 */
+  melts: { x: number; y: number; frame: string; scale: number }[];
   /** 旋風刀的暴風圈（中心）；hits＝它對同一個敵人最多造成了幾段傷害 */
   storms: { x: number; y: number; hits: number }[];
   /**
@@ -155,30 +158,41 @@ export interface GameState {
   music: Record<string, { state: 'playing' | 'paused' | null; seek: number }>;
   /** 畫面正在震動 */
   shaking: boolean;
+  /** 不在大地圖 */
+  worldMap: null;
+}
+
+/** 在大地圖時的 getState()：每個點的狀態、游標在第幾個、下面那一行字 */
+export interface MapState {
+  worldMap: { nodes: string[]; selected: number; label: string };
+  music: GameState['music'];
+}
+
+interface Tools {
+  getState(): GameState | MapState;
+  /** 暫停與繼續關卡場景（畫面照樣算繪）：瀏覽器測試用來定格截圖 */
+  pause(): void;
+  resume(): void;
+  /** 設定主角的 HP：不用等被打很久 */
+  setHp(hp: number): void;
+  /** 直接進這一關第 map 張地圖（0 起算）的入口，HP／MP 沒給就照目前的 */
+  enter(map: number, hp?: number, mp?: number): void;
+  /** 把主角放到 (x, y)（腳底；y 沒給就是地面） */
+  placeHero(x: number, y?: number): void;
+  /** 在 x 放一隻敵人：每種怪物不用等地圖排好就能單獨測；mimic＝異空擬體 */
+  spawn(kind: EnemyKind, x: number, mimic?: boolean): void;
+  /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊、森林怪物不出招，場景重來就恢復 */
+  enemyAttacks(on: boolean): void;
+  /** 每幀最多只跑一個 tick（on）或照常補跑（off）：逐 tick 取樣、定格在指定的 tick 用，場景重來就恢復 */
+  oneTickPerFrame(on: boolean): void;
+  /** 要不要畫面：關掉時邏輯照跑、不算繪，沒有 GPU 的瀏覽器測試才跑得到 60 fps */
+  render(on: boolean): void;
 }
 
 declare global {
   interface Window {
-    __game?: {
-      getState(): GameState;
-      /** 暫停與繼續關卡場景（畫面照樣算繪）：瀏覽器測試用來定格截圖 */
-      pause(): void;
-      resume(): void;
-      /** 設定主角的 HP：不用等被打很久 */
-      setHp(hp: number): void;
-      /** 直接進這一關第 map 張地圖（0 起算）的入口，HP／MP 沒給就照目前的 */
-      enter(map: number, hp?: number, mp?: number): void;
-      /** 把主角放到 (x, y)（腳底；y 沒給就是地面） */
-      placeHero(x: number, y?: number): void;
-      /** 在 x 放一隻敵人：每種怪物不用等地圖排好就能單獨測 */
-      spawn(kind: EnemyKind, x: number): void;
-      /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊、森林怪物不出招，場景重來就恢復 */
-      enemyAttacks(on: boolean): void;
-      /** 每幀最多只跑一個 tick（on）或照常補跑（off）：逐 tick 取樣、定格在指定的 tick 用，場景重來就恢復 */
-      oneTickPerFrame(on: boolean): void;
-      /** 要不要畫面：關掉時邏輯照跑、不算繪，沒有 GPU 的瀏覽器測試才跑得到 60 fps */
-      render(on: boolean): void;
-    };
+    /** 大地圖只有這兩個 */
+    __game?: Tools | Pick<Tools, 'getState' | 'render'>;
   }
 }
 
@@ -187,6 +201,27 @@ let shown = true;
 
 /** 風聲的狀態：有一個在播就是 'playing'，都沒在播但有暫停中的是 'paused' */
 const windState = (all: Phaser.Sound.BaseSound[]) => (all.some((s) => s.isPlaying) ? 'playing' : all.some((s) => s.isPaused) ? 'paused' : null);
+
+/** 開著的音樂：檔名 → 狀態、播到第幾秒 */
+const musicState = (scene: Phaser.Scene): GameState['music'] =>
+  Object.fromEntries(MUSIC.flatMap((key) => scene.sound.getAll(key).filter((s) => !s.pendingRemove).map((s) => [key, { state: windState([s]), seek: (s as Phaser.Sound.WebAudioSound).seek }])));
+
+/** 要不要畫面：不算繪時邏輯照跑 */
+const renderSwitch = (game: Phaser.Game) => (on: boolean) => {
+  // 鏡頭跟隨在算繪前的 preRender 才更新：不算繪時自己叫，不然鏡頭不會動
+  const skip = (time: number, delta: number) => {
+    game.headlessStep(time, delta);
+    for (const s of game.scene.getScenes(true)) for (const c of s.cameras.cameras) (c as unknown as { preRender(): void }).preRender();
+  };
+  game.loop.callback = on ? game.step.bind(game) : skip;
+};
+
+export function installMapTools(scene: WorldMap) {
+  window.__game = {
+    getState: () => ({ worldMap: { nodes: [...scene.nodes], selected: scene.selected, label: scene.label.text }, music: musicState(scene) }),
+    render: renderSwitch(scene.game),
+  };
+}
 
 /** 圖裁切後看得到的部分在世界座標的範圍：用物件自己的世界變換算，所在容器的放大與鏡射都算進去 */
 function visibleBox(image: Phaser.GameObjects.Image): Box {
@@ -231,7 +266,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
       if (fill) boxes.fillStyle(color, 0.25).fillPoints(points, true);
     };
     rect(scene.heroHurtbox(), COLOR.hurtbox);
-    for (const e of scene.enemies) rect(e.hurtbox(), COLOR.hurtbox);
+    for (const e of scene.enemies) if (e.hittable) rect(e.hurtbox(), COLOR.hurtbox);
     const attack = scene.heroAttackArea();
     if (attack) area(attack, COLOR.attack, true);
     for (const w of scene.waves) rect(scene.waveBox(w), COLOR.wave, true);
@@ -331,6 +366,9 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
   });
   cheat(KEY.BACKTICK, () => (shown = !shown));
 
+  /** 正在播某個動畫的特效 */
+  const playing = (key: string) => scene.children.list.filter((o): o is Phaser.GameObjects.Sprite => o instanceof Phaser.GameObjects.Sprite && o.anims.getName() === key);
+
   window.__game = {
     getState: () => {
       const f = hero.frame;
@@ -377,6 +415,8 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         enemies: scene.enemies.map((e) => ({
           id: idOf(e),
           kind: e.logic.kind,
+          mimic: e.logic.mimic,
+          owner: e.owner ? idOf(e.owner) : null,
           x: e.x,
           y: e.y,
           state: EnemyState[e.logic.state],
@@ -392,9 +432,8 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         })),
         items: scene.items.map((i) => ({ kind: i.kind, x: i.sprite.x, y: i.sprite.y })),
         mpFromHits,
-        splashes: scene.children.list
-          .filter((o) => o instanceof Phaser.GameObjects.Sprite && o.anims.getName() === 'enemies/poison_slime/splash')
-          .map((o) => ({ x: (o as Phaser.GameObjects.Sprite).x, y: (o as Phaser.GameObjects.Sprite).y })),
+        splashes: playing('enemies/poison_slime/splash').map(({ x, y }) => ({ x, y })),
+        melts: playing(MELT.group).map(({ x, y, frame, scale }) => ({ x, y, frame: frame.name, scale })),
         bullets: scene.bullets.map((b) => ({ x: b.p.x, y: b.p.y, reflected: b.p.attack !== undefined })),
         storms: scene.storms.map((s) => ({ x: s.sprite.x, y: s.sprite.y, hits: Math.max(0, ...[...s.attack.contacts.values()].map((c) => c.count)) })),
         beams: scene.beams.map((b) => ({
@@ -433,7 +472,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         stageSelect: scene.registry.get(STAGE_SELECT_KEY) ?? null,
         sounds,
         wind: windState(scene.sound.getAll('storm')),
-        music: Object.fromEntries(MUSIC.flatMap((key) => scene.sound.getAll(key).filter((s) => !s.pendingRemove).map((s) => [key, { state: windState([s]), seek: (s as Phaser.Sound.WebAudioSound).seek }]))),
+        music: musicState(scene),
         beamWind: windState(scene.sound.getAll('a_beam_wind_b')),
         xMove: hero.logic.attack?.xm ? { action: hero.logic.attack.move, phase: phaseOf(hero.logic), ...hero.logic.attack.xm, modes: [...hero.logic.attack.xm.modes] } : null,
         xMoveLog: [...xMoveLog],
@@ -442,6 +481,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         fight: scene.fight && { state: scene.fight.state, name: scene.bossName.text },
         bounds: scene.bounds,
         shaking: scene.cameras.main.shakeEffect.isRunning,
+        worldMap: null,
       };
     },
     // 除錯函式都不回傳值：Playwright 會把 evaluate 的回傳值序列化傳回測試，ScenePlugin 這種大物件要花好幾秒，期間遊戲照跑
@@ -450,17 +490,9 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     setHp: (hp) => void (hero.logic.hp = hp),
     enter: (map, hp = hero.logic.hp, mp = hero.logic.mp) => void scene.scene.restart({ ...scene.entry, map, hp, mp }),
     placeHero: (x, y = GROUND_Y) => hero.body.reset(x, y),
-    spawn: (kind, x) => void scene.enemies.push(new Enemy(scene, manifest, kind, x, `${kind}${scene.enemies.length}s`)),
+    spawn: (kind, x, mimic) => void scene.addEnemy(kind, x, mimic),
     enemyAttacks: (on) => void (scene.enemyAttacks = on),
-    render: (on) => {
-      const { game } = scene;
-      // 鏡頭跟隨在算繪前的 preRender 才更新：不算繪時自己叫，不然鏡頭不會動
-      const skip = (time: number, delta: number) => {
-        game.headlessStep(time, delta);
-        for (const s of game.scene.getScenes(true)) for (const c of s.cameras.cameras) (c as unknown as { preRender(): void }).preRender();
-      };
-      game.loop.callback = on ? game.step.bind(game) : skip;
-    },
+    render: renderSwitch(scene.game),
     oneTickPerFrame: (on) => void (scene.maxDeltaMs = on ? 1000 / TICK_HZ : normalDelta),
   };
 }

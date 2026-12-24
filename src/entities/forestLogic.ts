@@ -6,13 +6,17 @@ import { FOREST, GRAVITY, GROUND_Y, TICK_HZ, ticks, type ForestAttack, type Fore
 import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyLogic';
 import { launchSpeed } from './heroLogic';
 
-/** 正在出的招：i＝數值裡的第幾招，t＝這一段經過幾個 tick，vx＝攻擊期間的水平速度，x＝上一個 tick 的位置（長衝刺看有沒有撞牆） */
+/**
+ * 正在出的招：i＝數值裡的第幾招，t＝這一段經過幾個 tick，vx＝攻擊期間的水平速度，x＝上一個 tick 的位置（長衝刺與融化滑行看有沒有撞牆），
+ * to＝融化滑行的目的地。slide、bubble 只有融化突襲有：一灘滑行、停下冒泡
+ */
 export interface ForestMove {
   i: number;
-  phase: 'startup' | 'active' | 'recovery';
+  phase: 'startup' | 'slide' | 'bubble' | 'active' | 'recovery';
   t: number;
   vx: number;
   x?: number;
+  to?: number;
 }
 
 export const isForest = (kind: string): kind is ForestKind => Object.hasOwn(FOREST, kind);
@@ -86,16 +90,26 @@ function flightTicks(height: number): number {
 }
 
 /** 攻擊那一段幾個 tick */
-const activeTicks = (a: ForestAttack) => (a.type === 'leap' ? flightTicks(a.height) : a.type === 'dash' ? ticks(a.ms) : 0);
+const activeTicks = (a: ForestAttack) => (a.type === 'leap' ? flightTicks(a.height) : a.type === 'dash' ? ticks(a.ms) : a.type === 'burst' ? ticks(a.riseMs) : 0);
 
 /** 正在出的招；沒在出招是 undefined */
 const current = (e: EnemyLogic) => (e.state === EnemyState.Attack && e.move && isForest(e.kind) ? specOf(e).attacks[e.move.i] : undefined);
 
-/** 出招播哪個動作：長衝刺另有一組，撞牆坐倒之後再換成倒地的那一組 */
-export const attackAction = (e: EnemyLogic) => (current(e)?.type !== 'charge' ? 'attack' : dizzyStep(e)?.stun ? 'dizzy' : 'charge');
+/** 出招播哪個動作：長衝刺另有一組，撞牆坐倒之後再換成倒地的那一組；融化突襲借用長衝刺的刨地，之後是自己的一組 */
+export function attackAction(e: EnemyLogic) {
+  const type = current(e)?.type;
+  if (type === 'burst') return e.move!.phase === 'startup' ? 'charge' : 'burst';
+  return type !== 'charge' ? 'attack' : dizzyStep(e)?.stun ? 'dizzy' : 'charge';
+}
+
+/** 融化成一灘（滑行與冒泡）：不傷人，也打不到 */
+const puddle = (e: EnemyLogic) => e.move?.phase === 'slide' || e.move?.phase === 'bubble';
+
+/** 出招中碰到也不受傷：長衝刺撞牆暈住、融化成一灘、竄出之後重新成形 */
+export const harmless = (e: EnemyLogic) => dizzy(e) || (current(e)?.type === 'burst' && (puddle(e) || e.move!.phase === 'recovery'));
 
 /** 長衝刺撞牆後暈住 */
-export const dizzy = (e: EnemyLogic) => current(e)?.type === 'charge' && e.move!.phase === 'recovery';
+const dizzy = (e: EnemyLogic) => current(e)?.type === 'charge' && e.move!.phase === 'recovery';
 
 /** 坐倒之後照順序顯示倒地動作的第幾張：倒下 → 趴倒兩張 → 甩頭兩張來回兩次 → 起身 */
 const STUN_ORDER = [0, 1, 2, 3, 4, 3, 4, 5];
@@ -143,9 +157,22 @@ export function bounceLift(e: EnemyLogic): number {
   return a?.type === 'charge' && u !== null ? a.bounce.height * 4 * u * (1 - u) : 0;
 }
 
-/** 被打的範圍：長衝刺時身體壓低，跳得過去 */
-export const hurtRect = (e: EnemyLogic) =>
-  current(e)?.type === 'charge' && e.move!.phase === 'active' ? hitboxes.enemies.rabbit_chief.charge : hitboxes.enemies[e.kind].hurtbox;
+/** 被打的範圍，也是碰到主角的範圍：長衝刺時身體壓低，跳得過去；融化突襲竄出時又高又直。打不到的時候（融化成一灘）是 null */
+export function hurtRect(e: EnemyLogic) {
+  const type = current(e)?.type;
+  if (type === 'burst' && puddle(e)) return null;
+  if (e.state === EnemyState.Attack && e.move?.phase === 'active') {
+    if (type === 'charge') return hitboxes.enemies.rabbit_chief.charge;
+    if (type === 'burst') return hitboxes.enemies.void_rabbit.burst;
+  }
+  return hitboxes.enemies[e.kind].hurtbox;
+}
+
+/** 滑向還差 rest px 的目的地：最後一個 tick 剛好停在上面 */
+const slideSpeed = (rest: number, speed: number) => Math.sign(rest) * Math.min(speed, Math.abs(rest) * TICK_HZ);
+
+/** 塌下的那一張顯示幾個 tick，之後都是一灘 */
+const COLLAPSE_TICKS = 8;
 
 /** 出招中的一個 tick。攻擊的方向在預備結束那一刻決定，之後不追蹤 */
 export function forestAttacking(e: EnemyLogic, dx: number): EnemyOutput {
@@ -172,12 +199,30 @@ export function forestAttacking(e: EnemyLogic, dx: number): EnemyOutput {
       m.x = undefined;
       return { vx: m.vx, sfx: a.sfx };
     }
+    if (a.type === 'burst') {
+      m.to = e.x + dx;
+      m.x = undefined;
+      enter('slide', 0);
+      return { vx: slideSpeed(m.to - e.x, a.speed), sfx: a.sfx };
+    }
     const px = a.type === 'leap' && a.aim ? Math.min(Math.abs(dx), a.px) : a.px;
     enter('active', (e.facing * px * TICK_HZ) / activeTicks(a));
     return a.type === 'leap' ? { vx: m.vx, vy: -launchSpeed(a.height, GRAVITY), sfx: a.sfx } : { vx: m.vx, sfx: a.sfx };
   }
   // 刨地：聲音跟著刨下去的那一格
-  if (a.type === 'charge' && m.phase === 'startup' && forestFrame(e) !== shown) return { vx: 0, sfx: a.pawSfx };
+  if ((a.type === 'charge' || a.type === 'burst') && m.phase === 'startup' && forestFrame(e) !== shown) return { vx: 0, sfx: a.pawSfx };
+  if (a.type === 'burst' && m.phase === 'slide') {
+    // 到了，或被牆擋住
+    const rest = m.to! - e.x;
+    if (Math.abs(rest) < 0.5 || (m.x !== undefined && Math.abs(e.x - m.x) < 0.5)) enter('bubble', 0);
+    m.x = e.x;
+    return { vx: m.phase === 'slide' ? slideSpeed(rest, a.speed) : 0 };
+  }
+  if (a.type === 'burst' && m.phase === 'bubble') {
+    if (m.t < ticks(a.bubbleMs)) return { vx: 0 };
+    enter('active', 0);
+    return { vx: 0, sfx: a.riseSfx };
+  }
   // 長衝刺：一個 tick 走不到一半的路就是撞牆了
   const hitWall = m.x !== undefined && Math.abs(e.x - m.x) < Math.abs(m.vx) / TICK_HZ / 2;
   m.x = e.x;
@@ -213,8 +258,9 @@ export function forestFrame(e: EnemyLogic): ArtFrame | undefined {
   const m = e.move!;
   const a = specOf(e).attacks[m.i];
   if (dizzy(e)) return dizzyStep(e)?.frame;
-  const g = a.type === 'charge' ? e.charge : e.attack;
-  const length = { startup: ticks(a.windupMs), active: activeTicks(a), recovery: ticks(a.recoverMs) }[m.phase];
+  if (a.type === 'burst' && puddle(e)) return e.burst?.frames?.[m.phase === 'bubble' ? 2 : m.t < COLLAPSE_TICKS ? 0 : 1];
+  const g = { attack: e.attack, charge: e.charge, burst: e.burst, dizzy: e.stun }[attackAction(e)];
+  const length = { startup: ticks(a.windupMs), active: activeTicks(a), recovery: ticks(a.recoverMs), slide: 0, bubble: 0 }[m.phase];
   const frames = (g?.frames ?? []).filter((f) => f.phase === m.phase);
   if (a.type === 'charge' && m.phase === 'active') return frames[Math.floor(m.t / 6) % frames.length];
   let left = (m.t / length) * frames.reduce((n, f) => n + f.hold, 0);

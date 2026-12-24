@@ -261,8 +261,8 @@ test('D 把酸液球反射回去：沿原路飛回，打倒毒液史萊姆，不
   expect(r.hit).toEqual({ hp: 0, mp: r.reflected });
 });
 
-test('邂逅之森走完一輪：三張地圖清光敵人、進門 → 關卡完成 → 按 Z 回到同一關的第 1 張', async ({ page }) => {
-  await ready(page, '');
+test('邂逅之森走完一輪：三張地圖清光敵人、進門 → 關卡完成 → 按 Z 回到大地圖', async ({ page }) => {
+  await ready(page, '?stage=forest-1');
   for (const map of [0, 1, 2]) {
     await until(page, `s.stage === 'forest-1' && s.map === ${map} && s.hero.state === 'Idle'`);
     await shoot(page, { path: shotPath(`forest-map${map + 1}`) });
@@ -274,8 +274,7 @@ test('邂逅之森走完一輪：三張地圖清光敵人、進門 → 關卡完
   }
   await until(page, 's.complete');
   await page.keyboard.press('z');
-  await until(page, "!s.complete && s.stage === 'forest-1' && s.map === 0");
-  expect((await state(page)).hero).toMatchObject({ hp: 1000, mp: 0 });
+  await until(page, 's.worldMap !== null');
 });
 
 test('角兔頭目長衝刺：刨地 → 壓低身體衝到牆 → 暈住，這段時間碰到不受傷', async ({ page }) => {

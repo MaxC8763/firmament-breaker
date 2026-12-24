@@ -3,8 +3,9 @@ import { armorDamage, armored, newArmor, tickArmor, type Armor } from '../combat
 import { canDie, newTarget, type Target } from '../combat/attack';
 import type { ArtFrame, ArtGroup } from '../data/manifest';
 import { ENEMIES, ENEMY, FOREST, GROUND_Y, TICK_HZ, ticks, type EnemyKind, type FoeSfx } from '../data/tuning';
-import { airborne, dizzy, forestAttacking, forestFrame, forestHit, isForest, tickForest, type ForestMove } from './forestLogic';
+import { airborne, forestAttacking, forestFrame, forestHit, harmless, isForest, tickForest, type ForestMove } from './forestLogic';
 import { frameAt } from './heroLogic';
+import { isPillar, tickPillar } from './pillarLogic';
 
 export enum EnemyState {
   Idle,
@@ -23,6 +24,8 @@ export enum EnemyState {
 
 export interface EnemyLogic extends Target {
   kind: EnemyKind;
+  /** 異空擬體：仿照這種怪物的紅黑色複製品，數值與行動都和原版一樣，倒下時融化 */
+  mimic: boolean;
   state: EnemyState;
   /** 腳底的 x，薄殼每個 tick 寫入 */
   x: number;
@@ -44,10 +47,16 @@ export interface EnemyLogic extends Target {
   charge?: ArtGroup;
   /** 撞牆坐倒之後倒地、甩頭起身的動作 meta；只有頭目有 */
   stun?: ArtGroup;
+  /** 融化突襲的動作 meta；只有異空角兔有 */
+  burst?: ArtGroup;
   /** 出招後經過的 tick */
   attackT: number;
-  /** 砲手：主角在射程內經過的 tick，滿了就射；重甲兵：還要幾個 tick 才能再揮 */
+  /** 砲手：主角在射程內經過的 tick，滿了就射；重甲兵：還要幾個 tick 才能再揮；異空柱：距上次生怪經過的 tick */
   timer: number;
+  /** 異空柱：生過幾隻 */
+  spawned: number;
+  /** 剛從異空柱冒出來，還要站在原地幾個 tick；這段時間不傷人 */
+  emerge: number;
   /** 森林怪物：這一下小跳經過幾個 tick */
   hopT: number;
   /** 森林怪物：正在出的招；沒在出招是 null */
@@ -66,18 +75,20 @@ export interface EnemyLogic extends Target {
   pendingHurt: { vx: number; ticks: number } | null;
 }
 
-/** 一個 tick 的結果：水平速度；vy＝這個 tick 起跳的垂直速度（沒給就照重力）；shoot＝這個 tick 該生成彈丸（砲手到了發射格、毒液史萊姆吐球）；wall＝長衝刺在這個 tick 撞牆；sfx＝這個 tick 要播的音效 */
+/** 一個 tick 的結果：水平速度；vy＝這個 tick 起跳的垂直速度（沒給就照重力）；shoot＝這個 tick 該生成彈丸（砲手到了發射格、毒液史萊姆吐球）；wall＝長衝刺在這個 tick 撞牆；spawn＝異空柱在這個 tick 生第幾隻（0 起算）；sfx＝這個 tick 要播的音效 */
 export interface EnemyOutput {
   vx: number;
   vy?: number;
   shoot?: boolean;
   wall?: boolean;
+  spawn?: number;
   sfx?: FoeSfx;
 }
 
 export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?: ArtGroup, charge?: ArtGroup, stun?: ArtGroup): EnemyLogic => ({
   ...newTarget(ENEMIES[kind].hp),
   kind,
+  mimic: false,
   state: EnemyState.Idle,
   x,
   y: GROUND_Y,
@@ -91,6 +102,8 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   stun,
   attackT: 0,
   timer: 0,
+  spawned: 0,
+  emerge: 0,
   hopT: 0,
   move: null,
   cool: isForest(kind) ? FOREST[kind].attacks.map(() => 0) : [],
@@ -101,6 +114,12 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   pendingHurt: null,
 });
 
+/** 用哪一組圖：enemies/<這個>/<動作> */
+export const skinOf = (e: EnemyLogic) => (e.mimic ? `void_${e.kind}` : e.kind);
+
+/** 倒下時融化，不播死亡動作 */
+export const melts = (e: EnemyLogic) => e.mimic || e.kind === 'void_rabbit';
+
 /**
  * 被打中（damaged＝這一段有造成傷害；命中但不計段是 false）：硬直、往 dir 擊退，正在做的攻擊中斷、砲手的計時重來；
  * knockback＝擊退的距離，在 hurtMs 內等速退完；接連被打中時，擊退以最後一下為準，硬直取剩下的和這一下的較長的；
@@ -109,6 +128,11 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
  */
 export function hurtEnemy(e: EnemyLogic, dir: number, damaged = true, knockback: number = ENEMY.knockback): void {
   if (e.state === EnemyState.Death || e.state === EnemyState.Gone) return;
+  // 柱子不硬直、不被擊退：只有打碎時才有反應
+  if (isPillar(e)) {
+    if (!e.dying) return;
+    knockback = 0;
+  }
   let hurtTicks = ticks(ENEMY.hurtMs);
   if (!e.dying) {
     const { breakMs, breakStaggerMs } = ENEMIES[e.kind];
@@ -131,8 +155,8 @@ function stagger(e: EnemyLogic, vx: number, hurtTicks: number) {
 /** 這個 tick 的擊退速度；退完是 0 */
 const knock = (e: EnemyLogic) => (e.knockTicks-- > 0 ? e.knockVx : 0);
 
-/** 硬直中與待死亡的雜兵不造成碰撞傷害；霸體中被打不會硬直，所以照樣有碰撞傷害 */
-export const enemyHarmful = (e: EnemyLogic) => e.state === EnemyState.Idle || e.state === EnemyState.Walk || e.state === EnemyState.Attack;
+/** 硬直中與待死亡的雜兵、異空柱、剛冒出來的擬體不造成碰撞傷害；霸體中被打不會硬直，所以照樣有碰撞傷害 */
+export const enemyHarmful = (e: EnemyLogic) => !isPillar(e) && e.emerge === 0 && (e.state === EnemyState.Idle || e.state === EnemyState.Walk || e.state === EnemyState.Attack);
 
 /** 出招中顯示哪一格；不在出招是 undefined */
 export const attackFrame = (e: EnemyLogic): ArtFrame | undefined => {
@@ -142,7 +166,7 @@ export const attackFrame = (e: EnemyLogic): ArtFrame | undefined => {
 
 /** 這個 tick 碰到主角會造成多少傷害；attack＝算出招打中（一次攻擊只算一次）。碰到也沒事是 null */
 export function contact(e: EnemyLogic): { damage: number; attack: boolean } | null {
-  if (!enemyHarmful(e) || dizzy(e)) return null;
+  if (!enemyHarmful(e) || harmless(e)) return null;
   const damage = forestHit(e);
   if (damage === null) return { damage: ENEMY.contactDamage, attack: false };
   return e.swingHit ? null : { damage, attack: true };
@@ -152,7 +176,7 @@ export function contact(e: EnemyLogic): { damage: number; attack: boolean } | nu
 export const swingActive = (e: EnemyLogic) => e.kind === 'heavy' && attackFrame(e)?.phase === 'active';
 
 /**
- * heroInReach＝主角在揮擊範圍內（重甲兵的揮擊框碰到主角的 hurtbox），由場景算好傳進來；森林怪物自己看距離，這裡是准不准出招。
+ * heroInReach＝主角在揮擊範圍內（重甲兵的揮擊框碰到主角的 hurtbox），由場景算好傳進來；森林怪物自己看距離，這裡是准不准出招；異空柱是准不准生怪。
  * frozen＝必殺技的靜止中：什麼都不前進；解除後的第一個 tick 才套用靜止中被打的硬直
  */
 export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false, frozen = false): EnemyOutput {
@@ -174,9 +198,14 @@ export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false, fro
     case EnemyState.Dying:
       // 在空中被打倒：先落地才倒下
       if (canDie(e) && !airborne(e)) {
+        // 融化是場景另外播的，本體直接離場
+        if (melts(e)) {
+          e.state = EnemyState.Gone;
+          return { vx: 0 };
+        }
         e.state = EnemyState.Death;
         e.ticks = e.deathTicks;
-        return { vx: 0 };
+        return isPillar(e) ? { vx: 0, sfx: 'void_pillar_break' } : { vx: 0 };
       }
       return { vx: knock(e) };
     case EnemyState.Death:
@@ -188,6 +217,12 @@ export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false, fro
       return isForest(e.kind) ? forestAttacking(e, heroX - e.x) : attacking(e);
   }
   const dx = heroX - e.x;
+  if (isPillar(e)) return tickPillar(e, dx, heroInReach);
+  if (e.emerge > 0) {
+    e.emerge--;
+    e.state = EnemyState.Idle;
+    return { vx: 0 };
+  }
   if (isForest(e.kind)) return tickForest(e, dx, heroInReach);
   switch (e.kind) {
     case 'gunner':
