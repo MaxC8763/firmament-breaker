@@ -144,6 +144,7 @@ describe('空中版：hero/<動作>_air 只放圖', () => {
     expect(m.groups['hero/x1_air']).toEqual({
       ...GROUND,
       metaFrom: 'placeholder',
+      atlas: 'art',
       frames: [
         { file: 'x1_air_00', hold: 1, grounded: false, phase: 'startup' },
         { file: 'x1_air_01', hold: 2, grounded: false, phase: 'active' },

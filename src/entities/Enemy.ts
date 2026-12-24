@@ -50,10 +50,10 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   /** id：種類加上在這張地圖配置裡的序號（例：heavy3） */
   constructor(scene: Phaser.Scene, manifest: Manifest, kind: EnemyKind, x: number, readonly id: string) {
     const idle = manifest.groups[`enemies/${kind}/idle`];
-    super(scene, x, GROUND_Y, 'foes', `enemies/${kind}/idle/${idle.frames?.[0]?.file}`);
+    super(scene, x, GROUND_Y, idle.atlas, `enemies/${kind}/idle/${idle.frames?.[0]?.file}`);
     // 比身體先加進場景，才會畫在後面
     const copies = ENEMIES[kind].armorHits > 0 ? OUTLINE_COPIES : 0;
-    this.outline = Array.from({ length: copies }, () => scene.add.image(x, GROUND_Y, 'foes').setTint(ARMOR_FX.color).setTintMode(Phaser.TintModes.FILL));
+    this.outline = Array.from({ length: copies }, () => scene.add.image(x, GROUND_Y, idle.atlas).setTint(ARMOR_FX.color).setTintMode(Phaser.TintModes.FILL));
     scene.add.existing(this);
     scene.physics.add.existing(this);
     const death = manifest.groups[`enemies/${kind}/death`];
