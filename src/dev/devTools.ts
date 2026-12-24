@@ -84,8 +84,8 @@ export interface GameState {
     textures: number;
     canvasPool: number;
   };
-  /** id＝這張地圖裡的編號，對得上長條劍氣的 hits；outlined＝霸體的外框有沒有顯示 */
-  enemies: { id: number; kind: string; x: number; y: number; state: string; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean }[];
+  /** id＝這張地圖裡的編號，對得上長條劍氣的 hits；outlined＝霸體的外框有沒有顯示、flash＝整隻正在閃什麼顏色 */
+  enemies: { id: number; kind: string; x: number; y: number; state: string; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null }[];
   /** 地圖上還沒被吃掉的道具 */
   items: { kind: string; x: number; y: number }[];
   /** 這張地圖打中敵人回了多少 MP（不含自然回復與道具；超過上限捨去的也算） */
@@ -364,6 +364,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
           hp: e.logic.hp,
           armor: { ...e.logic.armor },
           outlined: e.outlined,
+          flash: e.flashColor,
         })),
         items: scene.items.map((i) => ({ kind: i.kind, x: i.sprite.x, y: i.sprite.y })),
         mpFromHits,

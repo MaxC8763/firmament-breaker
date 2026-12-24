@@ -225,8 +225,11 @@ export const ENEMY = {
   contactDamage: 50,
 };
 
-/** 霸體看得到的樣子：貼圖外圍的實線外框，顏色與粗細（px） */
-export const ARMOR_FX = { color: 0xffc81e, outlinePx: 6 };
+/**
+ * 霸體看得到的樣子：貼圖外圍的實線外框粗 outlinePx；打破時整隻閃 flashMs，結束的那一刻外框消失、碎片飛出來。
+ * 外框、閃光、碎片與回復的光環都是同一個 color
+ */
+export const ARMOR_FX = { color: 0xffe45c, outlinePx: 3, flashMs: 150 };
 
 /** 各種雜兵的數值；chaseRange＝主角在水平這個距離內就追；armorHits＝霸體段數（0＝沒有霸體）、
  * breakMs＝破甲多久、breakStaggerMs＝打破霸體的那一擊硬直多久（算在破甲時間裡，不能比它長） */

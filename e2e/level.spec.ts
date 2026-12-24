@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { creditLines, parseCsv } from '../src/data/credits';
 import { DOOR, HIGH, LOW, MAPS } from '../src/data/maps';
-import { ENEMIES, ITEM } from '../src/data/tuning';
+import { ARMOR_FX, ENEMIES, ITEM, ticks } from '../src/data/tuning';
 import { shotPath } from './env';
 import { pressOnce, rec, ready, resumeGame, shoot, state, until, untilRec, walkRightUntil, watch, shootFailure } from './helpers';
 
@@ -206,18 +206,21 @@ test('砲手的彈丸打中主角 HP −60；用 X 砍掉彈丸，命中回復�
 });
 
 test('重甲兵吃 7 段不硬直、第 8 段破甲並硬直', async ({ page }) => {
-  // 第 3 張右端有一隻重甲兵：開無敵，在網頁裡每幀驅動——主角待機時站回它左邊 200 px、出 XXX，破甲那一幀就定格
+  // 第 3 張右端有一隻重甲兵：開無敵，在網頁裡每幀驅動——主角待機時站回它左邊 200 px、出 XXX，破甲後碎片飛到一半時定格
   await game(page, 'enter(2, 1000, 0)');
   await until(page, 's.map === 2');
   await pressOnce(page, '3', 's.hero.invincible');
   await watch(page, `
     const h = s.enemies.find((e) => e.kind === 'heavy');
-    if (!h || r.broke) return;
+    if (!h || r.frozen) return;
     r.max = h.armor.max;
     if (h.armor.broken === 0 && h.state === 'Hurt') r.staggeredWhileArmored = true;
     if (h.armor.broken > 0) {
-      r.broke = { state: h.state, hp: h.hp };
-      window.__game.pause();
+      r.broke ??= { state: h.state, hp: h.hp };
+      if (h.armor.broken <= ${ticks(ENEMIES.heavy.breakMs) - 18}) {
+        r.frozen = true;
+        window.__game.pause();
+      }
       return;
     }
     const move = s.hero.move ?? 'none';
@@ -229,8 +232,8 @@ test('重甲兵吃 7 段不硬直、第 8 段破甲並硬直', async ({ page }) 
       r.last = move;
     }
   `);
-  await untilRec(page, 'r.broke');
-  // 定格在破甲那一幀：碎片飛散，頭上顯示破甲剩幾秒
+  await untilRec(page, 'r.frozen');
+  // 黃色碎片飛散、外框已經消失，頭上顯示破甲剩幾秒
   await until(page, 's.paused');
   await shoot(page, { path: shotPath('level-heavy-break') });
   await resumeGame(page);
@@ -272,6 +275,64 @@ test('霸體的外框：有霸體的敵人才有，破甲後消失、回復時�
   expect(broken.at(-1)).toBe(false);
   expect(recovered.every(Boolean)).toBe(true);
   expect(dead.some(Boolean)).toBe(false);
+});
+
+/** 從重甲兵破甲的那個 tick 起，逐 tick 記下看得到的樣子與破甲音效；act 是破甲之前每幀要做的事 */
+async function breakLog(page: Page, act: string) {
+  await pressOnce(page, '3', 's.hero.invincible');
+  await game(page, 'enemyAttacks(false)');
+  await game(page, 'oneTickPerFrame(true)');
+  await watch(page, `
+    const press = (key, code, keyCode) => { for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { key, code, keyCode })); };
+    const h = s.enemies.find((e) => e.kind === 'heavy');
+    if (!h || r.done) return;
+    if (h.armor.broken === 0 && !r.log) { ${act}; return; }
+    r.log ??= [];
+    if (r.log.at(-1)?.tick !== s.tick) r.log.push({ tick: s.tick, outlined: h.outlined, flash: h.flash, state: h.state, casting: s.hero.move });
+    r.sounds = s.sounds.armor_break ?? [];
+    r.done = r.log.length > 13;
+  `);
+  await untilRec(page, 'r.done');
+  const { log, sounds } = await rec(page);
+  const at = (n: number) => log.find((l: any) => l.tick === log[0].tick + n);
+  console.log(log.map((l: any) => `${l.tick - log[0].tick}${l.outlined ? '框' : ''}${l.flash === null ? '' : l.flash === ARMOR_FX.color ? '黃' : '白'}`).join(' '), '音效', sounds.map((t: number) => t - log[0].tick));
+  return { log, at, sounds: sounds.map((t: number) => t - log[0].tick) };
+}
+
+const FLASH = ticks(ARMOR_FX.flashMs);
+
+test('打破霸體：整隻閃黃時外框還在，閃完的那一刻外框消失、播一次破甲音效', async ({ page }) => {
+  await game(page, 'enter(2, 1000, 0)');
+  await until(page, 's.map === 2');
+  const { log, at, sounds } = await breakLog(page, `
+    if (s.hero.state === 'Idle' && !s.hero.move) {
+      window.__game.placeHero(h.x - 180);
+      if (Math.abs(s.hero.x - h.x + 180) < 10) press('x', 'KeyX', 88);
+    }
+  `);
+  expect(log[0]).toMatchObject({ outlined: true, flash: ARMOR_FX.color, state: 'Hurt' });
+  expect(at(FLASH - 1)).toMatchObject({ outlined: true, flash: ARMOR_FX.color });
+  expect(at(FLASH)).toMatchObject({ outlined: false, flash: null });
+  expect(sounds).toEqual([FLASH]);
+});
+
+test('必殺技的靜止中打破霸體：閃黃不會被之後的命中蓋成白色，外框消失與音效照播，姿勢不變', async ({ page }) => {
+  await game(page, 'enter(2, 1000, 300)');
+  await until(page, 's.map === 2');
+  // 長條劍氣每 60 ms 打一下：閃黃的 9 個 tick 裡一定會再被打中
+  const { log, at, sounds } = await breakLog(page, `
+    if (!r.cast && s.hero.state === 'Idle' && !s.hero.move) {
+      window.__game.placeHero(h.x - 400);
+      if (Math.abs(s.hero.x - h.x + 400) < 10) { r.cast = true; press('a', 'KeyA', 65); }
+    }
+  `);
+  for (let n = 0; n < FLASH; n++) expect(at(n), `第 ${n} tick`).toMatchObject({ outlined: true, flash: ARMOR_FX.color });
+  expect(at(FLASH).outlined).toBe(false);
+  expect(sounds).toEqual([FLASH]);
+  for (const l of log) {
+    expect(l.casting).not.toBeNull();
+    expect(l.state).not.toBe('Hurt');
+  }
 });
 
 test('暫停選單的 Credits 列出外部素材授權清單裡第三方素材的每一列，Esc 回到選單', async ({ page }) => {
