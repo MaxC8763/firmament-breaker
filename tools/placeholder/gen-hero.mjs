@@ -645,7 +645,62 @@ const DIZZY = A([
   F(2, { squash: 0.95, head: [4, 10], nod: 14 }, { phase: REC }),
 ]);
 
+// ---------------- 異空系：紅黑色的柱子、怪物被打倒後的融化、異空角兔的融化突襲 ----------------
+const VOID_COL = { body: '#3a0a18', face: '#6a1428', dark: '#1c0610', glow: '#ff3a4a' };
+const VOID_BIG = { w: 480, h: 480, px: 240, py: 450 };
+/** 柱子：glow＝中間那道紋路的粗細（0＝熄滅）、bud＝底部鼓起一團、crack＝裂縫、cut＝斷在多高、top＝飛開的上半截 */
+function pillarSVG({ glow = 6, bud = false, crack = false, cut = 380, top = false }) {
+  const whole = cut === 380;
+  const edge = whole ? [[-75, -300], [-50, -340], [75, -380]] : [[-75, -cut], [-35, -cut * 0.8], [5, -cut * 0.95], [40, -cut * 0.75], [75, -cut * 0.9]];
+  const body = shape(`${poly([[-75, 0], ...edge, [75, 0]])} Z`);
+  const face = `<path d="${poly([[-75, 0], [-75, whole ? -300 : -cut * 0.95], [-50, whole ? -335 : -cut * 0.85], [-50, 0]], true)}" fill="${VOID_COL.face}"/>`;
+  const vein = glow ? `<path d="${poly([[0, -8], [-8, -cut * 0.25], [8, -cut * 0.45], [-6, -cut * 0.75]])}" fill="none" stroke="${VOID_COL.glow}" stroke-width="${glow}" stroke-linejoin="round"/>` : '';
+  const cracks = crack ? strokeSVG('M -75,-170 L -30,-185 L 0,-165 L 40,-215 L 75,-230') + strokeSVG('M 20,-80 L 75,-125') : '';
+  const flying = top ? `<g transform="translate(20 -250) rotate(18)">${group([shape(`${poly([[-65, 0], [-65, -70], [-40, -100], [70, -125], [70, 0]])} Z`)], OUTLINE, VOID_COL.body)}</g>` : '';
+  return {
+    inner: group([body], OUTLINE, VOID_COL.body) + face + vein + cracks + flying +
+      group([shape('M -125,0 L -112,-24 L -92,0 Z'), shape('M 92,0 L 108,-30 L 124,0 Z')], OUTLINE, VOID_COL.face) +
+      (bud ? group([shape('M 20,0 Q 40,-70 100,-72 Q 160,-66 178,0 Z')], OUTLINE, VOID_COL.face) : ''),
+  };
+}
+const PILLAR_ACTIONS = {
+  idle: A([F(6), F(6, { glow: 11 })], { loop: true }),
+  spawn: A([F(6, { glow: 18, bud: true })]),
+  hurt: A([F(6, { crack: true })]),
+  death: A([F(2, { cut: 150, top: true }), F(4, { cut: 110, glow: 0 })]),
+};
+/** 地上的一灘：w＝半寬、h＝高 */
+const puddle = (w, h) => shape(`M ${n(-w)},0 Q ${n(-w * 0.95)},${n(-h * 0.5)} ${n(-w * 0.5)},${n(-h * 0.8)} Q 0,${n(-h * 1.2)} ${n(w * 0.5)},${n(-h * 0.8)} Q ${n(w * 0.95)},${n(-h * 0.5)} ${n(w)},0 Z`);
+/** 融化：一灘和旁邊的小滴 beads [x, 半徑] */
+const meltSVG = ({ w = 0, h = 0, beads = [] }) => ({
+  inner: group([...(w ? [puddle(w, h)] : []), ...beads.map(([x, r]) => circle([x, -r], r))], OUTLINE, VOID_COL.body) +
+    (w ? `<ellipse cx="${n(-w * 0.3)}" cy="${n(-h * 0.7)}" rx="${n(w * 0.16)}" ry="${n(h * 0.09)}" fill="${VOID_COL.glow}"/>` : ''),
+});
+const MELT = A([
+  F(1, { w: 120, h: 300 }), F(1, { w: 150, h: 180 }), F(1, { w: 180, h: 90 }), F(1, { w: 190, h: 60 }),
+  F(1, { w: 90, h: 36, beads: [[-150, 9], [-120, 7], [130, 9], [160, 6]] }), F(2, { beads: [[-60, 12], [-10, 7], [40, 9], [90, 6]] }),
+]);
+/** 融化突襲：塌下 → 一灘 → 冒泡 → 竄出途中 → 竄到最高 → 重新成形；照角兔原本的顏色畫，管線會轉成紅黑色 */
+const BURST = { w: 480, h: 560, px: 240, py: 530 };
+function burstSVG({ rabbit, bubbles = false, horn = 0 }) {
+  if (rabbit) return chiefSVG(rabbit);
+  const up = horn ? [shape(`M -85,0 Q -50,${n(-horn * 0.4)} -62,${n(-horn * 0.75)} Q 0,${n(-horn)} 62,${n(-horn * 0.75)} Q 50,${n(-horn * 0.4)} 85,0 Z`)] : [];
+  const spike = horn ? `<path d="${poly([[-18, -horn * 0.84], [0, -horn], [18, -horn * 0.84]], true)}" fill="${RABBIT_COL.horn}" stroke="${COL.line}" stroke-width="5" stroke-linejoin="round"/>` : '';
+  return {
+    inner: group([puddle(190, 100), ...up], OUTLINE, RABBIT_COL.fur) + spike + wildEyes('open', [20, horn ? -horn * 0.68 : -50], 1.6) +
+      (bubbles ? group([circle([-60, -140], 16), circle([0, -170], 24), circle([60, -145], 16)], OUTLINE, RABBIT_COL.fur) : ''),
+  };
+}
+const BURST_ATTACK = A([
+  F(3, { rabbit: { squash: 0.5, stretch: 1.25, head: [10, 24], nod: 10 } }, { phase: S }), F(3, {}, { phase: S }), F(3, { bubbles: true }, { phase: S }),
+  F(3, { horn: 300 }, { phase: ACT }), F(3, { horn: 500 }, { phase: ACT }), F(3, { rabbit: { squash: 0.9 } }, { phase: REC }),
+]);
+
 const ENEMIES = {
+  void_pillar: { C: VOID_BIG, svg: pillarSVG, actions: PILLAR_ACTIONS },
+  void_melt: { C: VOID_BIG, svg: meltSVG, actions: { melt: MELT } },
+  // 其他動作由角兔頭目的圖轉出來
+  void_rabbit: { C: BURST, svg: burstSVG, actions: { burst: BURST_ATTACK }, recolor: true },
   rabbit_chief: { C: CHIEF, svg: chiefSVG, actions: { ...RABBIT_ACTIONS, charge: LONG_CHARGE, dizzy: DIZZY } },
   poison_slime: { C: SLIME, svg: (pose) => jellySVG(VENOM_BODY, pose), actions: { ...JELLY_BASE, attack: SPIT } },
   horned_rabbit: { C: SLIME, svg: rabbitSVG, actions: RABBIT_ACTIONS },
@@ -840,7 +895,7 @@ async function main() {
         frames.push({ file, hold: fr.hold, grounded: true, ...(fr.phase ? { phase: fr.phase } : {}) });
       }
       await putJson(`enemies/${id}/${name}/meta.json`, {
-        canvas: [e.C.w, e.C.h], pivot: [e.C.px, e.C.py], scale: SCALE, fps: FPS, loop: !!act.loop, frames,
+        canvas: [e.C.w, e.C.h], pivot: [e.C.px, e.C.py], scale: SCALE, fps: FPS, loop: !!act.loop, ...(e.recolor ? { void: true } : {}), frames,
       });
     }
   }
