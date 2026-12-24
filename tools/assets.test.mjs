@@ -3,7 +3,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { creditLine, creditLines, OWN, parseCsv } from '../src/data/credits.ts';
-import { SFX_EVENTS } from '../src/data/tuning.ts';
+import { STAGES } from '../src/data/maps.ts';
+import { FOREST, SFX_EVENTS } from '../src/data/tuning.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const ASSETS = path.join(ROOT, 'assets');
@@ -45,6 +46,21 @@ describe('外部素材與授權清單', () => {
 
   test('音效事件用到的每個檔名在 assets/sfx/ 都有檔案', () => {
     for (const key of Object.values(SFX_EVENTS).flatMap((e) => e.keys)) expect(existsSync(path.join(ASSETS, 'sfx', `${key}.ogg`)), key).toBe(true);
+  });
+});
+
+describe('怪物的音效與音樂', () => {
+  test('森林怪物每一招的音效在 assets/sfx/ 都有檔案', () => {
+    const keys = Object.values(FOREST).flatMap((f) => f.attacks.flatMap((a) => [a.sfx, ...(a.type === 'charge' ? [a.wallSfx] : [])]));
+    expect(keys).not.toContain(undefined);
+    for (const key of keys) expect(existsSync(path.join(ASSETS, 'sfx', `${key}.wav`)), key).toBe(true);
+  });
+
+  test('關卡與頭目戰的音樂在 assets/music/ 都有檔案；邂逅之森兩首都有', () => {
+    const { music, maps } = STAGES['forest-1'];
+    const boss = maps.find((m) => m.arena).arena.music;
+    expect(music).not.toBe(boss);
+    for (const key of [music, boss]) expect(existsSync(path.join(ASSETS, 'music', `${key}.mp3`)), key).toBe(true);
   });
 });
 

@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'vitest';
+import chargeMeta from '../../art/placeholder/enemies/rabbit_chief/charge/meta.json';
 import { newAttack, strike } from '../combat/attack';
 import { overlaps, toWorld } from '../combat/hitbox';
 import { MOVE_HIT } from '../combat/moves';
 import { stepProjectile } from '../combat/projectile';
 import hitboxes from '../data/hitboxes.json';
-import { ENEMY, FOREST, GRAVITY, GROUND_Y, HERO, TICK_HZ, ticks, type ForestKind } from '../data/tuning';
+import type { ArtGroup } from '../data/manifest';
+import { ENEMY, FOREST, GRAVITY, GROUND_Y, HERO, TICK_HZ, ticks, type ForestAttack, type ForestKind } from '../data/tuning';
 import { contact, EnemyState, hurtEnemy, newEnemy, tickEnemy, type EnemyLogic } from './enemyLogic';
-import { hopView, hurtRect, spitBall } from './forestLogic';
+import { bounceLift, dazedTicks, forestFrame, hopView, hurtRect, spitBall } from './forestLogic';
 import { launchSpeed } from './heroLogic';
 
 const DEATH_TICKS = 40;
@@ -337,8 +339,8 @@ describe('毒液史萊姆的酸液球', () => {
 });
 
 describe('角兔頭目', () => {
-  const { attacks, gapMs, breakStaggerMs, armorHits } = FOREST.rabbit_chief;
-  const charge = attacks.find((a) => a.type === 'charge')!;
+  const { attacks, gapMs, wakeMs, breakStaggerMs, armorHits } = FOREST.rabbit_chief;
+  const charge = attacks.find((a) => a.type === 'charge') as Extract<ForestAttack, { type: 'charge' }>;
   const stab = attacks.find((a) => a.type === 'dash')!;
   const CHARGE = attacks.indexOf(charge);
   const chief = (heroX: number) => {
@@ -368,6 +370,28 @@ describe('角兔頭目', () => {
     expect(until(e, 1200, () => e.state !== EnemyState.Attack)).toBe(ticks(charge.recoverMs));
   });
 
+  test('撞牆的那個 tick 通知一次；坐倒的那一張開始時往回彈一小段，離地再落下，之後留在原地', () => {
+    const e = newEnemy('rabbit_chief', 1000, DEATH_TICKS, undefined, chargeMeta as unknown as ArtGroup);
+    let walls = 0;
+    const log: { file?: string; x: number; lift: number; dazed: number | null }[] = [];
+    for (let i = 0; i < 1000 && !(walls > 0 && e.state !== EnemyState.Attack); i++) {
+      if (step(e, 400, true).wall) walls++;
+      if (walls > 0 && e.state === EnemyState.Attack) log.push({ file: forestFrame(e)?.file, x: e.x, lift: bounceLift(e), dazed: dazedTicks(e) });
+    }
+    expect(walls).toBe(1);
+    const { px, ms, height } = charge.bounce;
+    // 撞上的那一張貼著牆
+    const hit = log.filter((l) => l.file === 'charge_04');
+    expect(hit.length).toBeGreaterThan(0);
+    for (const l of hit) expect(l).toMatchObject({ x: WALLS[0], lift: 0, dazed: null });
+    const sat = log.filter((l) => l.file === 'charge_05');
+    expect(sat.map((l) => l.dazed)).toEqual(sat.map((_, i) => i));
+    expect(sat[ticks(ms) - 1].x).toBeCloseTo(WALLS[0] + px);
+    expect(sat.at(-1)!.x).toBeCloseTo(WALLS[0] + px);
+    expect(Math.max(...sat.map((l) => l.lift))).toBeCloseTo(height, 0);
+    expect(sat.slice(ticks(ms)).every((l) => l.lift === 0)).toBe(true);
+  });
+
   test('衝刺中必殺技靜止：停在原地，解除後繼續衝，不會當成撞牆', () => {
     const e = chief(400);
     until(e, 400, () => phase(e) === 'active');
@@ -388,6 +412,26 @@ describe('角兔頭目', () => {
     const { x } = e;
     expect(until(e, 400, () => e.state !== EnemyState.Hurt)).toBe(ticks(breakStaggerMs));
     expect(e.x).toBeCloseTo(x);
+  });
+
+  test('破甲中不出招也不走動；霸體回復後再站 wakeMs 才行動', () => {
+    const e = foe('rabbit_chief');
+    for (let i = 0; i < armorHits; i++) hurtEnemy(e, 0);
+    // 主角一直貼在突刺的範圍內
+    const hero = () => e.x - 150;
+    while (e.armor.broken > 0) {
+      step(e, hero(), true);
+      expect([EnemyState.Hurt, EnemyState.Idle]).toContain(e.state);
+    }
+    const { x } = e;
+    let n = 0;
+    while (e.state === EnemyState.Idle) {
+      step(e, hero(), true);
+      n++;
+    }
+    expect(n).toBe(ticks(wakeMs!));
+    expect(phase(e)).toBe('startup');
+    expect(e.x).toBe(x);
   });
 
   test('打完一招至少隔 gapMs 才出下一招，兩次長衝刺的開始至少隔 everyMs', () => {
@@ -443,6 +487,28 @@ test('頭目都有霸體，段數互不重複', () => {
   expect(hits.length).toBeGreaterThan(0);
   expect(Math.min(...hits)).toBeGreaterThan(0);
   expect(new Set(hits).size).toBe(hits.length);
+});
+
+test('每一招在預備結束的那個 tick 給一次音效；長衝刺撞牆時再給一次撞擊聲', () => {
+  for (const [kind, spec] of Object.entries(FOREST) as [ForestKind, (typeof FOREST)[ForestKind]][]) {
+    for (const [i, a] of spec.attacks.entries()) {
+      const e = foe(kind);
+      const heroX = 1000 - (a.minRange ?? 100);
+      const log: { phase?: string; sfx: string }[] = [];
+      let was: string | undefined;
+      until(e, heroX, () => e.state === EnemyState.Attack);
+      expect(e.move?.i).toBe(i);
+      for (let t = 0; e.state === EnemyState.Attack && t < 1000; t++) {
+        const { sfx } = step(e, heroX, true);
+        if (sfx) log.push({ phase: `${was}>${phase(e)}`, sfx });
+        was = phase(e);
+      }
+      expect(log).toEqual([
+        { phase: a.type === 'spit' ? 'startup>recovery' : 'startup>active', sfx: a.sfx },
+        ...(a.type === 'charge' ? [{ phase: 'active>recovery', sfx: a.wallSfx }] : []),
+      ]);
+    }
+  }
 });
 
 test('每一種森林怪物的每一招，預備都不短於 400 ms', () => {

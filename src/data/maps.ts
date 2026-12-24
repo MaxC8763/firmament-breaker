@@ -25,6 +25,9 @@ export interface Theme {
 /** forest_props.png 的擺設，由左到右、由上到下（每格 512×512） */
 export const PROPS = ['bush', 'bush_small', 'sign', 'log', 'rocks', 'fern'] as const;
 
+/** 音樂（assets/music/ 的檔名），整首循環 */
+export type Music = 'sunbeam_dash' | 'horn_rush';
+
 export interface MapData {
   platforms: Platform[];
   /** 敵人的腳底 x；敵人只走地面 */
@@ -32,8 +35,8 @@ export interface MapData {
   /** 道具的腳底：放在地面（GROUND_Y）或平台的上緣 */
   items: { kind: 'hp' | 'mp'; x: number; y: number }[];
   theme: Theme;
-  /** 頭目的場地：從 left 到地圖右端，剛好一個畫面寬。主角走到 start 就開戰：左邊封住、鏡頭鎖定，打倒頭目才解除 */
-  arena?: { left: number; start: number };
+  /** 頭目的場地：從 left 到地圖右端，剛好一個畫面寬。主角走到 start 就開戰：左邊封住、鏡頭鎖定、換成 music，打倒頭目才解除 */
+  arena?: { left: number; start: number; music: Music };
   /** 地面上的擺設：只是畫面，在角色後面 */
   props?: { kind: (typeof PROPS)[number]; x: number }[];
 }
@@ -200,19 +203,20 @@ const FOREST_1: MapData[] = [
       { kind: 'bush_small', x: 2080 },
       { kind: 'bush', x: 3480 },
     ],
-    arena: { left: 1920, start: 2200 },
+    arena: { left: 1920, start: 2200, music: 'horn_rush' },
   },
 ];
 
-/** 一關：顯示的名稱與照順序走的小地圖 */
+/** 一關：顯示的名稱、音樂（沒有就是安靜的）與照順序走的小地圖 */
 export interface StageData {
   name: string;
+  music?: Music;
   maps: MapData[];
 }
 
 /** 所有關卡，鍵是代號 */
 export const STAGES = {
-  'forest-1': { name: '邂逅之森', maps: FOREST_1 },
+  'forest-1': { name: '邂逅之森', music: 'sunbeam_dash', maps: FOREST_1 },
   test: { name: '測試關', maps: MAPS },
 } satisfies Record<string, StageData>;
 export type StageId = keyof typeof STAGES;

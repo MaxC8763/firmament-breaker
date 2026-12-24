@@ -47,6 +47,11 @@ export function hopView(e: EnemyLogic): { lift: number; frame: number } | null {
 export function tickForest(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyOutput {
   // 空中被打斷，硬直結束了還沒落地
   if (airborne(e)) return { vx: 0 };
+  // 被破甲之後還沒回神
+  if (e.wake > 0) {
+    e.state = EnemyState.Idle;
+    return { vx: 0 };
+  }
   const { chaseRange, stopRange = 0, hop, attacks } = specOf(e);
   const n = hopTicks(hop);
   if (e.state !== EnemyState.Walk || e.hopT >= n) {
@@ -92,6 +97,31 @@ export const attackAction = (e: EnemyLogic) => (current(e)?.type === 'charge' ? 
 /** 長衝刺撞牆後暈住 */
 export const dizzy = (e: EnemyLogic) => current(e)?.type === 'charge' && e.move!.phase === 'recovery';
 
+/** 撞牆後坐倒的那一張（收招的最後一張）已經過了幾個 tick；還沒坐倒、沒在暈是 null */
+export function dazedTicks(e: EnemyLogic): number | null {
+  const holds = (e.charge?.frames ?? []).filter((f) => f.phase === 'recovery').map((f) => f.hold);
+  if (!dizzy(e) || holds.length === 0) return null;
+  const total = holds.reduce((a, b) => a + b, 0);
+  const t = e.move!.t - Math.ceil((ticks(current(e)!.recoverMs) * (total - holds.at(-1)!)) / total);
+  return t >= 0 ? t : null;
+}
+
+/** 坐倒時往回彈的進度（0～1）；沒在彈是 null */
+function bounceU(e: EnemyLogic): number | null {
+  const a = current(e);
+  const t = dazedTicks(e);
+  if (a?.type !== 'charge' || t === null) return null;
+  const u = t / ticks(a.bounce.ms);
+  return u < 1 ? u : null;
+}
+
+/** 坐倒時往回彈，圖離地多高；判定框留在地面 */
+export function bounceLift(e: EnemyLogic): number {
+  const a = current(e);
+  const u = bounceU(e);
+  return a?.type === 'charge' && u !== null ? a.bounce.height * 4 * u * (1 - u) : 0;
+}
+
 /** 被打的範圍：長衝刺時身體壓低，跳得過去 */
 export const hurtRect = (e: EnemyLogic) =>
   current(e)?.type === 'charge' && e.move!.phase === 'active' ? hitboxes.enemies.rabbit_chief.charge : hitboxes.enemies[e.kind].hurtbox;
@@ -112,27 +142,30 @@ export function forestAttacking(e: EnemyLogic, dx: number): EnemyOutput {
     // 吐球只是動作，傷害在球上：吐完直接收招
     if (a.type === 'spit') {
       enter('recovery', 0);
-      return { vx: 0, shoot: true };
+      return { vx: 0, shoot: true, sfx: a.sfx };
     }
     e.swingHit = false;
     if (a.type === 'charge') {
       enter('active', e.facing * a.speed);
       m.x = undefined;
-      return { vx: m.vx };
+      return { vx: m.vx, sfx: a.sfx };
     }
     const px = a.type === 'leap' && a.aim ? Math.min(Math.abs(dx), a.px) : a.px;
     enter('active', (e.facing * px * TICK_HZ) / activeTicks(a));
-    return a.type === 'leap' ? { vx: m.vx, vy: -launchSpeed(a.height, GRAVITY) } : { vx: m.vx };
+    return a.type === 'leap' ? { vx: m.vx, vy: -launchSpeed(a.height, GRAVITY), sfx: a.sfx } : { vx: m.vx, sfx: a.sfx };
   }
   // 長衝刺：一個 tick 走不到一半的路就是撞牆了
   const hitWall = m.x !== undefined && Math.abs(e.x - m.x) < Math.abs(m.vx) / TICK_HZ / 2;
   m.x = e.x;
-  if (m.phase === 'active' && (a.type === 'leap' ? !airborne(e) : a.type === 'charge' ? hitWall : m.t >= activeTicks(a))) enter('recovery', 0);
-  else if (m.phase === 'recovery' && m.t >= ticks(a.recoverMs)) {
+  if (m.phase === 'active' && (a.type === 'leap' ? !airborne(e) : a.type === 'charge' ? hitWall : m.t >= activeTicks(a))) {
+    enter('recovery', 0);
+    if (a.type === 'charge') return { vx: 0, wall: true, sfx: a.wallSfx };
+  } else if (m.phase === 'recovery' && m.t >= ticks(a.recoverMs)) {
     e.state = EnemyState.Idle;
     e.move = null;
     e.cool = e.cool.map((t) => Math.max(t, ticks(gapMs)));
   }
+  if (a.type === 'charge' && bounceU(e) !== null) return { vx: (-e.facing * a.bounce.px * TICK_HZ) / ticks(a.bounce.ms) };
   return { vx: m.vx };
 }
 

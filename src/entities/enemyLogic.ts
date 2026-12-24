@@ -2,7 +2,7 @@
 import { armorDamage, armored, newArmor, tickArmor, type Armor } from '../combat/armor';
 import { canDie, newTarget, type Target } from '../combat/attack';
 import type { ArtFrame, ArtGroup } from '../data/manifest';
-import { ENEMIES, ENEMY, FOREST, GROUND_Y, TICK_HZ, ticks, type EnemyKind } from '../data/tuning';
+import { ENEMIES, ENEMY, FOREST, GROUND_Y, TICK_HZ, ticks, type EnemyKind, type FoeSfx } from '../data/tuning';
 import { airborne, dizzy, forestAttacking, forestFrame, forestHit, isForest, tickForest, type ForestMove } from './forestLogic';
 import { frameAt } from './heroLogic';
 
@@ -52,6 +52,8 @@ export interface EnemyLogic extends Target {
   move: ForestMove | null;
   /** 森林怪物：每一招還要幾個 tick 才能再出，順序同數值裡的 attacks */
   cool: number[];
+  /** 森林怪物：被破甲之後還要站在原地幾個 tick 才能行動，破甲期間不倒數 */
+  wake: number;
   /** 霸體；armorHits 是 0 的雜兵沒有霸體 */
   armor: Armor;
   /** 這次攻擊打中主角了沒：一次攻擊只打中一次 */
@@ -62,11 +64,13 @@ export interface EnemyLogic extends Target {
   pendingHurt: { vx: number; ticks: number } | null;
 }
 
-/** 一個 tick 的結果：水平速度；vy＝這個 tick 起跳的垂直速度（沒給就照重力）；shoot＝這個 tick 該生成彈丸（砲手到了發射格、毒液史萊姆吐球） */
+/** 一個 tick 的結果：水平速度；vy＝這個 tick 起跳的垂直速度（沒給就照重力）；shoot＝這個 tick 該生成彈丸（砲手到了發射格、毒液史萊姆吐球）；wall＝長衝刺在這個 tick 撞牆；sfx＝這個 tick 要播的音效 */
 export interface EnemyOutput {
   vx: number;
   vy?: number;
   shoot?: boolean;
+  wall?: boolean;
+  sfx?: FoeSfx;
 }
 
 export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?: ArtGroup, charge?: ArtGroup): EnemyLogic => ({
@@ -87,6 +91,7 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   hopT: 0,
   move: null,
   cool: isForest(kind) ? FOREST[kind].attacks.map(() => 0) : [],
+  wake: 0,
   armor: newArmor(ENEMIES[kind].armorHits),
   swingHit: false,
   frozen: false,
@@ -154,6 +159,8 @@ export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false, fro
     stagger(e, e.pendingHurt.vx, e.pendingHurt.ticks);
     e.pendingHurt = null;
   }
+  if (e.armor.broken > 0 && isForest(e.kind)) e.wake = ticks(FOREST[e.kind].wakeMs ?? 0);
+  else if (e.wake > 0) e.wake--;
   tickArmor(e.armor);
   if (e.kind === 'heavy' && e.timer > 0) e.timer--;
   e.cool = e.cool.map((t) => Math.max(0, t - 1));
