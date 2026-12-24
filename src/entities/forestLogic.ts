@@ -1,6 +1,6 @@
 // 森林怪物的決策：一彈一彈地前進，出招分成預備、攻擊、收招三段。受擊、霸體、死亡和其他雜兵共用 enemyLogic；不 import phaser，數值從 tuning 來
 import type { ArtFrame, ArtGroup } from '../data/manifest';
-import { FOREST, GRAVITY, GROUND_Y, TICK_HZ, ticks, type ForestKind } from '../data/tuning';
+import { FOREST, GRAVITY, GROUND_Y, TICK_HZ, ticks, type ForestAttack, type ForestKind } from '../data/tuning';
 import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyLogic';
 import { launchSpeed } from './heroLogic';
 
@@ -77,6 +77,9 @@ function flightTicks(height: number): number {
   return n;
 }
 
+/** 攻擊那一段幾個 tick */
+const activeTicks = (a: ForestAttack) => (a.type === 'leap' ? flightTicks(a.height) : ticks(a.ms));
+
 /** 出招中的一個 tick。攻擊的方向在預備結束那一刻決定，之後不追蹤 */
 export function forestAttacking(e: EnemyLogic, dx: number): EnemyOutput {
   const m = e.move!;
@@ -90,11 +93,11 @@ export function forestAttacking(e: EnemyLogic, dx: number): EnemyOutput {
   if (m.phase === 'startup' && m.t >= ticks(a.windupMs)) {
     if (dx) e.facing = dx > 0 ? 1 : -1;
     e.swingHit = false;
-    const px = a.aim ? Math.min(Math.abs(dx), a.px) : a.px;
-    enter('active', (e.facing * px * TICK_HZ) / flightTicks(a.height));
-    return { vx: m.vx, vy: -launchSpeed(a.height, GRAVITY) };
+    const px = a.type === 'leap' && a.aim ? Math.min(Math.abs(dx), a.px) : a.px;
+    enter('active', (e.facing * px * TICK_HZ) / activeTicks(a));
+    return a.type === 'leap' ? { vx: m.vx, vy: -launchSpeed(a.height, GRAVITY) } : { vx: m.vx };
   }
-  if (m.phase === 'active' && !airborne(e)) enter('recovery', 0);
+  if (m.phase === 'active' && (a.type === 'leap' ? !airborne(e) : m.t >= ticks(a.ms))) enter('recovery', 0);
   else if (m.phase === 'recovery' && m.t >= ticks(a.recoverMs)) {
     e.state = EnemyState.Idle;
     e.move = null;
@@ -110,7 +113,7 @@ export const forestHit = (e: EnemyLogic): number | null =>
 export function forestFrame(e: EnemyLogic, g: ArtGroup): ArtFrame | undefined {
   const m = e.move!;
   const a = specOf(e).attacks[m.i];
-  const length = { startup: ticks(a.windupMs), active: flightTicks(a.height), recovery: ticks(a.recoverMs) }[m.phase];
+  const length = { startup: ticks(a.windupMs), active: activeTicks(a), recovery: ticks(a.recoverMs) }[m.phase];
   const frames = (g.frames ?? []).filter((f) => f.phase === m.phase);
   return frames[Math.min(frames.length - 1, Math.floor((m.t / length) * frames.length))];
 }

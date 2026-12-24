@@ -161,3 +161,26 @@ test('大史萊姆重壓：霸體中被打照樣撲出，落在起跳那一刻�
   await game(page, 'placeHero(950)');
   await shootWhen(page, 's.enemies[0].y < s.groundY - 200', 'forest-big-slime-slam');
 });
+
+test('角兔突刺：壓低預備 → 貼地衝過主角扣 80、只扣一次', async ({ page }) => {
+  await arena(page);
+  await watch(page, `
+    const e = s.enemies[0];
+    if (!e || r.done) return;
+    const i = Number(e.frame.match(/attack_0(\\d)$/)?.[1] ?? -1);
+    if (i === 1) r.from = e.x;
+    if (i === 2 || i === 3) r.low = Math.max(r.low ?? 0, Math.abs(e.y - s.groundY) + e.lift);
+    if (i === 4) { r.done = true; r.to = e.x; r.hp = s.hero.hp; r.contact = s.contactHits; }
+  `);
+  await game(page, "spawn('horned_rabbit', 1420)");
+  await untilRec(page, 'r.done');
+  const r = await rec(page);
+  expect(r.low).toBe(0);
+  expect(Math.abs(r.from - r.to - 240)).toBeLessThanOrEqual(2);
+  expect(r).toMatchObject({ hp: 920, contact: 0 });
+
+  await pressOnce(page, '3', 's.hero.invincible');
+  await shootWhen(page, 's.enemies[0].lift > 35', 'forest-rabbit-hop');
+  await shootWhen(page, "s.enemies[0].frame.endsWith('attack_01')", 'forest-rabbit-windup');
+  await shootWhen(page, "s.enemies[0].frame.endsWith('attack_02')", 'forest-rabbit-stab');
+});

@@ -237,7 +237,9 @@ export const ARMOR_FX = { color: 0xffe45c, outlinePx: 3, flashMs: 150 };
  */
 export type ForestAttack = { range: number; everyMs: number; windupMs: number; recoverMs: number; damage: number } & (
   /** 飛撲：跳到 px 遠、最高 height；aim＝落在起跳那一刻主角的位置，最遠 px */
-  { type: 'leap'; px: number; height: number; aim?: boolean }
+  | { type: 'leap'; px: number; height: number; aim?: boolean }
+  /** 突刺：貼地在 ms 內衝 px 遠 */
+  | { type: 'dash'; px: number; ms: number }
 );
 /** 森林怪物的數值 */
 export interface ForestFoe {
@@ -251,13 +253,19 @@ export interface ForestFoe {
   hop: { px: number; height: number; speed: number };
   attacks: ForestAttack[];
 }
-export type ForestKind = 'slime' | 'big_slime';
+export type ForestKind = 'slime' | 'horned_rabbit' | 'big_slime';
 export const FOREST: Record<ForestKind, ForestFoe> = {
   /** 史萊姆：X 斬擊一下就倒 */
   slime: {
     hp: 40, chaseRange: 600, armorHits: 0, breakMs: 0, breakStaggerMs: 0,
     hop: { px: 60, height: 20, speed: 80 },
     attacks: [{ type: 'leap', range: 240, everyMs: 2000, windupMs: 500, recoverMs: 500, damage: 50, px: 240, height: 120 }],
+  },
+  /** 角兔：跑得快，壓低身體用角突刺 */
+  horned_rabbit: {
+    hp: 120, chaseRange: 600, armorHits: 0, breakMs: 0, breakStaggerMs: 0,
+    hop: { px: 90, height: 40, speed: 150 },
+    attacks: [{ type: 'dash', range: 260, everyMs: 2000, windupMs: 400, recoverMs: 500, damage: 80, px: 240, ms: 300 }],
   },
   /** 大史萊姆：有霸體，撲向主角重壓 */
   big_slime: {

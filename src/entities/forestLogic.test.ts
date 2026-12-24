@@ -211,6 +211,44 @@ describe('大史萊姆的重壓', () => {
   });
 });
 
+describe('角兔的頂角突刺', () => {
+  const [stab] = FOREST.horned_rabbit.attacks;
+  if (stab.type !== 'dash') throw new Error('頂角突刺是衝刺');
+
+  test('預備滿了就貼地衝出去：時間、距離照數值，之後不追蹤', () => {
+    const e = foe('horned_rabbit');
+    until(e, 1200, () => phase(e) === 'startup');
+    expect(until(e, 850, () => phase(e) === 'active')).toBe(ticks(stab.windupMs));
+    const n = until(e, 1400, () => {
+      expect(e.y).toBe(GROUND_Y);
+      return phase(e) === 'recovery';
+    });
+    expect(n).toBe(ticks(stab.ms));
+    expect(e.x).toBeCloseTo(1000 - stab.px, 0);
+    expect(until(e, 1400, () => e.state !== EnemyState.Attack)).toBe(ticks(stab.recoverMs));
+  });
+
+  test('一次突刺只打中一次', () => {
+    const e = foe('horned_rabbit');
+    until(e, 1200, () => phase(e) === 'active');
+    expect(contact(e)).toEqual({ damage: stab.damage, attack: true });
+    e.swingHit = true;
+    expect(contact(e)).toBeNull();
+  });
+
+  test('X 連段 3 下打倒；預備中被打就取消', () => {
+    const e = foe('horned_rabbit');
+    until(e, 1200, () => phase(e) === 'startup');
+    for (const x of ['x1', 'x2', 'x3'] as const) {
+      expect(e.dying).toBe(false);
+      strike(newAttack(MOVE_HIT[x].spec), e, 0);
+      hurtEnemy(e, 1);
+      if (x === 'x1') expect(e.state).toBe(EnemyState.Hurt);
+    }
+    expect(e).toMatchObject({ hp: 0, state: EnemyState.Dying });
+  });
+});
+
 test('每一種森林怪物的每一招，預備都不短於 400 ms', () => {
   for (const { attacks } of Object.values(FOREST)) for (const a of attacks) expect(a.windupMs).toBeGreaterThanOrEqual(400);
 });

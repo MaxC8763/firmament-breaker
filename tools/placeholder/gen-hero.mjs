@@ -560,7 +560,43 @@ const MOSS = group([shape('M -62,26 Q -48,-8 0,-8 Q 48,-8 62,26 Q 44,16 34,30 Q 
 const BIG_SLIME = { w: 320, h: 320, px: 160, py: 300 };
 const BIG_SLIME_BODY = { w: 116, h: 176, color: '#5468b8', shade: '#37468a', eye: 1.05, top: MOSS };
 
+const RABBIT_COL = { fur: '#f6eedc', brown: '#a9744f', skin: '#f3c9ae', horn: '#f7e7bd' };
+
+/** 角兔：四腳著地，頭可以低下去讓角朝前。head＝頭的位移、nod＝低頭的角度、stretch＝身體拉長、feet＝後腳與前腳的 [x, y] 位移 */
+function rabbitSVG({ lean = 0, squash = 1, stretch = 1, head = [0, 0], nod = 0, feet = [[0, 0], [0, 0]], eyes = 'open' }) {
+  const by = -46 * squash;
+  const paw = ([x, y], at) => ellipse([at + x, -8 + y], 19, 8);
+  const ear = (dx) => group([ellipse([-22 + dx, -56], 11, 34, -24)], OUTLINE, RABBIT_COL.fur) +
+    `<ellipse cx="${n(-20 + dx)}" cy="-52" rx="5" ry="22" transform="rotate(-24 ${n(-20 + dx)} -52)" fill="${RABBIT_COL.skin}"/>` +
+    `<path d="${poly([[-46 + dx, -75], [-29 + dx, -87], [-40 + dx, -91]], true)}" fill="${RABBIT_COL.brown}"/>`;
+  const skull = ear(-10) + ear(12) +
+    `<path d="${poly([[10, -34], [58, -72], [32, -26]], true)}" fill="${RABBIT_COL.horn}" stroke="${COL.line}" stroke-width="5" stroke-linejoin="round"/>` +
+    group([circle([0, 0], 39)], OUTLINE, RABBIT_COL.fur) + `<ellipse cx="38" cy="8" rx="5" ry="4" fill="${COL.line}"/>` + wildEyes(eyes, [14, -4], 0.95);
+  return {
+    lean,
+    inner: group([circle([-54 * stretch, by - 12], 14), paw(feet[0], -30), paw(feet[1], 30)], OUTLINE, RABBIT_COL.brown) +
+      group([ellipse([-6, by], 52 * stretch, 36 * squash)], OUTLINE, RABBIT_COL.fur) +
+      `<g transform="translate(${n(26 + head[0])} ${n(-80 * squash + head[1])}) rotate(${n(nod)})">${skull}</g>`,
+  };
+}
+const CHARGE = { stretch: 1.12, squash: 0.85, head: [4, 22], nod: 42 };
+const RABBIT_ACTIONS = {
+  idle: A([F(6), F(6, { squash: 0.95 })], { loop: true }),
+  move: A([
+    F(2, { squash: 0.78 }), F(2, { lean: -14, stretch: 1.1, feet: [[-14, 2], [12, -6]] }),
+    F(2, { stretch: 1.12, feet: [[-20, -8], [20, -8]] }), F(2, { lean: 8, squash: 0.88 }),
+  ], { loop: true }),
+  attack: A([
+    F(3, { squash: 0.8, head: [6, 10], nod: 20 }, { phase: S }), F(3, { squash: 0.68, head: [-6, 16], nod: 38 }, { phase: S }),
+    F(3, { ...CHARGE, feet: [[-26, 0], [24, -10]] }, { phase: ACT }), F(3, { ...CHARGE, feet: [[8, -8], [-8, 0]] }, { phase: ACT }),
+    F(3, { squash: 0.85, head: [8, 8], nod: 18, feet: [[10, 0], [10, 0]] }, { phase: REC }), F(3, { squash: 0.95 }, { phase: REC }),
+  ]),
+  hurt: A([F(2, { lean: -14, eyes: 'hurt', nod: -12 }), F(2, { lean: -7, eyes: 'hurt' })]),
+  death: A([F(2, { lean: -14, eyes: 'hurt', nod: -12 }), F(2, { squash: 0.6, head: [6, 8], eyes: 'dead' }), F(4, { squash: 0.45, head: [14, 2], nod: 14, eyes: 'dead' })]),
+};
+
 const ENEMIES = {
+  horned_rabbit: { C: SLIME, svg: rabbitSVG, actions: RABBIT_ACTIONS },
   big_slime: { C: BIG_SLIME, svg: (pose) => jellySVG(BIG_SLIME_BODY, pose), actions: { ...JELLY_BASE, attack: POUNCE } },
   slime: { C: SLIME, svg: (pose) => jellySVG(SLIME_BODY, pose), actions: { ...JELLY_BASE, attack: POUNCE } },
   grunt: { C: GRUNT, svg: gruntSVG, actions: GRUNT_ACTIONS },
