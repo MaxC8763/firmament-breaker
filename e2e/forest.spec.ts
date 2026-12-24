@@ -18,9 +18,10 @@ async function arena(page: Page) {
   await until(page, "s.hero.x === 1200 && s.hero.state === 'Idle'");
 }
 
-/** cond（s＝getState()）成立的那一幀定格截圖，拍完繼續。會換掉前一個 watch，先把要的紀錄讀完 */
-async function shootWhen(page: Page, cond: string, name: string) {
-  await watch(page, `if (!r.frozen && (${cond})) { r.frozen = true; window.__game.pause(); }`);
+/** cond（s＝getState()）成立的那一幀定格截圖，拍完繼續。會換掉前一個 watch，先把要的紀錄讀完。each＝每一幀先跑的程式 */
+async function shootWhen(page: Page, cond: string, name: string, each = '') {
+  await watch(page, `${each}
+    if (!r.frozen && (${cond})) { r.frozen = true; window.__game.pause(); }`);
   await untilRec(page, 'r.frozen');
   await shoot(page, { path: shotPath(name) });
   await resumeGame(page);
@@ -287,11 +288,13 @@ test('角兔頭目長衝刺：刨地 → 壓低身體衝到牆 → 暈住，這�
   expect(Math.abs(r.dizzy - 90)).toBeLessThanOrEqual(6);
 
   await pressOnce(page, '3', 's.hero.invincible');
-  await game(page, 'placeHero(700)');
-  await shootWhen(page, "s.enemies[0].frame.endsWith('charge_01')", 'forest-chief-windup');
-  await shootWhen(page, "s.enemies[0].frame.endsWith('charge_02') && Math.abs(s.enemies[0].x - s.hero.x) < 400", 'forest-chief-charge');
-  await game(page, 'placeHero(3100)');
-  await shootWhen(page, "s.enemies[0].frame.endsWith('charge_05')", 'forest-chief-dizzy');
+  // 頭目沒在出招就把主角擺到牠前方 650 px，引牠長衝刺：錯過一次就等下一次
+  const bait = "const c = s.enemies[0]; if (c.state !== 'Attack') window.__game.placeHero(c.x + (c.x < 1900 ? 650 : -650));";
+  await shootWhen(page, "s.enemies[0].frame.endsWith('charge_01')", 'forest-chief-windup', bait);
+  await shootWhen(page, "s.enemies[0].frame.endsWith('charge_02') && Math.abs(s.enemies[0].x - s.hero.x) < 400", 'forest-chief-charge', bait);
+  await shootWhen(page, "s.enemies[0].frame.endsWith('charge_05')", 'forest-chief-dizzy',
+    // 衝出來之後，主角移到牠要撞的那面牆附近，鏡頭才拍得到
+    `${bait} if (/charge_0[23]$/.test(c.frame)) window.__game.placeHero(c.facing > 0 ? 3100 : 740);`);
 });
 
 const BOSS = '?stage=forest-1&map=3&boss=1';
