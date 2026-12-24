@@ -10,7 +10,7 @@ import { hitVolume, mixTick, nextKey, type HitSound, type SfxVariants } from '..
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
-import { DOOR, doorOpen, levelStart, nextEntry, PLATFORM_THICKNESS, STAGES, type Entry, type MapData, type StageData } from '../data/maps';
+import { DOOR, doorOpen, levelStart, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, type Entry, type MapData, type StageData } from '../data/maps';
 import { DASH, ENEMIES, FOREST, GROUND_Y, HERO, MUSIC, MUSIC_GAIN, SFX_EVENTS, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, WORLD_WIDTH, ticks, type EnemyKind, type ForestKind, type FoeSfx, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
@@ -20,6 +20,7 @@ import { isPillar, maySpawn, spawnKinds } from '../entities/pillarLogic';
 import { Hero } from '../entities/Hero';
 import { activeFrame, casting, cutinProgress, eatItem, HeroState, hurtHero, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
 import { noButtons, type Button, type InputFrame } from '../input/input';
+import { saveClear } from '../save';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
 
 const HITBOXES = hitboxes as unknown as HitboxData;
@@ -196,7 +197,7 @@ export const PRACTICE_KEY = 'practice';
 export class Stage extends Phaser.Scene {
   /** 這張地圖和進入時的 HP／MP（死亡重來用） */
   entry: Entry;
-  /** 走進最後一張的門：關卡停住，等按 Z 再玩一次 */
+  /** 走進最後一張的門：關卡停住，等按 Z 回大地圖（測試關是再玩一次） */
   complete: boolean;
   hero: Hero;
   enemies: Enemy[];
@@ -417,9 +418,14 @@ export class Stage extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
-    // 關卡完成：關卡停住，按 Z 從關卡開頭再玩一次
+    // 關卡完成：關卡停住，按 Z 回大地圖；測試關不在大地圖上，從關卡開頭再玩一次
     if (this.complete) {
-      if (this.pressed.jump && !this.restarting) this.leave(levelStart(this.entry.stage));
+      if (!this.pressed.jump || this.restarting) return;
+      if (!this.onRoute) this.leave(levelStart(this.entry.stage));
+      else {
+        this.restarting = true;
+        this.scene.start('WorldMap');
+      }
       return;
     }
     // 每幀只在這裡讀一次鍵盤；剛按下的鍵存到被 tick 讀到為止
@@ -621,9 +627,15 @@ export class Stage extends Phaser.Scene {
     this.doorHint.setVisible(open);
   }
 
-  /** 關卡完成：關卡停住，畫面中央顯示完成與再玩一次的提示 */
+  /** 這一關在不在大地圖上 */
+  private get onRoute() {
+    return ROUTE.includes(this.entry.stage);
+  }
+
+  /** 關卡完成：記進度，關卡停住，畫面中央顯示完成與接下來按什麼 */
   private finish() {
     this.complete = true;
+    if (!this.registry.get(PRACTICE_KEY)) saveClear(this.entry.stage);
     // 之後不再跑 tick，風聲連同淡出中的一起清掉
     for (const key of STAGE_SOUNDS) this.sound.removeByKey(key);
     const { width, height } = this.scale;
@@ -635,7 +647,7 @@ export class Stage extends Phaser.Scene {
         .setScrollFactor(0)
         .setDepth(951);
     text(height / 2 - 60, '關卡完成', 112);
-    text(height / 2 + 70, '按 Z 再玩一次', 44);
+    text(height / 2 + 70, this.onRoute ? '按 Z 回大地圖' : '按 Z 再玩一次', 44);
   }
 
   /** 主角的 hurtbox 碰到道具就吃掉：平台上的道具從底下跳起來，上半身碰到也算 */

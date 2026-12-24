@@ -349,6 +349,7 @@ test('暫停選單的 Credits 列出外部素材授權清單裡第三方素材�
   await until(page, 's.paused');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('z');
   await until(page, 's.credits !== null');
   expect((await state(page)).credits).toEqual(creditLines(rows));
