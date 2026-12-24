@@ -16,7 +16,7 @@ import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
 import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/enemyLogic';
 import { spitBall } from '../entities/forestLogic';
-import { isPillar } from '../entities/pillarLogic';
+import { isPillar, maySpawn, spawnKinds } from '../entities/pillarLogic';
 import { Hero } from '../entities/Hero';
 import { activeFrame, casting, cutinProgress, eatItem, HeroState, hurtHero, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
 import { noButtons, type Button, type InputFrame } from '../input/input';
@@ -190,6 +190,10 @@ export class Stage extends Phaser.Scene {
   complete: boolean;
   hero: Hero;
   enemies: Enemy[];
+  /** 這張地圖的異空柱生得出哪些怪 */
+  private spawnKinds: ForestKind[];
+  /** 開場之後加進來幾隻敵人：編號用 */
+  private added: number;
   /** 地圖上還沒被吃掉的道具 */
   items: { kind: 'hp' | 'mp'; sprite: Phaser.GameObjects.Sprite }[];
   waves: Wave[];
@@ -264,6 +268,10 @@ export class Stage extends Phaser.Scene {
     return STAGES[this.entry.stage].maps[this.entry.map];
   }
 
+  private get manifest(): Manifest {
+    return this.cache.json.get('manifest');
+  }
+
   /** 換地圖、死亡重來、從關卡開頭重來都用 scene.restart 帶進入口的值；開機沒帶值就是第一關的開頭 */
   init(data?: Partial<Entry>) {
     this.entry = data?.map === undefined ? levelStart(FIRST_STAGE) : (data as Entry);
@@ -273,6 +281,7 @@ export class Stage extends Phaser.Scene {
     this.pressed = noButtons();
     this.waves = [];
     this.wavesSpawned = 0;
+    this.added = 0;
     this.bullets = [];
     this.storms = [];
     this.wind = null;
@@ -301,7 +310,7 @@ export class Stage extends Phaser.Scene {
     // 物理不自己跟著幀跑：每個邏輯 tick 跑一步，邏輯讀到的永遠是上一步的結果（場景重來會重新連上，所以每次都關）
     this.physics.disableUpdate();
 
-    const manifest: Manifest = this.cache.json.get('manifest');
+    const { manifest } = this;
     // 門畫在角色後面
     this.door = this.add.image(DOOR.x, GROUND_Y, 'common_door', 'closed').setOrigin(0.5, 1).setDisplaySize(DOOR.w, DOOR.h);
     this.doorHint = this.add
@@ -315,6 +324,7 @@ export class Stage extends Phaser.Scene {
     });
     const isBoss = (kind: EnemyKind) => 'boss' in ENEMIES[kind];
     this.enemies = map.enemies.filter((e) => !this.entry.boss || isBoss(e.kind)).map((e, i) => new Enemy(this, manifest, e.kind, e.x, `${e.kind}${i}`, e.mimic));
+    this.spawnKinds = spawnKinds(map.enemies);
     const boss = map.arena && this.enemies.find((e) => isBoss(e.logic.kind));
     if (boss) this.fight = { boss, state: 'waiting' };
     this.gate = this.add.graphics().fillStyle(WALL_COLOR).fillRect(map.arena?.left ?? 0, 0, WALL, GROUND_Y).setVisible(false);
@@ -455,16 +465,19 @@ export class Stage extends Phaser.Scene {
     this.frozen = casting(this.hero.logic);
     this.tickFight();
     const heroBox = this.heroHurtbox();
+    const spawns: [Enemy, number][] = [];
     const shooters = this.enemies.filter((e) => {
       const reach = e.attackBox();
       // 還沒開戰的頭目站在原地
       const out = this.waitingBoss(e)
         ? e.step(e.x, false, this.frozen)
-        : e.step(this.hero.x, this.enemyAttacks && (reach === null || overlaps(reach, heroBox)), this.frozen);
+        : e.step(this.hero.x, this.enemyAttacks && (isPillar(e.logic) ? this.pillarActive(e) : reach === null || overlaps(reach, heroBox)), this.frozen);
+      if (out.spawn !== undefined) spawns.push([e, out.spawn]);
       if (out.sfx) this.sfx(out.sfx);
       if (out.wall) this.cameras.main.shake(WALL_SHAKE.ms, WALL_SHAKE.intensity, true);
       return out.shoot && this.enemyAttacks;
     });
+    for (const [pillar, n] of spawns) this.spawnMimic(pillar, n);
     this.physics.world.singleStep();
     // 腳底掉過平台的下緣，那個平台的上緣已經離得夠遠，物理不會再把主角推回上面
     if (this.dropY !== null && this.hero.body.bottom > this.dropY + PLATFORM_THICKNESS) this.dropY = null;
@@ -500,6 +513,28 @@ export class Stage extends Phaser.Scene {
     }
     // 死亡動畫播完：從這張的入口重來，HP、MP 回到進入這張時的值，敵人也重置
     if (hero.logic.wantsRestart) this.leave(nextEntry('death', this.entry, hero.logic)!);
+  }
+
+  /** 這根異空柱現在能不能生怪：自己生的沒滿；頭目戰時場地外的停下來 */
+  private pillarActive(pillar: Enemy) {
+    const outside = this.fight?.state === 'on' && pillar.x < this.bounds.left;
+    return !outside && maySpawn(this.spawnKinds, this.enemies.filter((e) => e.owner === pillar && e.logic.hp > 0).length);
+  }
+
+  /** 異空柱生的第 n 隻：種類照順序輪流，從預告時鼓起的那一側冒出來，面向主角 */
+  private spawnMimic(pillar: Enemy, n: number) {
+    const { spawnX, emergeMs } = ENEMIES.void_pillar;
+    const e = this.addEnemy(this.spawnKinds[n % this.spawnKinds.length], pillar.x + pillar.logic.facing * spawnX, true);
+    e.owner = pillar;
+    e.logic.emerge = ticks(emergeMs);
+    e.logic.facing = pillar.logic.facing;
+  }
+
+  /** 開場之後才加進來的敵人 */
+  addEnemy(kind: EnemyKind, x: number, mimic = false) {
+    const e = new Enemy(this, this.manifest, kind, x, `${kind}+${this.added++}`, mimic);
+    this.enemies.push(e);
+    return e;
   }
 
   private waitingBoss = (e: Enemy) => this.fight?.state === 'waiting' && this.fight.boss === e;
@@ -1035,7 +1070,7 @@ export class Stage extends Phaser.Scene {
   /** 異空擬體倒下：在原地播共用的融化動畫，大小照怪物的高度縮放 */
   private melt(e: Enemy) {
     this.sfx('void_melt');
-    const { canvas, pivot } = (this.cache.json.get('manifest') as Manifest).groups[MELT.group];
+    const { canvas, pivot } = this.manifest.groups[MELT.group];
     const s = this.add
       .sprite(e.x, e.y, 'void')
       .setOrigin(pivot![0] / canvas[0], pivot![1] / canvas[1])

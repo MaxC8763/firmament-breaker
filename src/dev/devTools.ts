@@ -6,7 +6,7 @@ import type { XMoveMode } from '../combat/resolveXMove';
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { GROUND_Y, HERO, TICK_HZ, X_SPACING, type EnemyKind } from '../data/tuning';
-import { Enemy } from '../entities/Enemy';
+import type { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { cutinProgress, heroView, HeroState, phaseOf, type Attack, type XMoveStats } from '../entities/heroLogic';
 import { CREDITS_KEY } from '../scenes/Pause';
@@ -85,9 +85,9 @@ export interface GameState {
     textures: number;
     canvasPool: number;
   };
-  /** id＝這張地圖裡的編號，對得上長條劍氣的 hits；outlined＝霸體的外框有沒有顯示、flash＝整隻正在閃什麼顏色、dazed＝頭上有星星在轉；
+  /** id＝這張地圖裡的編號，對得上長條劍氣的 hits；mimic＝異空擬體、owner＝生出它的異空柱的編號；outlined＝霸體的外框有沒有顯示、flash＝整隻正在閃什麼顏色、dazed＝頭上有星星在轉；
    * frame＝顯示中的格名、lift＝小跳讓圖離地多高、bodyBottom＝身體判定框的下緣 */
-  enemies: { id: number; kind: string; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null; dazed: boolean }[];
+  enemies: { id: number; kind: string; mimic: boolean; owner: number | null; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null; dazed: boolean }[];
   /** 地圖上還沒被吃掉的道具 */
   items: { kind: string; x: number; y: number }[];
   /** 這張地圖打中敵人回了多少 MP（不含自然回復與道具；超過上限捨去的也算） */
@@ -382,6 +382,8 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         enemies: scene.enemies.map((e) => ({
           id: idOf(e),
           kind: e.logic.kind,
+          mimic: e.logic.mimic,
+          owner: e.owner ? idOf(e.owner) : null,
           x: e.x,
           y: e.y,
           state: EnemyState[e.logic.state],
@@ -454,7 +456,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     setHp: (hp) => void (hero.logic.hp = hp),
     enter: (map, hp = hero.logic.hp, mp = hero.logic.mp) => void scene.scene.restart({ ...scene.entry, map, hp, mp }),
     placeHero: (x, y = GROUND_Y) => hero.body.reset(x, y),
-    spawn: (kind, x, mimic) => void scene.enemies.push(new Enemy(scene, manifest, kind, x, `${kind}${scene.enemies.length}s`, mimic)),
+    spawn: (kind, x, mimic) => void scene.addEnemy(kind, x, mimic),
     enemyAttacks: (on) => void (scene.enemyAttacks = on),
     render: (on) => {
       const { game } = scene;

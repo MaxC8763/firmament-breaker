@@ -49,6 +49,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private readonly rest: { offsetX: number; offsetY: number; originY: number; canvasH: number };
   /** 小跳讓圖離地多高；判定框留在地面 */
   lift = 0;
+  /** 從哪一根異空柱生出來的 */
+  owner?: Enemy;
 
   /** id：種類加上在這張地圖配置裡的序號（例：heavy3）；mimic＝異空擬體 */
   constructor(scene: Phaser.Scene, manifest: Manifest, kind: EnemyKind, x: number, readonly id: string, mimic = false) {

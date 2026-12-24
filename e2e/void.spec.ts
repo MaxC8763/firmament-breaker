@@ -129,3 +129,49 @@ test('異空柱：打一半換受損的圖、打碎前門不開；碎掉之後�
   await until(page, 's.enemies.length === 0 && s.doorOpen');
   expect((await state(page)).sounds.void_pillar_break).toHaveLength(1);
 });
+
+/** 邂逅之森第 2 張，清空敵人（可生的種類照地圖的清單），主角無敵、站到 x＝1200，前方放一根柱子 */
+async function forestPillar(page: Page) {
+  await ready(page, '?stage=forest-1&map=2');
+  await pressOnce(page, '3', 's.hero.invincible');
+  await page.keyboard.press('4');
+  await until(page, 's.enemies.length === 0');
+  await game(page, 'placeHero(1200)');
+  await until(page, "s.hero.x === 1200 && s.hero.state === 'Idle'");
+  await game(page, "spawn('void_pillar', 1700)");
+}
+
+test('異空柱生怪：預告之後從靠主角的那一側冒出，站 500 ms 才動，種類照順序輪流、最多 3 隻；打碎並清光擬體門才開', async ({ page }) => {
+  await forestPillar(page);
+  await watch(page, `
+    const [pillar, ...mimics] = s.enemies;
+    if (!pillar) return;
+    if (pillar.frame.includes('/spawn/') && !r.warned) r.warned = s.tick;
+    r.most = Math.max(r.most ?? 0, mimics.length);
+    for (const m of mimics) {
+      const at = ((r.born ??= {})[m.id] ??= { kind: m.kind, x: m.x, tick: s.tick, mimic: m.mimic, side: pillar.x - m.x });
+      if (at.moved === undefined && Math.abs(m.x - at.x) > 1) at.moved = s.tick - at.tick;
+    }
+    if (Object.keys(r.born ?? {}).length === 3) r.full ??= s.tick;
+    if (r.full && s.tick > r.full + 420) r.done = true;
+  `);
+  await untilRec(page, 'r.done', 90_000);
+  const r = await rec(page);
+  const born = Object.values(r.born) as { kind: string; x: number; tick: number; mimic: boolean; side: number; moved?: number }[];
+  expect(born.map((b) => b.kind)).toEqual(['poison_slime', 'slime', 'horned_rabbit']);
+  expect(r.most).toBe(3);
+  for (const b of born) expect(b).toMatchObject({ mimic: true, side: 95 });
+  expect(born[0].tick - r.warned).toBeGreaterThanOrEqual(25);
+  for (const b of born) expect(b.moved ?? Infinity).toBeGreaterThanOrEqual(28);
+  const s = await state(page);
+  expect(s.sounds.void_emerge).toHaveLength(3);
+  expect(s.doorOpen).toBe(false);
+  await page.keyboard.press('4');
+  await until(page, 's.enemies.length === 0 && s.doorOpen');
+});
+
+test('異空柱生怪的預告與冒出的樣子', async ({ page }) => {
+  await forestPillar(page);
+  await shootWhen(page, "s.enemies[0].frame.includes('/spawn/')", 'void-pillar-warning');
+  await shootWhen(page, 's.enemies.length === 2', 'void-pillar-spawn');
+});

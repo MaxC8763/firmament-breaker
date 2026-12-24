@@ -4,7 +4,9 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { buildArt } from './pipeline.mjs';
-import { toVoid } from './void.mjs';
+import { FOREST } from '../../src/data/tuning.ts';
+import { spawnKinds } from '../../src/entities/pillarLogic.ts';
+import { toVoid, VOID } from './void.mjs';
 
 const px = (...list) => Buffer.from(list.flat());
 const lum = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -118,4 +120,10 @@ describe('管線產生紅黑色的怪物', () => {
     expect(m.images[key].source).toBe('export');
     expect((await oneX(key)).equals(old)).toBe(false);
   });
+});
+
+test('異空柱生得出來的每一種怪物都有紅黑色的圖', () => {
+  const kinds = spawnKinds(Object.keys(FOREST).map((kind) => ({ kind })));
+  expect(kinds).toContain('slime');
+  for (const kind of kinds) expect(VOID[`void_${kind}`]?.from).toBe(kind);
 });

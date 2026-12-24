@@ -4,7 +4,7 @@
  * 從哪一種怪物轉來。body＝原圖身體主色的明暗（0～1）：轉完是暗紅，比它亮的才往亮紅走，毛色很淺的怪物才不會整隻亮紅。
  * skip＝不要的動作
  */
-const VOID = {
+export const VOID = {
   void_slime: { from: 'slime', body: 0.76 },
   void_poison_slime: { from: 'poison_slime', body: 0.42 },
   void_horned_rabbit: { from: 'horned_rabbit', body: 1 },

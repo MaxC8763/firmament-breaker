@@ -5,7 +5,7 @@ import type { ArtFrame, ArtGroup } from '../data/manifest';
 import { ENEMIES, ENEMY, FOREST, GROUND_Y, TICK_HZ, ticks, type EnemyKind, type FoeSfx } from '../data/tuning';
 import { airborne, dizzy, forestAttacking, forestFrame, forestHit, isForest, tickForest, type ForestMove } from './forestLogic';
 import { frameAt } from './heroLogic';
-import { isPillar } from './pillarLogic';
+import { isPillar, tickPillar } from './pillarLogic';
 
 export enum EnemyState {
   Idle,
@@ -49,8 +49,12 @@ export interface EnemyLogic extends Target {
   stun?: ArtGroup;
   /** 出招後經過的 tick */
   attackT: number;
-  /** 砲手：主角在射程內經過的 tick，滿了就射；重甲兵：還要幾個 tick 才能再揮 */
+  /** 砲手：主角在射程內經過的 tick，滿了就射；重甲兵：還要幾個 tick 才能再揮；異空柱：距上次生怪經過的 tick */
   timer: number;
+  /** 異空柱：生過幾隻 */
+  spawned: number;
+  /** 剛從異空柱冒出來，還要站在原地幾個 tick；這段時間不傷人 */
+  emerge: number;
   /** 森林怪物：這一下小跳經過幾個 tick */
   hopT: number;
   /** 森林怪物：正在出的招；沒在出招是 null */
@@ -69,12 +73,13 @@ export interface EnemyLogic extends Target {
   pendingHurt: { vx: number; ticks: number } | null;
 }
 
-/** 一個 tick 的結果：水平速度；vy＝這個 tick 起跳的垂直速度（沒給就照重力）；shoot＝這個 tick 該生成彈丸（砲手到了發射格、毒液史萊姆吐球）；wall＝長衝刺在這個 tick 撞牆；sfx＝這個 tick 要播的音效 */
+/** 一個 tick 的結果：水平速度；vy＝這個 tick 起跳的垂直速度（沒給就照重力）；shoot＝這個 tick 該生成彈丸（砲手到了發射格、毒液史萊姆吐球）；wall＝長衝刺在這個 tick 撞牆；spawn＝異空柱在這個 tick 生第幾隻（0 起算）；sfx＝這個 tick 要播的音效 */
 export interface EnemyOutput {
   vx: number;
   vy?: number;
   shoot?: boolean;
   wall?: boolean;
+  spawn?: number;
   sfx?: FoeSfx;
 }
 
@@ -95,6 +100,8 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   stun,
   attackT: 0,
   timer: 0,
+  spawned: 0,
+  emerge: 0,
   hopT: 0,
   move: null,
   cool: isForest(kind) ? FOREST[kind].attacks.map(() => 0) : [],
@@ -146,8 +153,8 @@ function stagger(e: EnemyLogic, vx: number, hurtTicks: number) {
 /** 這個 tick 的擊退速度；退完是 0 */
 const knock = (e: EnemyLogic) => (e.knockTicks-- > 0 ? e.knockVx : 0);
 
-/** 硬直中與待死亡的雜兵、異空柱不造成碰撞傷害；霸體中被打不會硬直，所以照樣有碰撞傷害 */
-export const enemyHarmful = (e: EnemyLogic) => !isPillar(e) && (e.state === EnemyState.Idle || e.state === EnemyState.Walk || e.state === EnemyState.Attack);
+/** 硬直中與待死亡的雜兵、異空柱、剛冒出來的擬體不造成碰撞傷害；霸體中被打不會硬直，所以照樣有碰撞傷害 */
+export const enemyHarmful = (e: EnemyLogic) => !isPillar(e) && e.emerge === 0 && (e.state === EnemyState.Idle || e.state === EnemyState.Walk || e.state === EnemyState.Attack);
 
 /** 出招中顯示哪一格；不在出招是 undefined */
 export const attackFrame = (e: EnemyLogic): ArtFrame | undefined => {
@@ -167,7 +174,7 @@ export function contact(e: EnemyLogic): { damage: number; attack: boolean } | nu
 export const swingActive = (e: EnemyLogic) => e.kind === 'heavy' && attackFrame(e)?.phase === 'active';
 
 /**
- * heroInReach＝主角在揮擊範圍內（重甲兵的揮擊框碰到主角的 hurtbox），由場景算好傳進來；森林怪物自己看距離，這裡是准不准出招。
+ * heroInReach＝主角在揮擊範圍內（重甲兵的揮擊框碰到主角的 hurtbox），由場景算好傳進來；森林怪物自己看距離，這裡是准不准出招；異空柱是准不准生怪。
  * frozen＝必殺技的靜止中：什麼都不前進；解除後的第一個 tick 才套用靜止中被打的硬直
  */
 export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false, frozen = false): EnemyOutput {
@@ -207,8 +214,13 @@ export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false, fro
     case EnemyState.Attack:
       return isForest(e.kind) ? forestAttacking(e, heroX - e.x) : attacking(e);
   }
-  if (isPillar(e)) return { vx: 0 };
   const dx = heroX - e.x;
+  if (isPillar(e)) return tickPillar(e, dx, heroInReach);
+  if (e.emerge > 0) {
+    e.emerge--;
+    e.state = EnemyState.Idle;
+    return { vx: 0 };
+  }
   if (isForest(e.kind)) return tickForest(e, dx, heroInReach);
   switch (e.kind) {
     case 'gunner':
