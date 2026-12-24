@@ -91,27 +91,48 @@ const activeTicks = (a: ForestAttack) => (a.type === 'leap' ? flightTicks(a.heig
 /** 正在出的招；沒在出招是 undefined */
 const current = (e: EnemyLogic) => (e.state === EnemyState.Attack && e.move && isForest(e.kind) ? specOf(e).attacks[e.move.i] : undefined);
 
-/** 出招播哪個動作 */
-export const attackAction = (e: EnemyLogic) => (current(e)?.type === 'charge' ? 'charge' : 'attack');
+/** 出招播哪個動作：長衝刺另有一組，撞牆坐倒之後再換成倒地的那一組 */
+export const attackAction = (e: EnemyLogic) => (current(e)?.type !== 'charge' ? 'attack' : dizzyStep(e)?.stun ? 'dizzy' : 'charge');
 
 /** 長衝刺撞牆後暈住 */
 export const dizzy = (e: EnemyLogic) => current(e)?.type === 'charge' && e.move!.phase === 'recovery';
 
-/** 撞牆後坐倒的那一張（收招的最後一張）已經過了幾個 tick；還沒坐倒、沒在暈是 null */
-export function dazedTicks(e: EnemyLogic): number | null {
-  const holds = (e.charge?.frames ?? []).filter((f) => f.phase === 'recovery').map((f) => f.hold);
-  if (!dizzy(e) || holds.length === 0) return null;
-  const total = holds.reduce((a, b) => a + b, 0);
-  const t = e.move!.t - Math.ceil((ticks(current(e)!.recoverMs) * (total - holds.at(-1)!)) / total);
-  return t >= 0 ? t : null;
+/** 坐倒之後照順序顯示倒地動作的第幾張：倒下 → 趴倒兩張 → 甩頭兩張來回兩次 → 起身 */
+const STUN_ORDER = [0, 1, 2, 3, 4, 3, 4, 5];
+/** 趴倒的那兩張：頭上轉星星 */
+const STUN_DOWN = [1, 2];
+
+/**
+ * 撞牆暈住時演到哪：長衝刺的收招格接著倒地的格，照 hold 的比例分掉整段 recoverMs。
+ * t＝這一張已經過了幾個 tick，sat＝坐倒的那一張（收招的最後一格），down＝趴在地上。沒在暈是 null
+ */
+function dizzyStep(e: EnemyLogic): { frame: ArtFrame; t: number; sat: boolean; down: boolean; stun: boolean } | null {
+  if (!dizzy(e)) return null;
+  const hit = (e.charge?.frames ?? []).filter((f) => f.phase === 'recovery');
+  const steps = [
+    ...hit.map((frame, i) => ({ frame, sat: i === hit.length - 1, down: false, stun: false })),
+    ...STUN_ORDER.flatMap((i) => (e.stun?.frames?.[i] ? { frame: e.stun.frames[i], sat: false, down: STUN_DOWN.includes(i), stun: true } : [])),
+  ];
+  const total = steps.reduce((n, s) => n + s.frame.hold, 0);
+  const at = (hold: number) => Math.ceil((ticks(current(e)!.recoverMs) * hold) / total);
+  let hold = 0;
+  for (const s of steps) {
+    const from = at(hold);
+    hold += s.frame.hold;
+    if (e.move!.t < at(hold)) return { ...s, t: e.move!.t - from };
+  }
+  return null;
 }
+
+/** 趴在地上時，頭上的星星轉了幾個 tick；其他時候是 null */
+export const starTicks = (e: EnemyLogic): number | null => (dizzyStep(e)?.down ? e.move!.t : null);
 
 /** 坐倒時往回彈的進度（0～1）；沒在彈是 null */
 function bounceU(e: EnemyLogic): number | null {
   const a = current(e);
-  const t = dazedTicks(e);
-  if (a?.type !== 'charge' || t === null) return null;
-  const u = t / ticks(a.bounce.ms);
+  const step = dizzyStep(e);
+  if (a?.type !== 'charge' || !step?.sat) return null;
+  const u = step.t / ticks(a.bounce.ms);
   return u < 1 ? u : null;
 }
 
@@ -187,7 +208,8 @@ export const forestHit = (e: EnemyLogic): number | null =>
 export function forestFrame(e: EnemyLogic): ArtFrame | undefined {
   const m = e.move!;
   const a = specOf(e).attacks[m.i];
-  const g = attackAction(e) === 'charge' ? e.charge : e.attack;
+  if (dizzy(e)) return dizzyStep(e)?.frame;
+  const g = a.type === 'charge' ? e.charge : e.attack;
   const length = { startup: ticks(a.windupMs), active: activeTicks(a), recovery: ticks(a.recoverMs) }[m.phase];
   const frames = (g?.frames ?? []).filter((f) => f.phase === m.phase);
   if (a.type === 'charge' && m.phase === 'active') return frames[Math.floor(m.t / 6) % frames.length];

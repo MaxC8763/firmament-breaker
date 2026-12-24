@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import chargeMeta from '../../art/placeholder/enemies/rabbit_chief/charge/meta.json';
+import dizzyMeta from '../../art/placeholder/enemies/rabbit_chief/dizzy/meta.json';
 import { newAttack, strike } from '../combat/attack';
 import { overlaps, toWorld } from '../combat/hitbox';
 import { MOVE_HIT } from '../combat/moves';
@@ -8,7 +9,7 @@ import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup } from '../data/manifest';
 import { ENEMY, FOREST, GRAVITY, GROUND_Y, HERO, TICK_HZ, ticks, type ForestAttack, type ForestKind } from '../data/tuning';
 import { contact, EnemyState, hurtEnemy, newEnemy, tickEnemy, type EnemyLogic } from './enemyLogic';
-import { bounceLift, dazedTicks, forestFrame, hopView, hurtRect, spitBall } from './forestLogic';
+import { attackAction, bounceLift, forestFrame, hopView, hurtRect, spitBall, starTicks } from './forestLogic';
 import { launchSpeed } from './heroLogic';
 
 const DEATH_TICKS = 40;
@@ -370,26 +371,35 @@ describe('角兔頭目', () => {
     expect(until(e, 1200, () => e.state !== EnemyState.Attack)).toBe(ticks(charge.recoverMs));
   });
 
-  test('撞牆的那個 tick 通知一次；坐倒的那一張開始時往回彈一小段，離地再落下，之後留在原地', () => {
-    const e = newEnemy('rabbit_chief', 1000, DEATH_TICKS, undefined, chargeMeta as unknown as ArtGroup);
+  test('撞牆通知一次；坐倒時往回彈 → 倒下 → 趴倒時頭上轉星星 → 甩頭兩次 → 起身，總長照 recoverMs', () => {
+    const e = newEnemy('rabbit_chief', 1000, DEATH_TICKS, undefined, chargeMeta as unknown as ArtGroup, dizzyMeta as unknown as ArtGroup);
     let walls = 0;
-    const log: { file?: string; x: number; lift: number; dazed: number | null }[] = [];
+    const log: { file: string; x: number; lift: number; star: number | null }[] = [];
     for (let i = 0; i < 1000 && !(walls > 0 && e.state !== EnemyState.Attack); i++) {
       if (step(e, 400, true).wall) walls++;
-      if (walls > 0 && e.state === EnemyState.Attack) log.push({ file: forestFrame(e)?.file, x: e.x, lift: bounceLift(e), dazed: dazedTicks(e) });
+      if (walls === 0 || e.state !== EnemyState.Attack) continue;
+      const file = forestFrame(e)!.file;
+      expect(file.startsWith(attackAction(e))).toBe(true);
+      expect(contact(e)).toBeNull();
+      log.push({ file, x: e.x, lift: bounceLift(e), star: starTicks(e) });
     }
     expect(walls).toBe(1);
-    const { px, ms, height } = charge.bounce;
-    // 撞上的那一張貼著牆
-    const hit = log.filter((l) => l.file === 'charge_04');
-    expect(hit.length).toBeGreaterThan(0);
-    for (const l of hit) expect(l).toMatchObject({ x: WALLS[0], lift: 0, dazed: null });
-    const sat = log.filter((l) => l.file === 'charge_05');
-    expect(sat.map((l) => l.dazed)).toEqual(sat.map((_, i) => i));
-    expect(sat[ticks(ms) - 1].x).toBeCloseTo(WALLS[0] + px);
-    expect(sat.at(-1)!.x).toBeCloseTo(WALLS[0] + px);
-    expect(Math.max(...sat.map((l) => l.lift))).toBeCloseTo(height, 0);
-    expect(sat.slice(ticks(ms)).every((l) => l.lift === 0)).toBe(true);
+    expect(log).toHaveLength(ticks(charge.recoverMs));
+    const order = log.map((l) => l.file).filter((f, i, all) => f !== all[i - 1]);
+    expect(order).toEqual(['charge_04', 'charge_05', 'dizzy_00', 'dizzy_01', 'dizzy_02', 'dizzy_03', 'dizzy_04', 'dizzy_03', 'dizzy_04', 'dizzy_05']);
+
+    const { px, height } = charge.bounce;
+    const of = (...files: string[]) => log.filter((l) => files.includes(l.file));
+    // 撞上的那一張貼著牆，坐倒那一張彈完，之後都留在原地
+    for (const l of of('charge_04')) expect(l).toMatchObject({ x: WALLS[0], lift: 0 });
+    expect(Math.max(...of('charge_05').map((l) => l.lift))).toBeCloseTo(height, 0);
+    expect(of('charge_05').at(-1)!.x).toBeCloseTo(WALLS[0] + px);
+    for (const l of log.filter((l) => l.file.startsWith('dizzy'))) {
+      expect(l.x).toBeCloseTo(WALLS[0] + px);
+      expect(l.lift).toBe(0);
+    }
+    // 星星只在趴倒的那兩張
+    for (const l of log) expect(l.star !== null, l.file).toBe(['dizzy_01', 'dizzy_02'].includes(l.file));
   });
 
   test('衝刺中必殺技靜止：停在原地，解除後繼續衝，不會當成撞牆', () => {

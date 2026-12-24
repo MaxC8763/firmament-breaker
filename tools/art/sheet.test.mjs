@@ -85,6 +85,14 @@ describe('切動作表', () => {
     expect(Math.abs((await h('idle/idle_00.png')) - 100)).toBeLessThanOrEqual(2);
   });
 
+  test('可以不對齊重心、照格子裡的左右位置擺：每格的差距和原圖一樣', async () => {
+    const file = await sheet(SIX);
+    const left = async (rel) => pixels(rel).then(({ box }) => box.left);
+    const { scale } = await cut(file, { asDrawn: true });
+    expect(Math.abs((await left('idle/idle_00.png')) - (256 + (101 - CELL / 2) * scale))).toBeLessThanOrEqual(2);
+    expect(Math.abs((await left('idle/idle_00.png')) - (await left('move/move_00.png')) - 16 * scale)).toBeLessThanOrEqual(2);
+  });
+
   test('可以整組往左右移；移完超出畫布但放得下的，往內推到剛好不超出', async () => {
     const file = await sheet(SIX);
     await cut(file, { shift: -20 });

@@ -284,7 +284,7 @@ test('角兔頭目長衝刺：刨地 → 壓低身體衝到牆 → 暈住，這�
     r.sounds = Object.fromEntries(Object.entries(s.sounds).filter(([k]) => k.startsWith('large_')).map(([k, t]) => [k, t.length]));
     if (e.dazed) (r.stars ??= new Set()).add(e.frame);
     if (r.stars) r.starFrames = [...r.stars];
-    if (e.frame.endsWith('charge_05')) r.back = e.x;
+    if (/dizzy_0[0-5]$/.test(e.frame)) r.back = e.x;
     if (r.dash && /charge_0[45]$/.test(e.frame) && r.dizzyAt === undefined) { r.dizzyAt = s.tick; r.x = e.x; window.__game.placeHero(e.x + 60); }
     if (r.dizzyAt !== undefined && e.state !== 'Attack') { r.done = true; r.dizzy = s.tick - r.dizzyAt; }
     else if (r.dizzyAt !== undefined) r.after = s.hero.hp;
@@ -296,12 +296,12 @@ test('角兔頭目長衝刺：刨地 → 壓低身體衝到牆 → 暈住，這�
   expect(r.x).toBeCloseTo(114, 0);
   expect(r).toMatchObject({ hp: 850, after: 850 });
   expect(Math.abs(r.dizzy - 90)).toBeLessThanOrEqual(6);
-  // 撞牆時畫面震動；坐倒的那一張往回彈 90、頭上有星星，恢復行動就消失
+  // 撞牆時畫面震動；坐倒時往回彈 90；趴倒時頭上有星星，甩頭起身時就沒有
   expect(r.shake).toMatch(/charge_04$/);
   expect(r.back).toBeCloseTo(114 + 90, 0);
   // 衝出去是風聲，撞牆是撞擊聲
   expect(r.sounds).toEqual({ large_monster_dash: 1, large_monster_impact: 1 });
-  expect(r.starFrames).toEqual(['enemies/rabbit_chief/charge/charge_05']);
+  expect(r.starFrames).toEqual(['enemies/rabbit_chief/dizzy/dizzy_01', 'enemies/rabbit_chief/dizzy/dizzy_02']);
 
   await pressOnce(page, '3', 's.hero.invincible');
   // 頭目沒在出招就把主角擺到牠前方 650 px，引牠長衝刺：錯過一次就等下一次
