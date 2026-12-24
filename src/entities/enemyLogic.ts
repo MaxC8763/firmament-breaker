@@ -31,6 +31,8 @@ export interface EnemyLogic extends Target {
   ticks: number;
   /** 被擊退的水平速度（px/s，+＝往右） */
   knockVx: number;
+  /** 擊退還剩幾個 tick：硬直比較久時，退完就站在原地 */
+  knockTicks: number;
   /** 死亡動畫的長度（tick） */
   deathTicks: number;
   /** 攻擊動作的 meta；小兵沒有 */
@@ -45,8 +47,8 @@ export interface EnemyLogic extends Target {
   swingHit: boolean;
   /** 必殺技的靜止中：邏輯不前進（移動、計時、破甲時間都停），被打的硬直等解除才生效 */
   frozen: boolean;
-  /** 靜止中被打：解除時才硬直，用這個速度擊退；沒有是 null */
-  pendingHurt: number | null;
+  /** 靜止中被打：解除時才硬直，用這個速度擊退、硬直這麼多 tick；沒有是 null */
+  pendingHurt: { vx: number; ticks: number } | null;
 }
 
 /** 一個 tick 的結果：水平速度；shoot＝砲手這個 tick 到了發射格，該生成彈丸 */
@@ -63,6 +65,7 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   facing: -1,
   ticks: 0,
   knockVx: 0,
+  knockTicks: 0,
   deathTicks,
   attack,
   attackT: 0,
@@ -75,27 +78,33 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
 
 /**
  * 被打中（damaged＝這一段有造成傷害；命中但不計段是 false）：硬直、往 dir 擊退，正在做的攻擊中斷、砲手的計時重來；
- * knockback＝擊退的距離，硬直期間等速退完；接連被打中時以最後一下為準；
- * HP 已歸零就進入待死亡。霸體中只扣血：不硬直、不被擊退、出招照常；造成傷害的段才計入霸體段數，打破霸體的那一擊照正常受擊。
+ * knockback＝擊退的距離，在 hurtMs 內等速退完；接連被打中時，擊退以最後一下為準，硬直取剩下的和這一下的較長的；
+ * HP 已歸零就進入待死亡。霸體中只扣血：不硬直、不被擊退、出招照常；造成傷害的段才計入霸體段數，打破霸體的那一擊照正常受擊，但硬直 breakStaggerMs。
  * 靜止中：傷害照算（呼叫前已經扣了）、姿勢不變，解除靜止才硬直，被打幾次都只硬直一次
  */
 export function hurtEnemy(e: EnemyLogic, dir: number, damaged = true, knockback: number = ENEMY.knockback): void {
   if (e.state === EnemyState.Death || e.state === EnemyState.Gone) return;
+  let hurtTicks = ticks(ENEMY.hurtMs);
   if (!e.dying) {
-    if (damaged) armorDamage(e.armor, ticks(ENEMIES[e.kind].breakMs));
+    const { breakMs, breakStaggerMs } = ENEMIES[e.kind];
+    if (damaged && armorDamage(e.armor, ticks(breakMs))) hurtTicks = ticks(breakStaggerMs);
     if (armored(e.armor)) return;
   }
   const vx = (dir * knockback) / (ENEMY.hurtMs / 1000);
-  if (e.frozen) e.pendingHurt = vx;
-  else stagger(e, vx);
+  if (e.frozen) e.pendingHurt = { vx, ticks: Math.max(hurtTicks, e.pendingHurt?.ticks ?? 0) };
+  else stagger(e, vx, hurtTicks);
 }
 
-function stagger(e: EnemyLogic, vx: number) {
+function stagger(e: EnemyLogic, vx: number, hurtTicks: number) {
+  e.ticks = e.state === EnemyState.Hurt ? Math.max(e.ticks, hurtTicks) : hurtTicks;
   e.state = e.dying ? EnemyState.Dying : EnemyState.Hurt;
-  e.ticks = ticks(ENEMY.hurtMs);
   e.knockVx = vx;
+  e.knockTicks = ticks(ENEMY.hurtMs);
   e.timer = 0;
 }
+
+/** 這個 tick 的擊退速度；退完是 0 */
+const knock = (e: EnemyLogic) => (e.knockTicks-- > 0 ? e.knockVx : 0);
 
 /** 硬直中與待死亡的雜兵不造成碰撞傷害；霸體中被打不會硬直，所以照樣有碰撞傷害 */
 export const enemyHarmful = (e: EnemyLogic) => e.state === EnemyState.Idle || e.state === EnemyState.Walk || e.state === EnemyState.Attack;
@@ -115,7 +124,7 @@ export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false, fro
   e.frozen = frozen;
   if (frozen) return { vx: 0 };
   if (e.pendingHurt !== null) {
-    stagger(e, e.pendingHurt);
+    stagger(e, e.pendingHurt.vx, e.pendingHurt.ticks);
     e.pendingHurt = null;
   }
   tickArmor(e.armor);
@@ -123,14 +132,14 @@ export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false, fro
   switch (e.state) {
     case EnemyState.Hurt:
       if (--e.ticks <= 0) e.state = EnemyState.Idle;
-      return { vx: e.knockVx };
+      return { vx: knock(e) };
     case EnemyState.Dying:
       if (canDie(e)) {
         e.state = EnemyState.Death;
         e.ticks = e.deathTicks;
         return { vx: 0 };
       }
-      return { vx: e.ticks-- > 0 ? e.knockVx : 0 };
+      return { vx: knock(e) };
     case EnemyState.Death:
       if (--e.ticks <= 0) e.state = EnemyState.Gone;
       return { vx: 0 };

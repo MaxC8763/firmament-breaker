@@ -279,6 +279,92 @@ describe('擊退的距離跟著攻擊走', () => {
   });
 });
 
+describe('打破霸體的硬直', () => {
+  const { armorHits, breakMs, breakStaggerMs } = ENEMIES.heavy;
+  const storm = multiHit(SUPER_D.storm).knockback;
+  /** 打破霸體；最後一下的擊退是 knockback */
+  const broken = (knockback?: number) => {
+    const h = newEnemy('heavy', 1000, DEATH_TICKS);
+    for (let i = 0; i < armorHits; i++) hurtEnemy(h, 1, true, knockback);
+    return h;
+  };
+  /** 硬直到結束：退了多遠、硬直幾個 tick */
+  const recoil = (e: EnemyLogic) => {
+    let moved = 0;
+    let n = 0;
+    do {
+      moved += tickEnemy(e, 3000).vx / TICK_HZ;
+      n++;
+    } while (e.state === EnemyState.Hurt);
+    return { moved, n };
+  };
+
+  test('打破霸體的那一擊硬直 1200 ms，之後在破甲期間被打照一般的 300 ms', () => {
+    const h = broken();
+    expect(ticks(breakStaggerMs)).toBe(72);
+    expect(recoil(h).n).toBe(72);
+    expect(armored(h.armor)).toBe(false);
+    hurtEnemy(h, 1);
+    expect(recoil(h).n).toBe(ticks(ENEMY.hurtMs));
+  });
+
+  test('長硬直中再被打不會縮短：取剩下的和一般硬直中較長的', () => {
+    for (const [left, want] of [[50, 50], [10, 18]]) {
+      const h = broken();
+      for (let t = 0; t < 72 - left; t++) tickEnemy(h, 3000);
+      hurtEnemy(h, 1);
+      expect(recoil(h).n).toBe(want);
+    }
+  });
+
+  test('擊退的距離和一般受擊一樣，在前 300 ms 退完，之後站在原地', () => {
+    expect(recoil(broken()).moved).toBeCloseTo(ENEMY.knockback, 0);
+    expect(recoil(broken(storm)).moved).toBeCloseTo(storm!, 0);
+    const h = broken();
+    for (let t = 0; t < ticks(ENEMY.hurtMs); t++) tickEnemy(h, 3000);
+    expect(tickEnemy(h, 3000).vx).toBe(0);
+    expect(h.state).toBe(EnemyState.Hurt);
+  });
+
+  test('靜止中打破霸體、之後又被打：解除後照樣硬直 1200 ms', () => {
+    const h = newEnemy('heavy', 1000, DEATH_TICKS);
+    tickEnemy(h, 3000, false, true);
+    for (let i = 0; i < armorHits + 3; i++) hurtEnemy(h, 1);
+    expect(h.state).toBe(EnemyState.Idle);
+    expect(recoil(h).n).toBe(72);
+  });
+
+  test('長硬直中被打倒：照一般受擊退完，打牠的攻擊都結束就能倒下', () => {
+    const h = broken();
+    const a = newAttack({ maxHits: 1, intervalTicks: Infinity, damage: ENEMIES.heavy.hp, mp: 5 });
+    strike(a, h, 0);
+    hurtEnemy(h, 1);
+    let moved = 0;
+    for (let t = 0; t < 60; t++) moved += tickEnemy(h, 3000).vx / TICK_HZ;
+    expect(moved).toBeCloseTo(ENEMY.knockback, 0);
+    expect(h.state).toBe(EnemyState.Dying);
+    a.ended = true;
+    tickEnemy(h, 3000);
+    expect(h.state).toBe(EnemyState.Death);
+  });
+
+  test('霸體在打破後 breakMs 回滿，和硬直多久無關', () => {
+    const h = broken();
+    for (let t = 1; t < ticks(breakMs); t++) tickEnemy(h, 3000);
+    expect(armored(h.armor)).toBe(false);
+    tickEnemy(h, 3000);
+    expect(armored(h.armor)).toBe(true);
+    expect(h.armor.left).toBe(armorHits);
+  });
+
+  test('每種雜兵的破甲硬直都不比破甲時間長；有霸體的，不比一般硬直短', () => {
+    for (const e of Object.values(ENEMIES)) {
+      expect(e.breakStaggerMs).toBeLessThanOrEqual(e.breakMs);
+      if (e.armorHits > 0) expect(e.breakStaggerMs).toBeGreaterThanOrEqual(ENEMY.hurtMs);
+    }
+  });
+});
+
 describe('必殺技的靜止', () => {
   test('靜止中邏輯不前進：不移動、砲手的射擊計時不走；解除後照常', () => {
     const g = newEnemy('grunt', 1000, DEATH_TICKS);

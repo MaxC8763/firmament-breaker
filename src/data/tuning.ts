@@ -225,14 +225,21 @@ export const ENEMY = {
   contactDamage: 50,
 };
 
-/** 各種雜兵的數值；chaseRange＝主角在水平這個距離內就追；armorHits＝霸體段數（0＝沒有霸體）、breakMs＝破甲多久 */
+/**
+ * 霸體看得到的樣子：貼圖外圍的實線外框粗 outlinePx；打破時整隻閃 flashMs，結束的那一刻外框消失、碎片飛出來。
+ * 外框、閃光、碎片與回復的光環都是同一個 color
+ */
+export const ARMOR_FX = { color: 0xffe45c, outlinePx: 3, flashMs: 150 };
+
+/** 各種雜兵的數值；chaseRange＝主角在水平這個距離內就追；armorHits＝霸體段數（0＝沒有霸體）、
+ * breakMs＝破甲多久、breakStaggerMs＝打破霸體的那一擊硬直多久（算在破甲時間裡，不能比它長） */
 export const ENEMIES = {
   /** A 小兵 */
-  grunt: { hp: 120, speed: 120, chaseRange: 600, armorHits: 0, breakMs: 0 },
+  grunt: { hp: 120, speed: 120, chaseRange: 600, armorHits: 0, breakMs: 0, breakStaggerMs: 0 },
   /** B 砲手：不動；主角在水平 range 內，每 intervalMs 朝主角那側水平射一發，彈丸從腳底前方 muzzleX、上方 muzzleY 出來 */
-  gunner: { hp: 120, armorHits: 0, breakMs: 0, range: 900, intervalMs: 2000, bulletSpeed: 500, bulletDamage: 60, muzzleX: 90, muzzleY: 110 },
+  gunner: { hp: 120, armorHits: 0, breakMs: 0, breakStaggerMs: 0, range: 900, intervalMs: 2000, bulletSpeed: 500, bulletDamage: 60, muzzleX: 90, muzzleY: 110 },
   /** C 重甲兵：主角在揮擊範圍內、距上次揮擊滿 swingEveryMs 才揮；揮擊的預備、判定、收招照 attack 動作的格 */
-  heavy: { hp: 360, speed: 60, chaseRange: 600, armorHits: 8, breakMs: 2500, swingEveryMs: 3000, swingDamage: 120 },
+  heavy: { hp: 360, speed: 60, chaseRange: 600, armorHits: 8, breakMs: 2500, breakStaggerMs: 1200, swingEveryMs: 3000, swingDamage: 120 },
 };
 
 export type EnemyKind = keyof typeof ENEMIES;
