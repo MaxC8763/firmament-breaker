@@ -44,3 +44,9 @@ assets/sfx/d_storm_hit_b1_01.ogg,,MaxC8763,All rights reserved,,,2026-12-15,asse
 assets/sfx/d_storm_hit_b1_02.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,暴風圈命中
 assets/sfx/d_storm_hit_b1_03.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,暴風圈命中
 assets/sfx/d_storm_hit_b1_04.ogg,,MaxC8763,All rights reserved,,,2026-12-15,assets/licenses/maxc8763.txt,no,暴風圈命中
+assets/backgrounds/forest_far.png,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,邂逅之森的遠景：樹冠、樹幹、草地，左右可重複
+assets/backgrounds/forest_mid.png,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,邂逅之森的中景：近處的樹幹與灌木，左右可重複
+assets/terrain/common_grass_ground.png,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,草地的地面：草皮連著土，左右可重複
+assets/terrain/common_grass_platform.png,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,草地的單向平台：寬 480 與 240 各一塊
+assets/props/common_door.png,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,出口的門：關、開
+assets/props/forest_props.png,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,邂逅之森的擺設：莓叢兩種、路標、倒木、石頭、蕨類

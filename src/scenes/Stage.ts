@@ -43,6 +43,8 @@ const ITEM_BOX = { x: -32, y: -88, w: 64, h: 88 };
  * platformBoard＝平台圖上半部那塊板子的高度（原圖 px），縮到平台的厚度
  */
 const BACKDROP = { farScale: 1.45, midScale: 0.7, groundScale: 1.5, platformBoard: 40 };
+/** 手繪那一套的大小：地面與平台的圖上方有突出的草，surface＝草皮上緣在圖上的 y；擺設的底部在每格由上往下 460 */
+const PAINTED = { groundScale: 0.7, groundSurface: 300, tuft: 11, platformScale: 0.4, platformSurface: 7, propScale: 0.45, propBase: 460 };
 
 /** 頭目的血條：畫面上方中央 */
 const BOSS_BAR = { y: 40, w: 800, h: 26 };
@@ -217,7 +219,7 @@ export class Stage extends Phaser.Scene {
   maxDeltaMs: number;
   /** ↓＋Z 往下穿時腳底的 y：腳底掉過平台的厚度之前，上緣在這個高度的平台都不擋 */
   private dropY: number | null;
-  private door: Phaser.GameObjects.Graphics;
+  private door: Phaser.GameObjects.Image;
   private doorHint: Phaser.GameObjects.Text;
   /** 門上次畫成開著還是關著；沒變就不重畫 */
   private doorShown: boolean | null;
@@ -291,7 +293,7 @@ export class Stage extends Phaser.Scene {
 
     const manifest: Manifest = this.cache.json.get('manifest');
     // 門畫在角色後面
-    this.door = this.add.graphics();
+    this.door = this.add.image(DOOR.x, GROUND_Y, 'common_door', 'closed').setOrigin(0.5, 1).setDisplaySize(DOOR.w, DOOR.h);
     this.doorHint = this.add
       .text(DOOR.x, GROUND_Y - DOOR.h - 56, '↑', { fontFamily: 'sans-serif', fontSize: '72px', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 8 })
       .setOrigin(0.5);
@@ -549,10 +551,7 @@ export class Stage extends Phaser.Scene {
   /** 門：關著是木門，開著是黑色的門洞，上面顯示「↑」 */
   private drawDoor(open: boolean) {
     this.doorShown = open;
-    const left = DOOR.x - DOOR.w / 2;
-    const top = GROUND_Y - DOOR.h;
-    this.door.clear().fillStyle(open ? 0x1b1b1b : 0x7a4a2a).fillRect(left, top, DOOR.w, DOOR.h);
-    this.door.lineStyle(8, 0x1b1b1b).strokeRect(left, top, DOOR.w, DOOR.h);
+    this.door.setFrame(open ? 'open' : 'closed');
     this.doorHint.setVisible(open);
   }
 
@@ -1024,21 +1023,35 @@ export class Stage extends Phaser.Scene {
    */
   private drawBackground(map: MapData) {
     const { width, height } = this.scale;
-    const { far, farTint, mid, midTint, ground } = map.theme;
+    const { far, farTint, mid, midTint, ground, painted } = map.theme;
     // 捲動係數 f 的圖層要涵蓋的寬度：畫面寬，加上鏡頭捲到底時這一層跟著移動的距離
     const span = (f: number) => width + (WORLD_WIDTH - width) * f;
     const imageHeight = (key: string) => this.textures.get(key).getSourceImage().height;
-    const back = this.add.tileSprite(0, 0, span(0.5), GROUND_Y, far).setOrigin(0).setScrollFactor(0.5).setTileScale(BACKDROP.farScale);
+    const back = this.add.tileSprite(0, 0, span(0.5), GROUND_Y, far).setOrigin(0).setScrollFactor(0.5).setTileScale(painted ? GROUND_Y / imageHeight(far) : BACKDROP.farScale);
     if (farTint !== undefined) back.setTint(farTint);
-    const midHeight = imageHeight(mid) * BACKDROP.midScale;
-    this.add.tileSprite(0, GROUND_Y - midHeight, span(0.75), midHeight, mid).setOrigin(0).setScrollFactor(0.75).setTileScale(BACKDROP.midScale).setTint(midTint);
+    const midScale = painted ? GROUND_Y / imageHeight(mid) : BACKDROP.midScale;
+    const midHeight = imageHeight(mid) * midScale;
+    this.add.tileSprite(0, GROUND_Y - midHeight, span(0.75), midHeight, mid).setOrigin(0).setScrollFactor(0.75).setTileScale(midScale).setTint(midTint ?? 0xffffff);
+
+    const g = this.add.graphics().fillStyle(WALL_COLOR);
+    g.fillRect(0, 0, WALL, GROUND_Y);
+    g.fillRect(WORLD_WIDTH - WALL, 0, WALL, GROUND_Y);
+    if (painted) {
+      const { groundScale, groundSurface, tuft, platformScale, platformSurface, propScale, propBase } = PAINTED;
+      for (const p of map.props ?? []) this.add.image(p.x, GROUND_Y, 'forest_props', p.kind).setOrigin(0.5, propBase / 512).setScale(propScale);
+      const above = tuft * groundScale;
+      this.add
+        .tileSprite(0, GROUND_Y - above, WORLD_WIDTH, height - GROUND_Y + above, `${ground}_ground`)
+        .setOrigin(0)
+        .setTileScale(groundScale)
+        .setTilePosition(0, groundSurface - tuft);
+      for (const p of map.platforms) this.add.image(p.x, p.top - platformSurface * platformScale, `${ground}_platform`, `${p.w}`).setOrigin(0).setScale(platformScale);
+      return;
+    }
 
     const top = imageHeight(`ground_top_${ground}`) * BACKDROP.groundScale;
     this.add.tileSprite(0, GROUND_Y, WORLD_WIDTH, top, `ground_top_${ground}`).setOrigin(0).setTileScale(BACKDROP.groundScale);
     this.add.tileSprite(0, GROUND_Y + top, WORLD_WIDTH, height - GROUND_Y - top, `ground_fill_${ground}`).setOrigin(0).setTileScale(BACKDROP.groundScale);
-    const g = this.add.graphics().fillStyle(WALL_COLOR);
-    g.fillRect(0, 0, WALL, GROUND_Y);
-    g.fillRect(WORLD_WIDTH - WALL, 0, WALL, GROUND_Y);
     for (const p of map.platforms) {
       this.add.tileSprite(p.x, p.top, p.w, PLATFORM_THICKNESS, `platform_${ground}`).setOrigin(0).setTileScale(PLATFORM_THICKNESS / BACKDROP.platformBoard);
     }
