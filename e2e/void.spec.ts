@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { ENEMIES } from '../src/data/tuning';
 import { shotPath } from './env';
-import { pressOnce, ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
+import { pressOnce, ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, watch, xxx } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
@@ -68,4 +69,63 @@ test('三種擬體的樣子，與打倒後的融化', async ({ page }) => {
   await page.keyboard.press('4');
   await shootWhen(page, "s.melts.length === 3 && s.melts[0].frame.endsWith('_01')", 'void-melt');
   await until(page, 's.melts.length === 0 && s.enemies.length === 0');
+});
+
+/** 往右放一次裂空刃、再出一次 XXX，回傳各自結束時主角的 x */
+async function dashThenCombo(page: Page) {
+  await game(page, 'placeHero(1200)');
+  await until(page, "s.hero.x === 1200 && s.hero.state === 'Idle'");
+  await pressOnce(page, '1', 's.hero.mp === 300');
+  await page.keyboard.press('c');
+  await until(page, "s.hero.x > 1210 && s.hero.move === null && s.hero.state === 'Idle'", 15_000);
+  const dash = (await state(page)).hero.x;
+  await game(page, 'placeHero(1200)');
+  await until(page, "s.hero.x === 1200 && s.hero.state === 'Idle'");
+  await xxx(page);
+  await until(page, "s.hero.move === null && s.hero.state === 'Idle'");
+  return [dash, (await state(page)).hero.x];
+}
+
+test('異空柱不擋路：裂空刃的落點、X 連段往前走多遠，有沒有柱子都一樣；碰到不受傷', async ({ page }) => {
+  await arena(page);
+  const without = await dashThenCombo(page);
+  // 站在裂空刃沒有障礙時的落點上
+  await game(page, `spawn('void_pillar', ${Math.round(without[0])})`);
+  const withPillar = await dashThenCombo(page);
+  expect(withPillar[0]).toBeCloseTo(without[0], 0);
+  expect(withPillar[1]).toBeCloseTo(without[1], 0);
+  await game(page, `placeHero(${Math.round(without[0])})`);
+  const { tick } = await state(page);
+  await until(page, `s.tick > ${tick + 30}`);
+  expect(await state(page)).toMatchObject({ hero: { hp: 1000 }, contactHits: 0 });
+});
+
+test('異空柱：打一半換受損的圖、打碎前門不開；碎掉之後消失', async ({ page }) => {
+  await arena(page);
+  await pressOnce(page, '3', 's.hero.invincible');
+  await game(page, "spawn('void_pillar', 1340)");
+  await until(page, 's.enemies.length === 1 && !s.doorOpen');
+  await shootWhen(page, "s.enemies[0].frame.includes('/idle/')", 'void-pillar');
+  await watch(page, 'const e = s.enemies[0]; if (!e) return; (r.states ??= {})[e.state] = true; (r.xs ??= {})[e.x] = true; if (e.hp > 0 && s.doorOpen) r.early = true;');
+  for (let i = 0; i < 12 && !(await state(page)).enemies[0].frame.includes('/hurt/'); i++) {
+    const { hp } = (await state(page)).enemies[0];
+    await page.keyboard.press('x');
+    await until(page, `s.enemies[0].hp < ${hp}`);
+    await until(page, "s.hero.move === null && s.hero.state === 'Idle'");
+    await game(page, 'placeHero(1200)');
+    await until(page, 's.hero.x === 1200');
+  }
+  const half = (await state(page)).enemies[0];
+  expect(half.hp).toBeLessThanOrEqual(ENEMIES.void_pillar.hp / 2);
+  const r = await rec(page);
+  expect(Object.keys(r.states)).toEqual(['Idle']);
+  expect(Object.keys(r.xs)).toHaveLength(1);
+  expect(r.early).toBeUndefined();
+  expect((await state(page)).mpFromHits).toBeGreaterThan(0);
+
+  await shootWhen(page, "s.enemies[0].flash === null && s.enemies[0].frame.includes('/hurt/')", 'void-pillar-damaged');
+  await page.keyboard.press('4');
+  await shootWhen(page, "s.enemies[0].frame.endsWith('death_00')", 'void-pillar-break');
+  await until(page, 's.enemies.length === 0 && s.doorOpen');
+  expect((await state(page)).sounds.void_pillar_break).toHaveLength(1);
 });

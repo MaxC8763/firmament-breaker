@@ -47,6 +47,10 @@
       "body":    { "type": "rect", "x": -100, "y": -170, "w": 200, "h": 170 },
       "hurtbox": { "type": "rect", "x": -112, "y": -188, "w": 224, "h": 188 }
     },
+    "void_pillar": {
+      "body":    { "type": "rect", "x": -70, "y": -350, "w": 140, "h": 350 },
+      "hurtbox": { "type": "rect", "x": -76, "y": -370, "w": 152, "h": 370 }
+    },
     "rabbit_chief": {
       "body":    { "type": "rect", "x": -90, "y": -216, "w": 180, "h": 216 },
       "hurtbox": { "type": "rect", "x": -112, "y": -238, "w": 230, "h": 238 },

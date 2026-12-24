@@ -5,6 +5,7 @@ import type { ArtFrame, ArtGroup } from '../data/manifest';
 import { ENEMIES, ENEMY, FOREST, GROUND_Y, TICK_HZ, ticks, type EnemyKind, type FoeSfx } from '../data/tuning';
 import { airborne, dizzy, forestAttacking, forestFrame, forestHit, isForest, tickForest, type ForestMove } from './forestLogic';
 import { frameAt } from './heroLogic';
+import { isPillar } from './pillarLogic';
 
 export enum EnemyState {
   Idle,
@@ -118,6 +119,11 @@ export const melts = (e: EnemyLogic) => e.mimic;
  */
 export function hurtEnemy(e: EnemyLogic, dir: number, damaged = true, knockback: number = ENEMY.knockback): void {
   if (e.state === EnemyState.Death || e.state === EnemyState.Gone) return;
+  // 柱子不硬直、不被擊退：只有打碎時才有反應
+  if (isPillar(e)) {
+    if (!e.dying) return;
+    knockback = 0;
+  }
   let hurtTicks = ticks(ENEMY.hurtMs);
   if (!e.dying) {
     const { breakMs, breakStaggerMs } = ENEMIES[e.kind];
@@ -140,8 +146,8 @@ function stagger(e: EnemyLogic, vx: number, hurtTicks: number) {
 /** 這個 tick 的擊退速度；退完是 0 */
 const knock = (e: EnemyLogic) => (e.knockTicks-- > 0 ? e.knockVx : 0);
 
-/** 硬直中與待死亡的雜兵不造成碰撞傷害；霸體中被打不會硬直，所以照樣有碰撞傷害 */
-export const enemyHarmful = (e: EnemyLogic) => e.state === EnemyState.Idle || e.state === EnemyState.Walk || e.state === EnemyState.Attack;
+/** 硬直中與待死亡的雜兵、異空柱不造成碰撞傷害；霸體中被打不會硬直，所以照樣有碰撞傷害 */
+export const enemyHarmful = (e: EnemyLogic) => !isPillar(e) && (e.state === EnemyState.Idle || e.state === EnemyState.Walk || e.state === EnemyState.Attack);
 
 /** 出招中顯示哪一格；不在出招是 undefined */
 export const attackFrame = (e: EnemyLogic): ArtFrame | undefined => {
@@ -190,7 +196,7 @@ export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false, fro
         }
         e.state = EnemyState.Death;
         e.ticks = e.deathTicks;
-        return { vx: 0 };
+        return isPillar(e) ? { vx: 0, sfx: 'void_pillar_break' } : { vx: 0 };
       }
       return { vx: knock(e) };
     case EnemyState.Death:
@@ -201,6 +207,7 @@ export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false, fro
     case EnemyState.Attack:
       return isForest(e.kind) ? forestAttacking(e, heroX - e.x) : attacking(e);
   }
+  if (isPillar(e)) return { vx: 0 };
   const dx = heroX - e.x;
   if (isForest(e.kind)) return tickForest(e, dx, heroInReach);
   switch (e.kind) {

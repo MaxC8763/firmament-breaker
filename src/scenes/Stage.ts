@@ -16,6 +16,7 @@ import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
 import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/enemyLogic';
 import { spitBall } from '../entities/forestLogic';
+import { isPillar } from '../entities/pillarLogic';
 import { Hero } from '../entities/Hero';
 import { activeFrame, casting, cutinProgress, eatItem, HeroState, hurtHero, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
 import { noButtons, type Button, type InputFrame } from '../input/input';
@@ -535,16 +536,16 @@ export class Stage extends Phaser.Scene {
     }
   }
 
-  /** 裂空刃從目前的位置往 dir 能突進多遠：不能穿牆、可以穿過敵人，終點不壓在敵人的 body 上 */
+  /** 裂空刃從目前的位置往 dir 能突進多遠：不能穿牆、可以穿過敵人，終點不壓在敵人的 body 上（異空柱不擋路，不算） */
   private dashReach(dir: 1 | -1) {
     const x = this.hero.x;
-    const bodies = this.enemies.filter((e) => e.logic.state !== EnemyState.Death).map((e) => ({ left: e.body.left, right: e.body.right }));
+    const bodies = this.enemies.filter((e) => e.logic.state !== EnemyState.Death && !isPillar(e.logic)).map((e) => ({ left: e.body.left, right: e.body.right }));
     const end = resolveDash({ x, dir, distance: DASH.distance, body: hitboxes.body }, bodies, this.bounds, DASH.gap);
     return Math.abs(end - x);
   }
 
   /**
-   * X 出招期間的周遭：主角的 hurtbox；會擋主角的敵人（待死亡的不會再造成碰撞傷害，不算；硬直中的照算），速度是上一個 tick 交給物理的；
+   * X 出招期間的周遭：主角的 hurtbox；會擋主角的敵人（待死亡的不會再造成碰撞傷害、異空柱不擋路，都不算；硬直中的照算），速度是上一個 tick 交給物理的；
    * 往後最多能退多少（世界邊界，站著時再看腳下的平台）
    */
   private xSpace(): XSpace {
@@ -552,7 +553,7 @@ export class Stage extends Phaser.Scene {
     const footY = hero.body.blocked.down ? hero.body.bottom : null;
     return {
       hero: this.heroHurtbox(),
-      enemies: this.enemies.filter((e) => !e.logic.dying).map((e) => ({ id: e.id, box: e.hurtbox(), vx: e.body.velocity.x })),
+      enemies: this.enemies.filter((e) => !e.logic.dying && !isPillar(e.logic)).map((e) => ({ id: e.id, box: e.hurtbox(), vx: e.body.velocity.x })),
       backRoom: backRoom({ x: hero.x, facing: hero.logic.facing, footY, body: hitboxes.body }, this.bounds, this.map.platforms),
     };
   }

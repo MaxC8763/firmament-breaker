@@ -6,6 +6,7 @@ import type { Manifest } from '../data/manifest';
 import { ARMOR_FX, ENEMIES, ENEMY, GRAVITY, GROUND_Y, ticks, type EnemyKind } from '../data/tuning';
 import type { Stage } from '../scenes/Stage';
 import { airborne, attackAction, bounceLift, hopView, hurtRect, starTicks } from './forestLogic';
+import { isPillar, pillarAction } from './pillarLogic';
 import { attackFrame, EnemyState, holdTicks, newEnemy, skinOf, tickEnemy, type EnemyLogic } from './enemyLogic';
 
 /** 各狀態播哪個動作：動畫鍵是 enemies/<哪一組圖>/<動作> */
@@ -23,6 +24,8 @@ const ACTION: Record<EnemyState, string> = {
 const OUTLINE_COPIES = 12;
 /** 趴倒時在頭上打轉的星星：幾顆、繞的橢圓（相對腳底，x 往面向的前方）、幾個 tick 繞一圈 */
 const STARS = { count: 3, x: 52, y: -205, rx: 96, ry: 24, turn: 54 };
+/** 異空柱打碎之後，殘根在最後這段時間淡出 */
+const STUMP_FADE_MS = 300;
 /** 打破霸體時飛出幾片碎片 */
 const SHARDS = 24;
 
@@ -154,7 +157,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     else {
       this.anims.resume();
       // 出招與小跳的格由邏輯指定，其他動作照動畫播
-      const action = this.logic.state === EnemyState.Attack ? attackAction(this.logic) : ACTION[this.logic.state];
+      const idlePillar = isPillar(this.logic) && this.logic.state === EnemyState.Idle;
+      const action = idlePillar ? pillarAction(this.logic) : this.logic.state === EnemyState.Attack ? attackAction(this.logic) : ACTION[this.logic.state];
       const key = `enemies/${skinOf(this.logic)}/${action}`;
       const file = hop ? this.moveFiles[hop.frame] : attackFrame(this.logic)?.file;
       if (file) {
@@ -165,6 +169,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
         this.play(key, true);
       }
     }
+    if (isPillar(this.logic) && this.logic.state === EnemyState.Death) this.setAlpha(Math.min(1, this.logic.ticks / ticks(STUMP_FADE_MS)));
     const flash = this.flashColor;
     if (flash !== null) this.setTint(flash).setTintMode(Phaser.TintModes.FILL);
     else this.clearTint();
