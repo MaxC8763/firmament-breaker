@@ -1,0 +1,30 @@
+{
+  "canvas": [
+    128,
+    128
+  ],
+  "pivot": [
+    64,
+    64
+  ],
+  "scale": 2,
+  "fps": 12,
+  "loop": false,
+  "frames": [
+    {
+      "file": "splash_00",
+      "hold": 1,
+      "grounded": false
+    },
+    {
+      "file": "splash_01",
+      "hold": 1,
+      "grounded": false
+    },
+    {
+      "file": "splash_02",
+      "hold": 1,
+      "grounded": false
+    }
+  ]
+}

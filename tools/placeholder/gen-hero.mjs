@@ -618,6 +618,13 @@ const SPIT = A([
 const acidSVG = (k) =>
   `<ellipse cx="64" cy="64" rx="${k ? 25 : 23}" ry="${k ? 22 : 24}" fill="${VENOM_COL.acid}" stroke="${COL.line}" stroke-width="3.5"/>` +
   `<ellipse cx="55" cy="54" rx="7" ry="5" fill="#ffffff"/><circle cx="${k ? 72 : 69}" cy="${k ? 66 : 73}" r="5" fill="${VENOM_COL.acidDark}"/><circle cx="${k ? 58 : 77}" cy="${k ? 75 : 62}" r="3" fill="${VENOM_COL.acidDark}"/>`;
+/** 濺開 3 格：皇冠狀水花、往兩側散開、剩幾滴；地面在 pivot 下方 22（球的半高） */
+const drops = (list) => group(list.map(([x, y, rx, ry = rx]) => ellipse([64 + x, 86 - ry + y], rx, ry)), OUTLINE, VENOM_COL.acid);
+const SPLASH = [
+  group([shape('M 26,86 Q 22,66 16,58 Q 34,62 40,70 Q 42,52 38,40 Q 54,52 58,66 Q 62,46 68,34 Q 72,52 74,66 Q 84,54 94,44 Q 88,62 88,72 Q 98,64 112,60 Q 102,70 102,86 Z')], OUTLINE, VENOM_COL.acid),
+  drops([[-46, -14, 7], [-26, -26, 6], [24, -28, 7], [46, -12, 8], [0, 0, 34, 5]]),
+  drops([[-44, 0, 8, 4], [-14, 0, 6, 3], [16, 0, 9, 4], [46, 0, 6, 3]]),
+];
 
 const ENEMIES = {
   poison_slime: { C: SLIME, svg: (pose) => jellySVG(VENOM_BODY, pose), actions: { ...JELLY_BASE, attack: SPIT } },
@@ -826,6 +833,11 @@ async function main() {
   await putJson('enemies/poison_slime/bullet/meta.json', {
     canvas: [128, 128], pivot: [64, 64], scale: SCALE, fps: FPS, loop: true,
     frames: [0, 1].map((k) => ({ file: `bullet_${id2(k)}`, hold: 2, grounded: false })),
+  });
+  for (const [k, svg] of SPLASH.entries()) await put(`enemies/poison_slime/splash/splash_${id2(k)}.png`, await toPng(svgDoc(128, 128, svg)));
+  await putJson('enemies/poison_slime/splash/meta.json', {
+    canvas: [128, 128], pivot: [64, 64], scale: SCALE, fps: FPS, loop: false,
+    frames: SPLASH.map((_, k) => ({ file: `splash_${id2(k)}`, hold: 1, grounded: false })),
   });
   for (const kind of ['hp', 'mp']) {
     await put(`items/${kind}/${kind}_00.png`, await renderGrounded(ITEM, itemSVG(kind), `items/${kind}`));

@@ -201,3 +201,52 @@ test('毒液史萊姆：鼓起臉頰 → 酸液球拋物線落在主角站的地
   await shootWhen(page, "s.enemies[0].frame.endsWith('attack_01')", 'forest-poison-windup');
   await shootWhen(page, 's.bullets[0]?.y < s.groundY - 315', 'forest-poison-ball');
 });
+
+test('酸液球碰到地面就在那裡濺開消失，濺開不造成傷害', async ({ page }) => {
+  await arena(page);
+  await watch(page, `
+    r.low = Math.max(r.low ?? 0, ...s.bullets.map((b) => b.y));
+    if (s.bullets.length && !r.moved) { r.moved = true; window.__game.placeHero(700); }
+    if (s.splashes.length && !r.splash) { r.splash = s.splashes[0]; r.frozen = true; window.__game.pause(); }
+  `);
+  await game(page, "spawn('poison_slime', 1700)");
+  await untilRec(page, 'r.frozen');
+  await shoot(page, { path: shotPath('forest-poison-splash') });
+  const r = await rec(page);
+  expect(Math.abs(r.splash.x - 1200)).toBeLessThanOrEqual(2);
+  expect(r.low + 22).toBeLessThanOrEqual(900.01);
+  // 主角站到濺開的地方也沒事
+  await game(page, 'placeHero(1200)');
+  await resumeGame(page);
+  await until(page, 's.splashes.length === 0');
+  expect((await state(page)).hero.hp).toBe(1000);
+});
+
+test('D 把酸液球反射回去：沿原路飛回，打倒毒液史萊姆，不回 MP', async ({ page }) => {
+  await arena(page);
+  await pressOnce(page, '3', 's.hero.invincible');
+  await page.keyboard.press('ArrowRight');
+  await watch(page, `
+    const b = s.bullets[0];
+    if (r.hit || !s.enemies[0]) return;
+    if (!r.pressed && b && b.y > 600 && Math.abs(b.x - s.hero.x) < 260) {
+      r.pressed = true;
+      for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { key: 'd', code: 'KeyD', keyCode: 68 }));
+    }
+    if (b?.reflected) {
+      r.reflected ??= s.mpFromHits;
+      r.top = Math.min(r.top ?? Infinity, b.y);
+      if (b.y < 640 && !r.frozen) { r.frozen = true; window.__game.pause(); }
+    }
+    if (r.reflected !== undefined && s.enemies[0].hp <= 0) r.hit = { hp: s.enemies[0].hp, mp: s.mpFromHits };
+  `);
+  await pressOnce(page, '1', 's.hero.mp === 300');
+  await game(page, "spawn('poison_slime', 1700)");
+  await untilRec(page, 'r.frozen');
+  await shoot(page, { path: shotPath('forest-poison-reflect') });
+  await resumeGame(page);
+  await untilRec(page, 'r.hit');
+  const r = await rec(page);
+  expect(r.top).toBeLessThan(620);
+  expect(r.hit).toEqual({ hp: 0, mp: r.reflected });
+});

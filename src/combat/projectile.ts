@@ -30,9 +30,10 @@ export function lob(dx: number, drop: number, peak: number, n: number): { vx: nu
   return { vx: dx / n, vy: -Math.sqrt(2 * g * peak), g };
 }
 
-/** 反射：速度反向、改成主角陣營，用新的攻擊實例打敵人（傷害照原本、不回 MP、每個敵人 1 段） */
+/** 反射：速度反向（拋物線會沿原路飛回出手的位置）、改成主角陣營，用新的攻擊實例打敵人（傷害照原本、不回 MP、每個敵人 1 段） */
 export function reflect(p: Projectile): void {
   p.vx = -p.vx;
+  if (p.vy) p.vy = -p.vy;
   p.attack = newAttack({ maxHits: 1, intervalTicks: Infinity, damage: p.damage, mp: 0 });
 }
 
@@ -57,8 +58,13 @@ export function stepProjectile(
     p.vy = vy + g;
   }
   const box = toWorld(shape, p.x, p.y, Math.sign(p.vx) || 1);
-  // 0.01：落地的那個 tick 算出來會差一點點浮點誤差
-  if (box.left <= bounds.left || box.right >= bounds.right || box.bottom >= (bounds.bottom ?? Infinity) - 0.01) return 'wall';
+  if (box.left <= bounds.left || box.right >= bounds.right) return 'wall';
+  // 落地：一個 tick 可能走二十幾 px，貼回地面上才不會陷進去；0.01 是浮點誤差
+  const sunk = box.bottom - (bounds.bottom ?? Infinity);
+  if (sunk >= -0.01) {
+    p.y -= sunk;
+    return 'wall';
+  }
   if (p.attack) return 'fly';
   if (mirrors.some((a) => touches(a, box))) {
     reflect(p);

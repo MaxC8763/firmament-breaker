@@ -94,6 +94,8 @@ export interface GameState {
   mpFromHits: number;
   /** 飛行中的彈丸（中心）；reflected＝被主角反射、改成主角陣營 */
   bullets: { x: number; y: number; reflected: boolean }[];
+  /** 正在播的酸液球濺開特效 */
+  splashes: { x: number; y: number }[];
   /** 旋風刀的暴風圈（中心）；hits＝它對同一個敵人最多造成了幾段傷害 */
   storms: { x: number; y: number; hits: number }[];
   /**
@@ -382,6 +384,9 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         })),
         items: scene.items.map((i) => ({ kind: i.kind, x: i.sprite.x, y: i.sprite.y })),
         mpFromHits,
+        splashes: scene.children.list
+          .filter((o) => o instanceof Phaser.GameObjects.Sprite && o.anims.getName() === 'enemies/poison_slime/splash')
+          .map((o) => ({ x: (o as Phaser.GameObjects.Sprite).x, y: (o as Phaser.GameObjects.Sprite).y })),
         bullets: scene.bullets.map((b) => ({ x: b.p.x, y: b.p.y, reflected: b.p.attack !== undefined })),
         storms: scene.storms.map((s) => ({ x: s.sprite.x, y: s.sprite.y, hits: Math.max(0, ...[...s.attack.contacts.values()].map((c) => c.count)) })),
         beams: scene.beams.map((b) => ({

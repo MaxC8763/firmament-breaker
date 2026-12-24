@@ -911,6 +911,8 @@ export class Stage extends Phaser.Scene {
       const result = stepProjectile(p, hitboxes.enemies[b.kind].bullet, bounds, heroBox, cuts, this.frozen, mirrors);
       if (result === 'reflect') {
         sprite.setFlipX(p.vx < 0).setTint(REFLECTED_TINT);
+        // 酸液球本來就偏黃，乘上顏色看不出差別：改成整顆填滿
+        if (b.kind === 'poison_slime') sprite.setTintMode(Phaser.TintModes.FILL);
         this.sfx('reflect');
       }
       const hit = p.attack ? this.targets().find((e) => overlaps(this.bulletBox(b), e.hurtbox())) : undefined;
@@ -922,8 +924,15 @@ export class Stage extends Phaser.Scene {
       }
       if (p.attack) p.attack.ended = true;
       sprite.destroy();
+      if (result === 'wall' && b.kind === 'poison_slime') this.splash(p);
       return false;
     });
+  }
+
+  /** 酸液球在碰到的地方濺開：只是畫面，不造成傷害 */
+  private splash({ x, y }: Projectile) {
+    const s = this.add.sprite(x, y, 'foes').play('enemies/poison_slime/splash');
+    s.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => s.destroy());
   }
 
   bulletBox({ p, kind }: Bullet): Box {
