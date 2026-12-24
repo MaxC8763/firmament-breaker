@@ -79,13 +79,16 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     if (this.logic.frozen) this.anims.pause();
     else {
       this.anims.resume();
-      // 出招的格由邏輯指定，其他動作循環播放
+      // 出招的格由邏輯指定，其他動作照動畫播
       const key = `enemies/${this.logic.kind}/${ACTION[this.logic.state]}`;
       const frame = attackFrame(this.logic);
       if (frame) {
         this.anims.stop();
         this.setFrame(`${key}/${frame.file}`);
-      } else this.play(key, true);
+      } else if (this.anims.isPlaying || this.anims.currentAnim?.key !== key || this.anims.currentAnim.repeat !== 0) {
+        // 只播一次的動作（受擊）播完就停在最後一張；play 不擋的話會從頭重播
+        this.play(key, true);
+      }
     }
     if (this.flashTicks > 0) this.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     else this.clearTint();
