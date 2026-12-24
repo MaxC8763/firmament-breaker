@@ -10,7 +10,7 @@ import { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { cutinProgress, heroView, HeroState, phaseOf, type Attack, type XMoveStats } from '../entities/heroLogic';
 import { CREDITS_KEY } from '../scenes/Pause';
-import { CUTIN_TEXTURE, FLASH_FRAME, HIT_EVENT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
+import { CUTIN_TEXTURE, FLASH_FRAME, HIT_EVENT, MUSIC, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
 import { installStageSelect, STAGE_SELECT_KEY } from './StageSelect';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
@@ -151,6 +151,8 @@ export interface GameState {
   /** 頭目戰：狀態、血條上的名字（沒有血條是空字串）、目前左右能走到哪 */
   fight: { state: string; name: string } | null;
   bounds: { left: number; right: number };
+  /** 開著的音樂：檔名 → 播放中或暫停、播到第幾秒 */
+  music: Record<string, { state: 'playing' | 'paused' | null; seek: number }>;
   /** 畫面正在震動 */
   shaking: boolean;
 }
@@ -431,6 +433,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         stageSelect: scene.registry.get(STAGE_SELECT_KEY) ?? null,
         sounds,
         wind: windState(scene.sound.getAll('storm')),
+        music: Object.fromEntries(MUSIC.flatMap((key) => scene.sound.getAll(key).filter((s) => !s.pendingRemove).map((s) => [key, { state: windState([s]), seek: (s as Phaser.Sound.WebAudioSound).seek }]))),
         beamWind: windState(scene.sound.getAll('a_beam_wind_b')),
         xMove: hero.logic.attack?.xm ? { action: hero.logic.attack.move, phase: phaseOf(hero.logic), ...hero.logic.attack.xm, modes: [...hero.logic.attack.xm.modes] } : null,
         xMoveLog: [...xMoveLog],

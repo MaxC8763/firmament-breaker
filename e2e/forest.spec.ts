@@ -220,7 +220,12 @@ test('酸液球碰到地面就在那裡濺開消失，濺開不造成傷害', as
   await game(page, 'placeHero(1200)');
   await resumeGame(page);
   await until(page, 's.splashes.length === 0');
-  expect((await state(page)).hero.hp).toBe(1000);
+  const { hero, sounds } = await state(page);
+  expect(hero.hp).toBe(1000);
+  // 吐球與濺開各有自己的聲音，不借用砲手的
+  expect(sounds.slime_spit).toHaveLength(1);
+  expect(sounds.slime_land).toHaveLength(1);
+  expect(sounds.gunner_shot).toBeUndefined();
 });
 
 test('D 把酸液球反射回去：沿原路飛回，打倒毒液史萊姆，不回 MP', async ({ page }) => {
@@ -276,6 +281,7 @@ test('角兔頭目長衝刺：刨地 → 壓低身體衝到牆 → 暈住，這�
     if (!e || r.done) return;
     if (/charge_0[23]$/.test(e.frame)) { r.min = Math.min(r.min ?? Infinity, e.x); r.dash = true; if (s.hero.hp < 1000) r.hp ??= s.hero.hp; }
     if (s.shaking) r.shake ??= e.frame;
+    r.sounds = Object.fromEntries(Object.entries(s.sounds).filter(([k]) => k.startsWith('large_')).map(([k, t]) => [k, t.length]));
     if (e.dazed) (r.stars ??= new Set()).add(e.frame);
     if (r.stars) r.starFrames = [...r.stars];
     if (e.frame.endsWith('charge_05')) r.back = e.x;
@@ -293,6 +299,8 @@ test('角兔頭目長衝刺：刨地 → 壓低身體衝到牆 → 暈住，這�
   // 撞牆時畫面震動；坐倒的那一張往回彈 90、頭上有星星，恢復行動就消失
   expect(r.shake).toMatch(/charge_04$/);
   expect(r.back).toBeCloseTo(114 + 90, 0);
+  // 衝出去是風聲，撞牆是撞擊聲
+  expect(r.sounds).toEqual({ large_monster_dash: 1, large_monster_impact: 1 });
   expect(r.starFrames).toEqual(['enemies/rabbit_chief/charge/charge_05']);
 
   await pressOnce(page, '3', 's.hero.invincible');
@@ -398,4 +406,34 @@ test('頭目戰死亡：從第 3 張開始的回到入口，從頭目前面開�
   await game(page, 'setHp(1)');
   await until(page, "s.hero.state === 'Dead'");
   await until(page, "s.fight.state === 'waiting' && s.hero.x === 240 && s.enemies.length === 4");
+});
+
+test('音樂：換地圖接著播、暫停時停住、重來時恢復；開戰換成頭目的音樂，打倒或死亡後換回來；測試關沒有音樂', async ({ page }) => {
+  const forest = "s.music.sunbeam_dash?.state === 'playing' && !s.music.horn_rush";
+  const chief = "s.music.horn_rush?.state === 'playing' && !s.music.sunbeam_dash";
+  await ready(page, '?stage=forest-1');
+  await until(page, `${forest} && s.music.sunbeam_dash.seek > 1`);
+  await game(page, 'enter(1)');
+  await until(page, 's.map === 1');
+  const { music } = await state(page);
+  expect(music.sunbeam_dash.seek).toBeGreaterThan(1);
+
+  await page.keyboard.press('Escape');
+  await until(page, "s.paused && s.music.sunbeam_dash.state === 'paused'");
+  // 從關卡開頭重來
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('z');
+  await until(page, `s.map === 0 && !s.paused && ${forest}`);
+
+  await startFight(page);
+  await until(page, chief);
+  await game(page, 'setHp(1)');
+  await until(page, `s.fight.state === 'waiting' && ${forest}`);
+  await game(page, 'placeHero(2250)');
+  await until(page, chief);
+  await pressOnce(page, '4', "s.fight.state === 'over'");
+  await until(page, forest);
+
+  await ready(page);
+  expect((await state(page)).music).toEqual({});
 });

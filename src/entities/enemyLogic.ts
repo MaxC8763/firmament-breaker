@@ -2,7 +2,7 @@
 import { armorDamage, armored, newArmor, tickArmor, type Armor } from '../combat/armor';
 import { canDie, newTarget, type Target } from '../combat/attack';
 import type { ArtFrame, ArtGroup } from '../data/manifest';
-import { ENEMIES, ENEMY, FOREST, GROUND_Y, TICK_HZ, ticks, type EnemyKind } from '../data/tuning';
+import { ENEMIES, ENEMY, FOREST, GROUND_Y, TICK_HZ, ticks, type EnemyKind, type FoeSfx } from '../data/tuning';
 import { airborne, dizzy, forestAttacking, forestFrame, forestHit, isForest, tickForest, type ForestMove } from './forestLogic';
 import { frameAt } from './heroLogic';
 
@@ -64,12 +64,13 @@ export interface EnemyLogic extends Target {
   pendingHurt: { vx: number; ticks: number } | null;
 }
 
-/** 一個 tick 的結果：水平速度；vy＝這個 tick 起跳的垂直速度（沒給就照重力）；shoot＝這個 tick 該生成彈丸（砲手到了發射格、毒液史萊姆吐球）；wall＝長衝刺在這個 tick 撞牆 */
+/** 一個 tick 的結果：水平速度；vy＝這個 tick 起跳的垂直速度（沒給就照重力）；shoot＝這個 tick 該生成彈丸（砲手到了發射格、毒液史萊姆吐球）；wall＝長衝刺在這個 tick 撞牆；sfx＝這個 tick 要播的音效 */
 export interface EnemyOutput {
   vx: number;
   vy?: number;
   shoot?: boolean;
   wall?: boolean;
+  sfx?: FoeSfx;
 }
 
 export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?: ArtGroup, charge?: ArtGroup): EnemyLogic => ({

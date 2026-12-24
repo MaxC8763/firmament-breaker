@@ -142,24 +142,24 @@ export function forestAttacking(e: EnemyLogic, dx: number): EnemyOutput {
     // 吐球只是動作，傷害在球上：吐完直接收招
     if (a.type === 'spit') {
       enter('recovery', 0);
-      return { vx: 0, shoot: true };
+      return { vx: 0, shoot: true, sfx: a.sfx };
     }
     e.swingHit = false;
     if (a.type === 'charge') {
       enter('active', e.facing * a.speed);
       m.x = undefined;
-      return { vx: m.vx };
+      return { vx: m.vx, sfx: a.sfx };
     }
     const px = a.type === 'leap' && a.aim ? Math.min(Math.abs(dx), a.px) : a.px;
     enter('active', (e.facing * px * TICK_HZ) / activeTicks(a));
-    return a.type === 'leap' ? { vx: m.vx, vy: -launchSpeed(a.height, GRAVITY) } : { vx: m.vx };
+    return a.type === 'leap' ? { vx: m.vx, vy: -launchSpeed(a.height, GRAVITY), sfx: a.sfx } : { vx: m.vx, sfx: a.sfx };
   }
   // 長衝刺：一個 tick 走不到一半的路就是撞牆了
   const hitWall = m.x !== undefined && Math.abs(e.x - m.x) < Math.abs(m.vx) / TICK_HZ / 2;
   m.x = e.x;
   if (m.phase === 'active' && (a.type === 'leap' ? !airborne(e) : a.type === 'charge' ? hitWall : m.t >= activeTicks(a))) {
     enter('recovery', 0);
-    if (a.type === 'charge') return { vx: 0, wall: true };
+    if (a.type === 'charge') return { vx: 0, wall: true, sfx: a.wallSfx };
   } else if (m.phase === 'recovery' && m.t >= ticks(a.recoverMs)) {
     e.state = EnemyState.Idle;
     e.move = null;

@@ -489,6 +489,28 @@ test('頭目都有霸體，段數互不重複', () => {
   expect(new Set(hits).size).toBe(hits.length);
 });
 
+test('每一招在預備結束的那個 tick 給一次音效；長衝刺撞牆時再給一次撞擊聲', () => {
+  for (const [kind, spec] of Object.entries(FOREST) as [ForestKind, (typeof FOREST)[ForestKind]][]) {
+    for (const [i, a] of spec.attacks.entries()) {
+      const e = foe(kind);
+      const heroX = 1000 - (a.minRange ?? 100);
+      const log: { phase?: string; sfx: string }[] = [];
+      let was: string | undefined;
+      until(e, heroX, () => e.state === EnemyState.Attack);
+      expect(e.move?.i).toBe(i);
+      for (let t = 0; e.state === EnemyState.Attack && t < 1000; t++) {
+        const { sfx } = step(e, heroX, true);
+        if (sfx) log.push({ phase: `${was}>${phase(e)}`, sfx });
+        was = phase(e);
+      }
+      expect(log).toEqual([
+        { phase: a.type === 'spit' ? 'startup>recovery' : 'startup>active', sfx: a.sfx },
+        ...(a.type === 'charge' ? [{ phase: 'active>recovery', sfx: a.wallSfx }] : []),
+      ]);
+    }
+  }
+});
+
 test('每一種森林怪物的每一招，預備都不短於 400 ms', () => {
   for (const { attacks } of Object.values(FOREST)) for (const a of attacks) expect(a.windupMs).toBeGreaterThanOrEqual(400);
 });

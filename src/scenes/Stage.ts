@@ -10,8 +10,8 @@ import { hitVolume, mixTick, nextKey, type HitSound, type SfxVariants } from '..
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
-import { DOOR, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, STAGES, type Entry, type MapData } from '../data/maps';
-import { DASH, ENEMIES, FOREST, GROUND_Y, HERO, SFX_EVENTS, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, WORLD_WIDTH, ticks, type EnemyKind, type ForestKind, type SfxEvent } from '../data/tuning';
+import { DOOR, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, STAGES, type Entry, type MapData, type Music, type StageData } from '../data/maps';
+import { DASH, ENEMIES, FOREST, GROUND_Y, HERO, SFX_EVENTS, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, WORLD_WIDTH, ticks, type EnemyKind, type ForestKind, type FoeSfx, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
 import { contact, EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
@@ -31,6 +31,8 @@ type Bullet = { p: Projectile; kind: 'gunner' | 'poison_slime'; sprite: Phaser.G
 const REFLECTED_TINT = 0xffe14d;
 /** 跟著關卡停住、換場時清掉的音效：暴風圈的循環風聲、長條劍氣的風聲（其他音效都很短，照常播完） */
 const STAGE_SOUNDS = ['storm', ...SFX_EVENTS.a_beam_wind.keys];
+/** 所有的音樂：同時只播一首，換地圖、死亡重來時接著播 */
+export const MUSIC: readonly Music[] = ['sunbeam_dash', 'horn_rush'];
 
 /** 命中時播斬擊那一組音效的招式（裂空刃、旋風刀的斬擊照舊播 hit） */
 const SLASH_HIT_MOVES: readonly Move[] = ['x1', 'x2', 'x3', 'a_slash'];
@@ -128,7 +130,7 @@ export const FLASH_FRAME = 'effects/s_flash/s_flash_00';
 export const CUTIN_TEXTURE = 'cutin_canvas';
 
 /** 單獨一個檔的音效（assets/sfx/ 的檔名）：裂空刃與旋風刀的斬擊命中、飛劍刺中、暴風圈的風聲、技能與事件。有一組檔輪流播的見 SFX_EVENTS */
-export type Sfx = 'hit' | 'stab' | 'storm' | 'dash' | 'super' | 'armor_break' | 'armor_recover' | 'gunner_shot' | 'reflect' | 'pickup' | 'door';
+export type Sfx = FoeSfx | 'slime_land' | 'hit' | 'stab' | 'storm' | 'dash' | 'super' | 'armor_break' | 'armor_recover' | 'gunner_shot' | 'reflect' | 'pickup' | 'door';
 /** 音效管理器建立的音效（瀏覽器支援哪一種就是哪一種） */
 type GameSound = Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound | Phaser.Sound.NoAudioSound;
 
@@ -249,6 +251,11 @@ export class Stage extends Phaser.Scene {
     super('Stage');
   }
 
+  /** 這一關平常的音樂 */
+  private get stageMusic(): Music | undefined {
+    return (STAGES[this.entry.stage] as StageData).music;
+  }
+
   /** 現在這張小地圖的資料 */
   private get map(): MapData {
     return STAGES[this.entry.stage].maps[this.entry.map];
@@ -310,6 +317,7 @@ export class Stage extends Phaser.Scene {
     this.gate = this.add.graphics().fillStyle(WALL_COLOR).fillRect(map.arena?.left ?? 0, 0, WALL, GROUND_Y).setVisible(false);
     this.hero = new Hero(this, manifest);
     if (this.entry.boss) this.hero.setX(map.arena!.start - 100);
+    this.playMusic(this.stageMusic);
     this.hero.logic.hp = this.entry.hp;
     this.hero.logic.mp = this.entry.mp;
     this.hero.show();
@@ -360,9 +368,9 @@ export class Stage extends Phaser.Scene {
       this.scene.launch('Pause');
       this.scene.pause();
     });
-    // 風聲跟著關卡停住、繼續。不用 pauseAll：從暫停選單重來不會有 RESUME，其他音效會一直停著
+    // 風聲與音樂跟著關卡停住、繼續。不用 pauseAll：從暫停選單重來不會有 RESUME，其他音效會一直停著
     // 播完、被清掉的音效會在清單裡多留一幀，對它呼叫 pause、resume 會出錯，所以跳過
-    const stageSounds = () => STAGE_SOUNDS.flatMap((key) => this.sound.getAll(key)).filter((s) => !s.pendingRemove);
+    const stageSounds = () => [...STAGE_SOUNDS, ...MUSIC].flatMap((key) => this.sound.getAll(key)).filter((s) => !s.pendingRemove);
     const onPause = () => stageSounds().forEach((s) => s.pause());
     const onResume = () => {
       this.elapsed = 0;
@@ -450,6 +458,7 @@ export class Stage extends Phaser.Scene {
       const out = this.waitingBoss(e)
         ? e.step(e.x, false, this.frozen)
         : e.step(this.hero.x, this.enemyAttacks && (reach === null || overlaps(reach, heroBox)), this.frozen);
+      if (out.sfx) this.sfx(out.sfx);
       if (out.wall) this.cameras.main.shake(WALL_SHAKE.ms, WALL_SHAKE.intensity, true);
       return out.shoot && this.enemyAttacks;
     });
@@ -503,10 +512,12 @@ export class Stage extends Phaser.Scene {
         for (const { body } of [this.hero, ...this.enemies]) body.setBoundsRectangle();
         this.gate.setVisible(false);
         camera.startFollow(this.hero, false, 0.15, 0);
+        this.playMusic(this.stageMusic);
       }
       fight.state = 'over';
     } else if (fight.state === 'waiting' && this.hero.x >= arena.start) {
       fight.state = 'on';
+      this.playMusic(arena.music);
       this.bounds = { left: arena.left + WALL, right: WORLD_WIDTH - WALL };
       const rect = (left: number, right: number) => new Phaser.Geom.Rectangle(left, 0, right - left, GROUND_Y);
       const inside = rect(this.bounds.left, this.bounds.right);
@@ -799,6 +810,15 @@ export class Stage extends Phaser.Scene {
     return this.enemies.filter((e) => e.logic.state !== EnemyState.Death && e.logic.state !== EnemyState.Gone && !this.waitingBoss(e));
   }
 
+  /** 換成這首音樂，沒給就停掉。已經在播的接著播；停在暫停選單裡、從那裡重來的，在這裡恢復 */
+  private playMusic(key: Music | undefined) {
+    for (const other of MUSIC) if (other !== key) this.sound.removeByKey(other);
+    if (!key) return;
+    const now = this.sound.get(key);
+    if (!now) this.sound.add(key, { loop: true, volume: SOUND.musicGain }).play();
+    else if (now.isPaused) now.resume();
+  }
+
   /** 播單獨一個檔的音效 */
   sfx(key: Sfx) {
     this.playKey(key, 1);
@@ -955,7 +975,7 @@ export class Stage extends Phaser.Scene {
       ? spitBall(e.logic, this.hero.x)
       : { x: e.x + dir * muzzleX, y: e.y - muzzleY, vx: (dir * bulletSpeed) / TICK_HZ, damage: bulletDamage };
     this.bullets.push({ p, kind, sprite: this.add.sprite(p.x, p.y, 'foes').play(`enemies/${kind}/bullet`) });
-    this.sfx('gunner_shot');
+    if (kind === 'gunner') this.sfx('gunner_shot');
   }
 
   /**
@@ -1000,6 +1020,7 @@ export class Stage extends Phaser.Scene {
 
   /** 酸液球在碰到的地方濺開：只是畫面，不造成傷害 */
   private splash({ x, y }: Projectile) {
+    this.sfx('slime_land');
     const s = this.add.sprite(x, y, 'foes').play('enemies/poison_slime/splash');
     s.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => s.destroy());
   }

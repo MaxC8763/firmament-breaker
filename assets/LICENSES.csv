@@ -50,3 +50,11 @@ assets/terrain/common_grass_ground.png,,MaxC8763,All rights reserved,,,2026-12-2
 assets/terrain/common_grass_platform.png,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,草地的單向平台：寬 480 與 240 各一塊
 assets/props/common_door.png,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,出口的門：關、開
 assets/props/forest_props.png,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,邂逅之森的擺設：莓叢兩種、路標、倒木、石頭、蕨類
+assets/music/sunbeam_dash.mp3,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,邂逅之森的音樂（晴空疾走），整首循環
+assets/music/horn_rush.mp3,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,角兔頭目戰的音樂（尖角突擊），整首循環
+assets/sfx/slime_jump.wav,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,史萊姆、大史萊姆撲出去
+assets/sfx/slime_spit.wav,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,毒液史萊姆吐球
+assets/sfx/slime_land.wav,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,酸液球濺開
+assets/sfx/monster_dash.wav,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,角兔突刺的風聲；一般大小的怪物衝刺可共用
+assets/sfx/large_monster_dash.wav,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,角兔頭目突刺與長衝刺的風聲；大型怪物衝刺可共用
+assets/sfx/large_monster_impact.wav,,MaxC8763,All rights reserved,,,2026-12-24,assets/licenses/maxc8763.txt,no,角兔頭目撞牆；大型怪物撞牆、撞地可共用
