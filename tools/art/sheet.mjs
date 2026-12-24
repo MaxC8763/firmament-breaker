@@ -5,6 +5,7 @@
  *   --height  第 1 格的圖在遊戲裡的高度（1x）；整張表用算出來的同一個縮放值
  *   --scale   直接指定縮放值：同一隻的其他動作表要用第一張印出來的值，大小才會一致
  *   --shift   整組往右移幾 px（1x，負的往左）：耳朵、尾巴很長時重心會偏，用它把身體移回中間
+ *   --as-drawn 左右照格子裡畫的位置擺，不對齊重心：甩頭這種腳不動、只有上半身動的動作用，腳才不會滑
  *
  * 動作表是 3 欄 × 2 列，由左到右、由上到下。每個動作幾格、檔名、畫布與 pivot 都照 art/placeholder/ 的 meta.json。
  * 透明底直接用，不透明的把四角的純色當底色去掉。貼地的格：最下緣對齊 pivot 的高度、重心對齊 pivot 的左右；
@@ -67,7 +68,7 @@ function centerX(data, width, height) {
   return sum / n;
 }
 
-export async function cutSheet({ file, to, actions, height, scale, shift = 0, outDir, placeholderDir }) {
+export async function cutSheet({ file, to, actions, height, scale, shift = 0, asDrawn = false, outDir, placeholderDir }) {
   const out = path.resolve(outDir);
   if (/[\\/]art[\\/]export([\\/]|$)/i.test(out)) throw new Error(`拒絕輸出到 ${out}：art/export 是手繪圖的資料夾`);
   if (!scale === !height) throw new Error('--height 和 --scale 要給其中一個');
@@ -107,7 +108,7 @@ export async function cutSheet({ file, to, actions, height, scale, shift = 0, ou
     const { name, grounded, meta } = frames[i];
     const [w, h] = meta.canvas.map((v) => v * meta.scale);
     const [px, py] = meta.pivot.map((v) => v * meta.scale);
-    const wanted = Math.round(px + shift * meta.scale - (grounded ? centerX(cell, cw, ch) : cw / 2) * s);
+    const wanted = Math.round(px + shift * meta.scale - (grounded && !asDrawn ? centerX(cell, cw, ch) : cw / 2) * s);
     const [min, max] = [Math.ceil(-bounds[0] * s), Math.floor(w - bounds[2] * s)];
     const left = min > max ? wanted : Math.min(max, Math.max(min, wanted));
     const top = Math.round(py - (grounded ? bounds[3] : ch / 2) * s);
@@ -131,7 +132,7 @@ export async function cutSheet({ file, to, actions, height, scale, shift = 0, ou
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { values: v, positionals } = parseArgs({
     allowPositionals: true,
-    options: { to: { type: 'string' }, actions: { type: 'string' }, height: { type: 'string' }, scale: { type: 'string' }, shift: { type: 'string' }, out: { type: 'string' } },
+    options: { to: { type: 'string' }, actions: { type: 'string' }, height: { type: 'string' }, scale: { type: 'string' }, shift: { type: 'string' }, 'as-drawn': { type: 'boolean' }, out: { type: 'string' } },
   });
   if (positionals.length !== 1 || !v.to || !v.actions || !v.out) {
     console.error('用法：npm run art:sheet -- <動作表.png> --to enemies/slime --actions idle,move --height 100 --out <資料夾>');
@@ -140,7 +141,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     const { scale, files } = await cutSheet({
       file: positionals[0], to: v.to, actions: v.actions.split(','), outDir: v.out, placeholderDir: 'art/placeholder',
-      height: v.height && Number(v.height), scale: v.scale && Number(v.scale), shift: Number(v.shift ?? 0),
+      height: v.height && Number(v.height), scale: v.scale && Number(v.scale), shift: Number(v.shift ?? 0), asDrawn: v['as-drawn'],
     });
     console.log(`切出 ${files.length} 張 → ${path.resolve(v.out)}；縮放值 ${scale}（同一隻的其他動作表用 --scale 帶同一個值）`);
   } catch (e) {
