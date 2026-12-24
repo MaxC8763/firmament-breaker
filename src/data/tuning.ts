@@ -178,7 +178,7 @@ export const SLASH = {
 export const SOUND = { hitGapMs: 80, windFadeMs: 150, musicGain: 0.6 };
 
 /** 森林怪物出招的音效（assets/sfx/ 的檔名） */
-export type FoeSfx = 'slime_jump' | 'slime_spit' | 'monster_dash' | 'large_monster_dash' | 'large_monster_impact' | 'giant_slime_body_slam';
+export type FoeSfx = 'slime_jump' | 'slime_spit' | 'monster_dash' | 'large_monster_dash' | 'large_monster_impact' | 'giant_slime_body_slam' | 'rabbit_chief_paw';
 
 /** 有自己一組音效的事件 */
 export type SfxEvent = 'swing' | 'slash_hit' | 'hero_hurt' | 'a_beam_wind' | 'a_beam_cut' | 'd_storm_hit';
@@ -248,9 +248,10 @@ export type ForestAttack = { minRange?: number; range: number; everyMs: number; 
   | { type: 'dash'; px: number; ms: number }
   /**
    * 長衝刺：貼地用 speed（px/s）一路衝到牆，撞牆後暈 recoverMs，暈的時候碰到不受傷。
-   * bounce＝坐倒的那一張（長衝刺的最後一張）開始時，在 ms 內往回彈 px，圖離地最高 height；wallSfx＝撞牆的音效
+   * bounce＝坐倒的那一張（長衝刺的最後一張）開始時，在 ms 內往回彈 px，圖離地最高 height；
+   * pawSfx＝預備時換到刨下去那一格的音效，wallSfx＝撞牆的音效
    */
-  | { type: 'charge'; speed: number; wallSfx: FoeSfx; bounce: { px: number; ms: number; height: number } }
+  | { type: 'charge'; speed: number; pawSfx: FoeSfx; wallSfx: FoeSfx; bounce: { px: number; ms: number; height: number } }
   /** 吐球：拋物線飛 flyMs，落在主角的位置、至少 minPx 遠，最高點在出手點上方 peak；出手點在腳底前方 muzzleX、上方 muzzleY。damage 是球的傷害 */
   | { type: 'spit'; flyMs: number; peak: number; minPx: number; muzzleX: number; muzzleY: number }
 );
@@ -309,7 +310,7 @@ export const FOREST: Record<ForestKind, ForestFoe> = {
     wakeMs: 1000,
     attacks: [
       { type: 'dash', range: 260, everyMs: 2000, windupMs: 400, recoverMs: 500, damage: 80, sfx: 'large_monster_dash', px: 240, ms: 300 },
-      { type: 'charge', minRange: 400, range: 2000, everyMs: 4000, windupMs: 800, recoverMs: 1500, damage: 150, sfx: 'large_monster_dash', speed: 900, wallSfx: 'large_monster_impact', bounce: { px: 90, ms: 250, height: 24 } },
+      { type: 'charge', minRange: 400, range: 2000, everyMs: 4000, windupMs: 800, recoverMs: 1500, damage: 150, sfx: 'large_monster_dash', speed: 900, pawSfx: 'rabbit_chief_paw', wallSfx: 'large_monster_impact', bounce: { px: 90, ms: 250, height: 24 } },
     ],
   },
 };

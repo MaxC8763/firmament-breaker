@@ -51,7 +51,7 @@ describe('外部素材與授權清單', () => {
 
 describe('怪物的音效與音樂', () => {
   test('森林怪物每一招的音效在 assets/sfx/ 都有檔案', () => {
-    const keys = Object.values(FOREST).flatMap((f) => f.attacks.flatMap((a) => [a.sfx, ...(a.type === 'charge' ? [a.wallSfx] : []), ...(a.landSfx ? [a.landSfx] : [])]));
+    const keys = Object.values(FOREST).flatMap((f) => f.attacks.flatMap((a) => [a.sfx, ...(a.type === 'charge' ? [a.pawSfx, a.wallSfx] : []), ...(a.landSfx ? [a.landSfx] : [])]));
     expect(keys).not.toContain(undefined);
     for (const key of keys) expect(existsSync(path.join(ASSETS, 'sfx', `${key}.wav`)), key).toBe(true);
   });

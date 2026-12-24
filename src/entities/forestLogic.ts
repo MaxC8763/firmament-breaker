@@ -152,6 +152,7 @@ export function forestAttacking(e: EnemyLogic, dx: number): EnemyOutput {
   const m = e.move!;
   const { attacks, gapMs = 0 } = specOf(e);
   const a = attacks[m.i];
+  const shown = forestFrame(e);
   m.t++;
   const enter = (phase: ForestMove['phase'], vx: number) => {
     m.phase = phase;
@@ -175,6 +176,8 @@ export function forestAttacking(e: EnemyLogic, dx: number): EnemyOutput {
     enter('active', (e.facing * px * TICK_HZ) / activeTicks(a));
     return a.type === 'leap' ? { vx: m.vx, vy: -launchSpeed(a.height, GRAVITY), sfx: a.sfx } : { vx: m.vx, sfx: a.sfx };
   }
+  // 刨地：聲音跟著刨下去的那一格
+  if (a.type === 'charge' && m.phase === 'startup' && forestFrame(e) !== shown) return { vx: 0, sfx: a.pawSfx };
   // 長衝刺：一個 tick 走不到一半的路就是撞牆了
   const hitWall = m.x !== undefined && Math.abs(e.x - m.x) < Math.abs(m.vx) / TICK_HZ / 2;
   m.x = e.x;
