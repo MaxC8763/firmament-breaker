@@ -5,7 +5,7 @@
   ],
   "pivot": [
     64,
-    64
+    86
   ],
   "scale": 2,
   "fps": 12,
@@ -14,17 +14,17 @@
     {
       "file": "splash_00",
       "hold": 1,
-      "grounded": false
+      "grounded": true
     },
     {
       "file": "splash_01",
       "hold": 1,
-      "grounded": false
+      "grounded": true
     },
     {
       "file": "splash_02",
       "hold": 1,
-      "grounded": false
+      "grounded": true
     }
   ]
 }

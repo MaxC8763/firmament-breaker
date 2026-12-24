@@ -847,9 +847,10 @@ async function main() {
     frames: [0, 1].map((k) => ({ file: `bullet_${id2(k)}`, hold: 2, grounded: false })),
   });
   for (const [k, svg] of SPLASH.entries()) await put(`enemies/poison_slime/splash/splash_${id2(k)}.png`, await toPng(svgDoc(128, 128, svg)));
+  // 貼地：地面在畫布中心（球心）下方 22
   await putJson('enemies/poison_slime/splash/meta.json', {
-    canvas: [128, 128], pivot: [64, 64], scale: SCALE, fps: FPS, loop: false,
-    frames: SPLASH.map((_, k) => ({ file: `splash_${id2(k)}`, hold: 1, grounded: false })),
+    canvas: [128, 128], pivot: [64, 86], scale: SCALE, fps: FPS, loop: false,
+    frames: SPLASH.map((_, k) => ({ file: `splash_${id2(k)}`, hold: 1, grounded: true })),
   });
   for (const kind of ['hp', 'mp']) {
     await put(`items/${kind}/${kind}_00.png`, await renderGrounded(ITEM, itemSVG(kind), `items/${kind}`));

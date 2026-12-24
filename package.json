@@ -17,7 +17,8 @@
     "art": "node tools/art/pipeline.mjs",
     "art:watch": "node tools/art/watch.mjs",
     "art:align": "node tools/align/server.mjs",
-    "art:beam": "node tools/a_beam/bake.mjs"
+    "art:beam": "node tools/a_beam/bake.mjs",
+    "art:sheet": "node tools/art/sheet.mjs"
   },
   "dependencies": {
     "phaser": "4.2.1"
