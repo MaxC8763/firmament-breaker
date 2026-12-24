@@ -4,9 +4,9 @@ import { shotPath } from './env';
 // 各支瀏覽器測試共用的函式。遊戲邏輯是固定 tick，幀率低只是一幀補跑幾個 tick：一律等狀態變了再做下一步，不用固定秒數等。
 // 機器很忙時，Playwright 的每個指令都可能慢到錯過只持續幾百毫秒的狀態，所以短暫的事件交給網頁裡的 watch 每幀記錄。
 
-/** 等遊戲起來，之後不算繪：軟體算繪太慢，會拖慢遊戲的時間。要看畫面時用 shoot */
-export async function ready(page: Page) {
-  await page.goto('/');
+/** 進 query 指定的關卡（沒給就是測試關），等遊戲起來，之後不算繪：軟體算繪太慢，會拖慢遊戲的時間。要看畫面時用 shoot */
+export async function ready(page: Page, query = '?stage=test') {
+  await page.goto(`/${query}`);
   await page.waitForFunction(() => document.body.dataset.game === 'ready', null, { timeout: 60_000 });
   await page.evaluate(() => (window as any).__game.render(false));
 }

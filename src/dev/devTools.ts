@@ -11,6 +11,7 @@ import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { cutinProgress, heroView, HeroState, phaseOf, type Attack, type XMoveStats } from '../entities/heroLogic';
 import { CREDITS_KEY } from '../scenes/Pause';
 import { CUTIN_TEXTURE, FLASH_FRAME, HIT_EVENT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
+import { installStageSelect, STAGE_SELECT_KEY } from './StageSelect';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
 const COLOR = { hurtbox: 0x2f7bff, attack: 0xff3040, wave: 0xff9a1f, enemyAttack: 0x9b30ff, cross: 0xe0218a };
@@ -128,6 +129,8 @@ export interface GameState {
   paused: boolean;
   /** 暫停選單的 Credits 開著時顯示的每一行；沒開是 null */
   credits: string[] | null;
+  /** 選關清單開著時的項目與選到第幾項；沒開是 null */
+  stageSelect: { options: string[]; selected: number } | null;
   /** 這一局播過的音效：鍵 → 每次播放時的 tick */
   sounds: Record<string, number[]>;
   /** 暴風圈的風聲，看音效管理器裡實際的音效：有在播是 'playing'，都暫停中是 'paused'，沒有是 null */
@@ -183,6 +186,7 @@ function visibleBox(image: Phaser.GameObjects.Image): Box {
 }
 
 export function installDevTools(scene: Stage, manifest: Manifest) {
+  installStageSelect(scene);
   const hero = scene.hero;
   // 敵人與攻擊實例的編號：測試用來分辨是哪一隻、哪一次
   const ids = new WeakMap<object, number>();
@@ -405,6 +409,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         complete: scene.complete,
         paused: scene.scene.isPaused(),
         credits: scene.registry.get(CREDITS_KEY) ?? null,
+        stageSelect: scene.registry.get(STAGE_SELECT_KEY) ?? null,
         sounds,
         wind: windState(scene.sound.getAll('storm')),
         beamWind: windState(scene.sound.getAll('a_beam_wind_b')),
