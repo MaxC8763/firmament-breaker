@@ -15,6 +15,7 @@ import { DASH, ENEMIES, GROUND_Y, HERO, SFX_EVENTS, SOUND, SUPER, SUPER_A, SUPER
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
 import { contact, EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
+import { spitBall } from '../entities/forestLogic';
 import { Hero } from '../entities/Hero';
 import { activeFrame, casting, cutinProgress, eatItem, HeroState, hurtHero, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
 import { noButtons, type Button, type InputFrame } from '../input/input';
@@ -23,6 +24,9 @@ import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
 const HITBOXES = hitboxes as unknown as HitboxData;
 const { storm } = SUPER_D;
 const { beam } = SUPER_A;
+/** 彈丸；kind＝誰射的，決定圖與判定框 */
+type Bullet = { p: Projectile; kind: 'gunner' | 'poison_slime'; sprite: Phaser.GameObjects.Sprite };
+
 /** 被反射的彈丸染成主角陣營的顏色 */
 const REFLECTED_TINT = 0xffe14d;
 /** 跟著關卡停住、換場時清掉的音效：暴風圈的循環風聲、長條劍氣的風聲（其他音效都很短，照常播完） */
@@ -180,7 +184,7 @@ export class Stage extends Phaser.Scene {
   /** 這一局生成過幾道劍氣 */
   wavesSpawned: number;
   /** 飛行中的彈丸：敵方的，和被主角反射的 */
-  bullets: { p: Projectile; sprite: Phaser.GameObjects.Sprite }[];
+  bullets: Bullet[];
   storms: Storm[];
   /** 暴風圈的風聲：場上有暴風圈時循環播放的那一個 */
   private wind: GameSound | null;
@@ -873,17 +877,20 @@ export class Stage extends Phaser.Scene {
     this.wavesSpawned++;
   }
 
-  /** 砲手射擊動作的發射格：彈丸從腳底前方、上方出來，朝面向的方向水平飛 */
+  /** 砲手的彈丸從腳底前方、上方出來，朝面向的方向水平飛；毒液史萊姆的酸液球走拋物線 */
   private spawnBullet(e: Enemy) {
-    const { muzzleX, muzzleY, bulletSpeed } = ENEMIES.gunner;
+    const { muzzleX, muzzleY, bulletSpeed, bulletDamage } = ENEMIES.gunner;
     const dir = e.logic.facing;
-    const p: Projectile = { x: e.x + dir * muzzleX, y: e.y - muzzleY, vx: (dir * bulletSpeed) / TICK_HZ, damage: ENEMIES.gunner.bulletDamage };
-    this.bullets.push({ p, sprite: this.add.sprite(p.x, p.y, 'foes').play('enemies/gunner/bullet') });
+    const kind = e.logic.kind === 'poison_slime' ? 'poison_slime' : 'gunner';
+    const p: Projectile = kind === 'poison_slime'
+      ? spitBall(e.logic, this.hero.x)
+      : { x: e.x + dir * muzzleX, y: e.y - muzzleY, vx: (dir * bulletSpeed) / TICK_HZ, damage: bulletDamage };
+    this.bullets.push({ p, kind, sprite: this.add.sprite(p.x, p.y, 'foes').play(`enemies/${kind}/bullet`) });
     this.sfx('gunner_shot');
   }
 
   /**
-   * 彈丸往前飛，撞到地圖兩端的牆就消失。敵方的：旋風刀的斬擊（判定格）與暴風圈碰到就反射；主角其他的攻擊（斬擊判定格、劍氣）
+   * 彈丸往前飛，撞到地圖兩端的牆（酸液球還有地面）就消失。敵方的：旋風刀的斬擊（判定格）與暴風圈碰到就反射；主角其他的攻擊（斬擊判定格、劍氣）
    * 碰到就消除（不回 MP、不停頓，劍氣照樣往前飛）；打中主角照一般受擊、彈丸消失，主角無敵中就穿過去。
    * 被反射的：打中第一個敵人（1 段、不回 MP、不停頓）就消失，靜止中照樣飛
    */
@@ -898,18 +905,19 @@ export class Stage extends Phaser.Scene {
       ...(this.sword ? [this.swordBox(this.sword)] : []),
     ];
     const mirrors: Area[] = [...(slash && dSlash ? [slash] : []), ...this.storms.map((s) => this.stormArea(s))];
-    const bounds = { left: WALL, right: WORLD_WIDTH - WALL };
-    this.bullets = this.bullets.filter(({ p, sprite }) => {
-      const result = stepProjectile(p, hitboxes.enemies.gunner.bullet, bounds, heroBox, cuts, this.frozen, mirrors);
+    const bounds = { left: WALL, right: WORLD_WIDTH - WALL, bottom: GROUND_Y };
+    this.bullets = this.bullets.filter((b) => {
+      const { p, sprite } = b;
+      const result = stepProjectile(p, hitboxes.enemies[b.kind].bullet, bounds, heroBox, cuts, this.frozen, mirrors);
       if (result === 'reflect') {
         sprite.setFlipX(p.vx < 0).setTint(REFLECTED_TINT);
         this.sfx('reflect');
       }
-      const hit = p.attack ? this.targets().find((e) => overlaps(this.bulletBox(p), e.hurtbox())) : undefined;
+      const hit = p.attack ? this.targets().find((e) => overlaps(this.bulletBox(b), e.hurtbox())) : undefined;
       if (hit) this.strikeEnemy(p.attack!, hit, Math.sign(p.vx), 'hero_hurt');
       const gone = hit || result === 'wall' || result === 'cut' || (result === 'hero' && this.hurt(p.damage, Math.sign(p.vx)));
       if (!gone) {
-        sprite.x = p.x;
+        sprite.setPosition(p.x, p.y);
         return true;
       }
       if (p.attack) p.attack.ended = true;
@@ -918,8 +926,8 @@ export class Stage extends Phaser.Scene {
     });
   }
 
-  bulletBox(p: Projectile): Box {
-    return toWorld(hitboxes.enemies.gunner.bullet, p.x, p.y, Math.sign(p.vx) || 1);
+  bulletBox({ p, kind }: Bullet): Box {
+    return toWorld(hitboxes.enemies[kind].bullet, p.x, p.y, Math.sign(p.vx) || 1);
   }
 
   /** 劍氣等速往前飛，lifeMs 後消失 */

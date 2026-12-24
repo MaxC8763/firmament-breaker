@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'vitest';
 import { newAttack, strike } from '../combat/attack';
+import { toWorld } from '../combat/hitbox';
 import { MOVE_HIT } from '../combat/moves';
-import { ENEMY, FOREST, GRAVITY, GROUND_Y, TICK_HZ, ticks, type ForestKind } from '../data/tuning';
+import { stepProjectile } from '../combat/projectile';
+import hitboxes from '../data/hitboxes.json';
+import { ENEMY, FOREST, GRAVITY, GROUND_Y, HERO, TICK_HZ, ticks, type ForestKind } from '../data/tuning';
 import { contact, EnemyState, hurtEnemy, newEnemy, tickEnemy, type EnemyLogic } from './enemyLogic';
-import { hopView } from './forestLogic';
+import { hopView, spitBall } from './forestLogic';
 
 const DEATH_TICKS = 40;
 const foe = (kind: ForestKind, x = 1000) => newEnemy(kind, x, DEATH_TICKS);
@@ -246,6 +249,87 @@ describe('角兔的頂角突刺', () => {
       if (x === 'x1') expect(e.state).toBe(EnemyState.Hurt);
     }
     expect(e).toMatchObject({ hp: 0, state: EnemyState.Dying });
+  });
+});
+
+describe('毒液史萊姆的酸液球', () => {
+  const [spit] = FOREST.poison_slime.attacks;
+  if (spit.type !== 'spit') throw new Error('毒液史萊姆的攻擊是吐球');
+  const shape = hitboxes.enemies.poison_slime.bullet;
+  const bounds = { left: 24, right: 3816, bottom: GROUND_Y };
+  const heroBox = (x: number) => toWorld(hitboxes.hurtbox, x, GROUND_Y, 1);
+
+  /** 走到吐球的那個 tick，回傳球 */
+  function shot(heroX: number) {
+    const e = foe('poison_slime');
+    for (let i = 0; i < 1000; i++) if (step(e, heroX, true).shoot) return { e, ball: spitBall(e, heroX) };
+    throw new Error('沒有吐球');
+  }
+
+  test('靠近到 stopRange 就停下，範圍內照樣吐球', () => {
+    const { chaseRange, stopRange } = FOREST.poison_slime;
+    const e = foe('poison_slime');
+    for (let i = 0; i < 1000; i++) step(e, 1000 + chaseRange);
+    const gap = 1000 + chaseRange - e.x;
+    expect(gap).toBeLessThanOrEqual(stopRange!);
+    expect(gap).toBeGreaterThan(stopRange! - FOREST.poison_slime.hop.px - 1);
+    expect(e.state).toBe(EnemyState.Idle);
+  });
+
+  test('預備滿了吐一顆，收招後恢復行動；兩顆至少隔 everyMs', () => {
+    const e = foe('poison_slime');
+    const shots: number[] = [];
+    let start = -1;
+    for (let t = 0; shots.length < 2; t++) {
+      const out = step(e, 1400, true);
+      if (start < 0 && phase(e) === 'startup') start = t;
+      if (out.shoot) shots.push(t);
+      if (shots.length === 1 && t === shots[0] + ticks(spit.recoverMs)) expect(e.state).not.toBe(EnemyState.Attack);
+    }
+    expect(shots[0] - start).toBe(ticks(spit.windupMs));
+    expect(shots[1] - shots[0]).toBeGreaterThanOrEqual(ticks(spit.everyMs));
+  });
+
+  test('落在出手當下主角的水平位置；主角太近時至少飛 minPx', () => {
+    for (const heroX of [400, 1300, 1650]) {
+      const { ball } = shot(heroX);
+      while (stepProjectile(ball, shape, bounds, heroBox(0), []) === 'fly');
+      expect(Math.abs(ball.x - heroX)).toBeLessThanOrEqual(2);
+    }
+    const { e, ball } = shot(1030);
+    const from = ball.x;
+    expect(from).toBeGreaterThan(e.x);
+    while (stepProjectile(ball, shape, bounds, heroBox(0), []) === 'fly');
+    expect(ball.x - from).toBeCloseTo(spit.minPx, 0);
+  });
+
+  test('出手那一刻開始走路，往哪邊走球都打不中', () => {
+    // 再近就先撞到怪物本身
+    for (let gap = 180; gap <= spit.range; gap += 10)
+      for (const dir of [1, -1]) {
+        let x = 1000 + gap;
+        const { ball } = shot(x);
+        let result;
+        do {
+          x += (dir * HERO.walkSpeed) / TICK_HZ;
+          result = stepProjectile(ball, shape, bounds, heroBox(x), []);
+        } while (result === 'fly');
+        expect({ gap, dir, result }).toEqual({ gap, dir, result: 'wall' });
+      }
+  });
+
+  test('預備中被打就不吐；吐球的動作碰到主角只算一般的碰撞傷害', () => {
+    const e = foe('poison_slime');
+    until(e, 1400, () => phase(e) === 'startup');
+    expect(contact(e)).toEqual({ damage: ENEMY.contactDamage, attack: false });
+    hurtEnemy(e, -1);
+    for (let i = 0; i < ticks(spit.windupMs); i++) expect(step(e, 1400).shoot).toBeFalsy();
+  });
+
+  test('X1 打中一次就 HP 歸零', () => {
+    const e = foe('poison_slime');
+    strike(newAttack(MOVE_HIT.x1.spec), e, 0);
+    expect(e.hp).toBe(0);
   });
 });
 

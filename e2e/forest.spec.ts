@@ -184,3 +184,20 @@ test('角兔突刺：壓低預備 → 貼地衝過主角扣 80、只扣一次', 
   await shootWhen(page, "s.enemies[0].frame.endsWith('attack_01')", 'forest-rabbit-windup');
   await shootWhen(page, "s.enemies[0].frame.endsWith('attack_02')", 'forest-rabbit-stab');
 });
+
+test('毒液史萊姆：鼓起臉頰 → 酸液球拋物線落在主角站的地方，扣 60', async ({ page }) => {
+  await arena(page);
+  await watch(page, `
+    const b = s.bullets[0];
+    if (b) { r.top = Math.min(r.top ?? Infinity, b.y); r.first ??= b.y; }
+    if (s.hero.hp < 1000 && r.hp === undefined) { r.hp = s.hero.hp; r.contact = s.contactHits; r.left = s.bullets.length; }
+  `);
+  await game(page, "spawn('poison_slime', 1700)");
+  await untilRec(page, 'r.hp !== undefined');
+  const r = await rec(page);
+  expect(r).toMatchObject({ hp: 940, contact: 0, left: 0 });
+  expect(r.first - r.top).toBeGreaterThan(200);
+  await pressOnce(page, '3', 's.hero.invincible');
+  await shootWhen(page, "s.enemies[0].frame.endsWith('attack_01')", 'forest-poison-windup');
+  await shootWhen(page, 's.bullets[0]?.y < s.groundY - 315', 'forest-poison-ball');
+});

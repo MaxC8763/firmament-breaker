@@ -232,7 +232,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
       if (box) rect(box, COLOR.wave, true);
     }
     if (scene.sword) rect(scene.swordBox(scene.sword), COLOR.wave, true);
-    for (const b of scene.bullets) rect(scene.bulletBox(b.p), b.p.attack ? COLOR.wave : COLOR.enemyAttack, true);
+    for (const b of scene.bullets) rect(scene.bulletBox(b), b.p.attack ? COLOR.wave : COLOR.enemyAttack, true);
     for (const e of scene.enemies) if (swingActive(e.logic)) rect(e.attackBox()!, COLOR.enemyAttack, true);
     // 有霸體的雜兵頭上顯示「霸體 n／段數」，破甲時顯示剩幾秒
     for (const [e, t] of armorTexts) if (!scene.enemies.includes(e)) (t.destroy(), armorTexts.delete(e));

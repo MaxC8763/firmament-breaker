@@ -1,4 +1,6 @@
 // 森林怪物的決策：一彈一彈地前進，出招分成預備、攻擊、收招三段。受擊、霸體、死亡和其他雜兵共用 enemyLogic；不 import phaser，數值從 tuning 來
+import { lob, type Projectile } from '../combat/projectile';
+import hitboxes from '../data/hitboxes.json';
 import type { ArtFrame, ArtGroup } from '../data/manifest';
 import { FOREST, GRAVITY, GROUND_Y, TICK_HZ, ticks, type ForestAttack, type ForestKind } from '../data/tuning';
 import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyLogic';
@@ -44,7 +46,7 @@ export function hopView(e: EnemyLogic): { lift: number; frame: number } | null {
 export function tickForest(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyOutput {
   // 空中被打斷，硬直結束了還沒落地
   if (airborne(e)) return { vx: 0 };
-  const { chaseRange, hop, attacks } = specOf(e);
+  const { chaseRange, stopRange = 0, hop, attacks } = specOf(e);
   const n = hopTicks(hop);
   if (e.state !== EnemyState.Walk || e.hopT >= n) {
     e.hopT = 0;
@@ -56,7 +58,7 @@ export function tickForest(e: EnemyLogic, dx: number, mayAttack: boolean): Enemy
       e.cool[i] = ticks(attacks[i].everyMs);
       return { vx: 0 };
     }
-    e.state = dx !== 0 && Math.abs(dx) <= chaseRange ? EnemyState.Walk : EnemyState.Idle;
+    e.state = Math.abs(dx) > stopRange && Math.abs(dx) <= chaseRange ? EnemyState.Walk : EnemyState.Idle;
     if (e.state === EnemyState.Idle) return { vx: 0 };
   }
   const air = hopAir(e.hopT++, n);
@@ -78,7 +80,7 @@ function flightTicks(height: number): number {
 }
 
 /** 攻擊那一段幾個 tick */
-const activeTicks = (a: ForestAttack) => (a.type === 'leap' ? flightTicks(a.height) : ticks(a.ms));
+const activeTicks = (a: ForestAttack) => (a.type === 'leap' ? flightTicks(a.height) : a.type === 'dash' ? ticks(a.ms) : 0);
 
 /** 出招中的一個 tick。攻擊的方向在預備結束那一刻決定，之後不追蹤 */
 export function forestAttacking(e: EnemyLogic, dx: number): EnemyOutput {
@@ -92,17 +94,32 @@ export function forestAttacking(e: EnemyLogic, dx: number): EnemyOutput {
   };
   if (m.phase === 'startup' && m.t >= ticks(a.windupMs)) {
     if (dx) e.facing = dx > 0 ? 1 : -1;
+    // 吐球只是動作，傷害在球上：吐完直接收招
+    if (a.type === 'spit') {
+      enter('recovery', 0);
+      return { vx: 0, shoot: true };
+    }
     e.swingHit = false;
     const px = a.type === 'leap' && a.aim ? Math.min(Math.abs(dx), a.px) : a.px;
     enter('active', (e.facing * px * TICK_HZ) / activeTicks(a));
     return a.type === 'leap' ? { vx: m.vx, vy: -launchSpeed(a.height, GRAVITY) } : { vx: m.vx };
   }
-  if (m.phase === 'active' && (a.type === 'leap' ? !airborne(e) : m.t >= ticks(a.ms))) enter('recovery', 0);
+  if (m.phase === 'active' && (a.type === 'leap' ? !airborne(e) : m.t >= activeTicks(a))) enter('recovery', 0);
   else if (m.phase === 'recovery' && m.t >= ticks(a.recoverMs)) {
     e.state = EnemyState.Idle;
     e.move = null;
   }
   return { vx: m.vx };
+}
+
+/** 吐球的那個 tick 生成的球：瞄準主角當下的水平位置，之後不追蹤 */
+export function spitBall(e: EnemyLogic, heroX: number): Projectile {
+  const a = specOf(e).attacks.find((x) => x.type === 'spit')!;
+  const x = e.x + e.facing * a.muzzleX;
+  const y = GROUND_Y - a.muzzleY;
+  const { y: top, h } = hitboxes.enemies.poison_slime.bullet;
+  const dx = e.facing * Math.max(a.minPx, e.facing * (heroX - x));
+  return { x, y, damage: a.damage, ...lob(dx, a.muzzleY - (top + h), a.peak, ticks(a.flyMs)) };
 }
 
 /** 攻擊期間碰到主角的傷害；不在攻擊期間是 null */

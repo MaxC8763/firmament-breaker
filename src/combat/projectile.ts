@@ -2,21 +2,33 @@
 import { newAttack, type AttackInstance } from './attack';
 import { overlaps, toWorld, touches, type Area, type Box, type Rect } from './hitbox';
 
-/** 水平直線飛的彈丸：不受重力、穿過單向平台 */
+/** 彈丸：穿過單向平台。沒有 vy、g 的水平直線飛，有的走拋物線 */
 export interface Projectile {
   /** 中心（pivot）的世界座標 */
   x: number;
   y: number;
   /** 每個 tick 移動幾 px；正＝往右 */
   vx: number;
+  /** 每個 tick 往下移動幾 px、每個 tick 增加多少 */
+  vy?: number;
+  g?: number;
   /** 打中時的傷害 */
   damage: number;
   /** 被主角反射後的攻擊實例：有值就是主角陣營，打中第一個敵人就消失 */
   attack?: AttackInstance;
 }
 
-/** fly＝繼續飛；wall＝撞到地圖兩端的牆；reflect＝被反射；cut＝被主角的攻擊消除；hero＝碰到主角的 hurtbox */
+/** fly＝繼續飛；wall＝撞到地圖兩端的牆，或拋物線落到地面；reflect＝被反射；cut＝被主角的攻擊消除；hero＝碰到主角的 hurtbox */
 export type ProjectileResult = 'fly' | 'wall' | 'reflect' | 'cut' | 'hero';
+
+/**
+ * 拋物線的初速與重力：n 個 tick 後落在 dx 遠、比出手點低 drop 的地方，最高點在出手點上方 peak。
+ * 位移每個 tick 是 vy + g/2，和連續的拋物線在每個 tick 上完全重合
+ */
+export function lob(dx: number, drop: number, peak: number, n: number): { vx: number; vy: number; g: number } {
+  const g = (2 * (Math.sqrt(peak) + Math.sqrt(peak + drop)) ** 2) / n ** 2;
+  return { vx: dx / n, vy: -Math.sqrt(2 * g * peak), g };
+}
 
 /** 反射：速度反向、改成主角陣營，用新的攻擊實例打敵人（傷害照原本、不回 MP、每個敵人 1 段） */
 export function reflect(p: Projectile): void {
@@ -32,15 +44,21 @@ export function reflect(p: Projectile): void {
 export function stepProjectile(
   p: Projectile,
   shape: Omit<Rect, 'type'>,
-  bounds: { left: number; right: number },
+  bounds: { left: number; right: number; bottom?: number },
   hero: Box,
   cuts: Area[],
   frozen = false,
   mirrors: Area[] = [],
 ): ProjectileResult {
-  if (!frozen || p.attack) p.x += p.vx;
+  if (!frozen || p.attack) {
+    p.x += p.vx;
+    const { vy = 0, g = 0 } = p;
+    p.y += vy + g / 2;
+    p.vy = vy + g;
+  }
   const box = toWorld(shape, p.x, p.y, Math.sign(p.vx) || 1);
-  if (box.left <= bounds.left || box.right >= bounds.right) return 'wall';
+  // 0.01：落地的那個 tick 算出來會差一點點浮點誤差
+  if (box.left <= bounds.left || box.right >= bounds.right || box.bottom >= (bounds.bottom ?? Infinity) - 0.01) return 'wall';
   if (p.attack) return 'fly';
   if (mirrors.some((a) => touches(a, box))) {
     reflect(p);

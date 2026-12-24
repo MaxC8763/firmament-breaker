@@ -525,8 +525,9 @@ function wildEyes(eyes, at, k = 1) {
   return `<g transform="translate(${n(at[0])} ${n(at[1])}) scale(${n(k)})">${inner}</g>`;
 }
 
-/** 圓丘形的果凍：w＝半寬、h＝高、eye＝眼睛的大小、top＝頭頂的東西（原點在頭頂）；squash 壓扁時往兩側攤開 */
-function jellySVG({ w, h, color, shade, eye = h / 100, top = '' }, { squash = 1, lean = 0, eyes = 'open' }) {
+/** 圓丘形的果凍：w＝半寬、h＝高、eye＝眼睛的大小、top＝頭頂的東西（原點在頭頂）、mouth＝嘴巴（原點在嘴的位置，收到姿勢）；squash 壓扁時往兩側攤開 */
+function jellySVG({ w, h, color, shade, eye = h / 100, top = '', mouth }, pose) {
+  const { squash = 1, lean = 0, eyes = 'open' } = pose;
   const H = h * squash, W = w * (1 + (1 - squash) * 0.3);
   const dome = `M ${n(-W)},${n(-H * 0.16)} C ${n(-W)},${n(-H * 0.8)} ${n(-W * 0.6)},${n(-H)} 0,${n(-H)} C ${n(W * 0.6)},${n(-H)} ${n(W)},${n(-H * 0.8)} ${n(W)},${n(-H * 0.16)} ` +
     `Q ${n(W)},0 ${n(W * 0.8)},0 L ${n(-W * 0.8)},0 Q ${n(-W)},0 ${n(-W)},${n(-H * 0.16)} Z`;
@@ -535,7 +536,8 @@ function jellySVG({ w, h, color, shade, eye = h / 100, top = '' }, { squash = 1,
     inner: group([shape(dome)], OUTLINE, color) +
       `<ellipse cx="0" cy="${n(-H * 0.12)}" rx="${n(W * 0.78)}" ry="${n(H * 0.08)}" fill="${shade}"/>` +
       `<ellipse cx="${n(-W * 0.35)}" cy="${n(-H * 0.8)}" rx="${n(W * 0.2)}" ry="${n(H * 0.08)}" fill="#ffffff" fill-opacity="0.8"/>` +
-      `<g transform="translate(0 ${n(-H)})">${top}</g>` + wildEyes(eyes, [W * 0.32, -H * 0.5], eye * Math.max(0.6, squash)),
+      `<g transform="translate(0 ${n(-H)})">${top}</g>` + wildEyes(eyes, [W * 0.32, -H * 0.5], eye * Math.max(0.6, squash)) +
+      (mouth ? `<g transform="translate(${n(W * 0.4)} ${n(-H * 0.24)}) scale(1 ${n(squash)})">${mouth(pose)}</g>` : ''),
   };
 }
 
@@ -595,7 +597,30 @@ const RABBIT_ACTIONS = {
   death: A([F(2, { lean: -14, eyes: 'hurt', nod: -12 }), F(2, { squash: 0.6, head: [6, 8], eyes: 'dead' }), F(4, { squash: 0.45, head: [14, 2], nod: 14, eyes: 'dead' })]),
 };
 
+const VENOM_COL = { acid: '#b9dc3a', acidDark: '#8cae22' };
+const bubble = (x, y, r) => `<circle cx="${n(x)}" cy="${n(y)}" r="${r}" fill="${VENOM_COL.acid}" stroke="${COL.line}" stroke-width="3"/><circle cx="${n(x - r * 0.3)}" cy="${n(y - r * 0.35)}" r="${n(r * 0.25)}" fill="#ffffff"/>`;
+/** puff＝鼓起的臉頰；spit＝嘴巴張開、裡面是酸液 */
+const venomMouth = ({ puff, spit }) =>
+  (puff ? `<ellipse cx="2" cy="0" rx="26" ry="17" fill="#a878d8" stroke="${COL.line}" stroke-width="3"/>` : '') +
+  (spit ? `<ellipse cx="10" cy="0" rx="13" ry="12" fill="${VENOM_COL.acidDark}" stroke="${COL.line}" stroke-width="3.5"/>`
+    : strokeSVG('M -14,-2 Q 2,9 18,-4') + `<path d="M 13,0 q -6,11 0,13 q 6,-2 0,-13 Z" fill="${VENOM_COL.acid}" stroke="${COL.line}" stroke-width="2"/>`);
+const VENOM_BODY = {
+  w: 62, h: 92, color: '#9260c8', shade: '#6d42a0', eye: 0.9, mouth: venomMouth,
+  top: bubble(-26, 8, 10) + bubble(20, 5, 8) + bubble(-4, -4, 13),
+};
+/** 吐球：鼓起臉頰兩格 → 吐出、吐完 → 收招；球另外生成，所以沒有攻擊格 */
+const SPIT = A([
+  F(3, { squash: 1.05, puff: true }, { phase: S }), F(3, { squash: 1.15, lean: -8, puff: true }, { phase: S }),
+  F(3, { squash: 0.85, lean: 12, spit: true }, { phase: REC }), F(3, { squash: 0.8, lean: 6, spit: true }, { phase: REC }),
+  F(3, { squash: 0.9 }, { phase: REC }), F(3, {}, { phase: REC }),
+]);
+/** 酸液球：畫布 128×128、pivot 在中心；飛行兩格的泡泡換位置 */
+const acidSVG = (k) =>
+  `<ellipse cx="64" cy="64" rx="${k ? 25 : 23}" ry="${k ? 22 : 24}" fill="${VENOM_COL.acid}" stroke="${COL.line}" stroke-width="3.5"/>` +
+  `<ellipse cx="55" cy="54" rx="7" ry="5" fill="#ffffff"/><circle cx="${k ? 72 : 69}" cy="${k ? 66 : 73}" r="5" fill="${VENOM_COL.acidDark}"/><circle cx="${k ? 58 : 77}" cy="${k ? 75 : 62}" r="3" fill="${VENOM_COL.acidDark}"/>`;
+
 const ENEMIES = {
+  poison_slime: { C: SLIME, svg: (pose) => jellySVG(VENOM_BODY, pose), actions: { ...JELLY_BASE, attack: SPIT } },
   horned_rabbit: { C: SLIME, svg: rabbitSVG, actions: RABBIT_ACTIONS },
   big_slime: { C: BIG_SLIME, svg: (pose) => jellySVG(BIG_SLIME_BODY, pose), actions: { ...JELLY_BASE, attack: POUNCE } },
   slime: { C: SLIME, svg: (pose) => jellySVG(SLIME_BODY, pose), actions: { ...JELLY_BASE, attack: POUNCE } },
@@ -795,6 +820,11 @@ async function main() {
   for (const k of [0, 1]) await put(`enemies/gunner/bullet/bullet_${id2(k)}.png`, await toPng(svgDoc(64, 64, bulletSVG(k))));
   await putJson('enemies/gunner/bullet/meta.json', {
     canvas: [64, 64], pivot: [32, 32], scale: SCALE, fps: FPS, loop: true,
+    frames: [0, 1].map((k) => ({ file: `bullet_${id2(k)}`, hold: 2, grounded: false })),
+  });
+  for (const k of [0, 1]) await put(`enemies/poison_slime/bullet/bullet_${id2(k)}.png`, await toPng(svgDoc(128, 128, acidSVG(k))));
+  await putJson('enemies/poison_slime/bullet/meta.json', {
+    canvas: [128, 128], pivot: [64, 64], scale: SCALE, fps: FPS, loop: true,
     frames: [0, 1].map((k) => ({ file: `bullet_${id2(k)}`, hold: 2, grounded: false })),
   });
   for (const kind of ['hp', 'mp']) {

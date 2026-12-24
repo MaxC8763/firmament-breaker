@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { newTarget, strike } from './attack';
 import type { Box } from './hitbox';
-import { stepProjectile, type Projectile } from './projectile';
+import { lob, stepProjectile, type Projectile } from './projectile';
 
 const SHAPE = { x: -16, y: -16, w: 32, h: 32 };
 const BOUNDS = { left: 24, right: 3816 };
@@ -78,5 +78,31 @@ describe('反射', () => {
     expect(p.vx).toBe(10);
     p.x = 3790;
     expect(stepProjectile(p, SHAPE, BOUNDS, FAR, [])).toBe('wall');
+  });
+});
+
+describe('拋物線的球', () => {
+  const GROUND = { ...BOUNDS, bottom: 900 };
+  const FLY = 54;
+  const PEAK = 240;
+  /** 從離地 84 px 的地方丟到 dx 遠；球的半高 16，中心在 884 就碰到地面 */
+  const ball = (dx: number): Projectile => ({ x: 1000, y: 816, damage: 60, ...lob(dx, 68, PEAK, FLY) });
+
+  test('在指定的 tick 數剛好落在目標的水平位置，最高點照數值，不穿過地面', () => {
+    for (const dx of [-500, 120, 700]) {
+      const p = ball(dx);
+      let top = p.y;
+      let n = 0;
+      let result;
+      do {
+        result = stepProjectile(p, SHAPE, GROUND, FAR, []);
+        top = Math.min(top, p.y);
+        expect(p.y + 16).toBeLessThanOrEqual(900.01);
+        n++;
+      } while (result === 'fly');
+      expect({ n, result }).toEqual({ n: FLY, result: 'wall' });
+      expect(p.x).toBeCloseTo(1000 + dx, 5);
+      expect(Math.abs(816 - top - PEAK)).toBeLessThanOrEqual(1);
+    }
   });
 });

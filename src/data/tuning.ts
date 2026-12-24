@@ -240,12 +240,16 @@ export type ForestAttack = { range: number; everyMs: number; windupMs: number; r
   | { type: 'leap'; px: number; height: number; aim?: boolean }
   /** 突刺：貼地在 ms 內衝 px 遠 */
   | { type: 'dash'; px: number; ms: number }
+  /** 吐球：拋物線飛 flyMs，落在主角的位置、至少 minPx 遠，最高點在出手點上方 peak；出手點在腳底前方 muzzleX、上方 muzzleY。damage 是球的傷害 */
+  | { type: 'spit'; flyMs: number; peak: number; minPx: number; muzzleX: number; muzzleY: number }
 );
 /** 森林怪物的數值 */
 export interface ForestFoe {
   hp: number;
   /** 主角在水平這個距離內就靠近 */
   chaseRange: number;
+  /** 靠近到這個距離就停下；沒有就一直靠近 */
+  stopRange?: number;
   armorHits: number;
   breakMs: number;
   breakStaggerMs: number;
@@ -253,13 +257,19 @@ export interface ForestFoe {
   hop: { px: number; height: number; speed: number };
   attacks: ForestAttack[];
 }
-export type ForestKind = 'slime' | 'horned_rabbit' | 'big_slime';
+export type ForestKind = 'slime' | 'poison_slime' | 'horned_rabbit' | 'big_slime';
 export const FOREST: Record<ForestKind, ForestFoe> = {
   /** 史萊姆：X 斬擊一下就倒 */
   slime: {
     hp: 40, chaseRange: 600, armorHits: 0, breakMs: 0, breakStaggerMs: 0,
     hop: { px: 60, height: 20, speed: 80 },
     attacks: [{ type: 'leap', range: 240, everyMs: 2000, windupMs: 500, recoverMs: 500, damage: 50, px: 240, height: 120 }],
+  },
+  /** 毒液史萊姆：保持距離，吐拋物線的酸液球。peak 再低，主角在最遠處朝牠走就會被球擦到頭 */
+  poison_slime: {
+    hp: 40, chaseRange: 900, stopRange: 500, armorHits: 0, breakMs: 0, breakStaggerMs: 0,
+    hop: { px: 45, height: 20, speed: 60 },
+    attacks: [{ type: 'spit', range: 700, everyMs: 2500, windupMs: 600, recoverMs: 400, damage: 60, flyMs: 900, peak: 260, minPx: 120, muzzleX: 40, muzzleY: 80 }],
   },
   /** 角兔：跑得快，壓低身體用角突刺 */
   horned_rabbit: {

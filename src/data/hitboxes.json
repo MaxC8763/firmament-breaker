@@ -34,6 +34,11 @@
       "body":    { "type": "rect", "x": -52, "y": -84, "w": 104, "h": 84 },
       "hurtbox": { "type": "rect", "x": -58, "y": -94, "w": 116, "h": 94 }
     },
+    "poison_slime": {
+      "body":    { "type": "rect", "x": -52, "y": -84, "w": 104, "h": 84 },
+      "hurtbox": { "type": "rect", "x": -58, "y": -94, "w": 116, "h": 94 },
+      "bullet":  { "type": "rect", "x": -22, "y": -22, "w": 44, "h": 44 }
+    },
     "horned_rabbit": {
       "body":    { "type": "rect", "x": -50, "y": -120, "w": 100, "h": 120 },
       "hurtbox": { "type": "rect", "x": -62, "y": -132, "w": 128, "h": 132 }

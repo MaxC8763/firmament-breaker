@@ -60,7 +60,7 @@ export interface EnemyLogic extends Target {
   pendingHurt: { vx: number; ticks: number } | null;
 }
 
-/** 一個 tick 的結果：水平速度；vy＝這個 tick 起跳的垂直速度（沒給就照重力）；shoot＝砲手這個 tick 到了發射格，該生成彈丸 */
+/** 一個 tick 的結果：水平速度；vy＝這個 tick 起跳的垂直速度（沒給就照重力）；shoot＝這個 tick 該生成彈丸（砲手到了發射格、毒液史萊姆吐球） */
 export interface EnemyOutput {
   vx: number;
   vy?: number;
