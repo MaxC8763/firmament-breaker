@@ -525,9 +525,9 @@ function wildEyes(eyes, at, k = 1) {
   return `<g transform="translate(${n(at[0])} ${n(at[1])}) scale(${n(k)})">${inner}</g>`;
 }
 
-/** 圓丘形的果凍：w＝半寬、h＝高；squash 壓扁時往兩側攤開 */
-function jellySVG({ w, h, color, shade }, { squash = 1, lean = 0, eyes = 'open' }) {
-  const H = h * squash, W = w * (1 + (1 - squash) * 0.3), k = h / 100;
+/** 圓丘形的果凍：w＝半寬、h＝高、eye＝眼睛的大小、top＝頭頂的東西（原點在頭頂）；squash 壓扁時往兩側攤開 */
+function jellySVG({ w, h, color, shade, eye = h / 100, top = '' }, { squash = 1, lean = 0, eyes = 'open' }) {
+  const H = h * squash, W = w * (1 + (1 - squash) * 0.3);
   const dome = `M ${n(-W)},${n(-H * 0.16)} C ${n(-W)},${n(-H * 0.8)} ${n(-W * 0.6)},${n(-H)} 0,${n(-H)} C ${n(W * 0.6)},${n(-H)} ${n(W)},${n(-H * 0.8)} ${n(W)},${n(-H * 0.16)} ` +
     `Q ${n(W)},0 ${n(W * 0.8)},0 L ${n(-W * 0.8)},0 Q ${n(-W)},0 ${n(-W)},${n(-H * 0.16)} Z`;
   return {
@@ -535,7 +535,7 @@ function jellySVG({ w, h, color, shade }, { squash = 1, lean = 0, eyes = 'open' 
     inner: group([shape(dome)], OUTLINE, color) +
       `<ellipse cx="0" cy="${n(-H * 0.12)}" rx="${n(W * 0.78)}" ry="${n(H * 0.08)}" fill="${shade}"/>` +
       `<ellipse cx="${n(-W * 0.35)}" cy="${n(-H * 0.8)}" rx="${n(W * 0.2)}" ry="${n(H * 0.08)}" fill="#ffffff" fill-opacity="0.8"/>` +
-      wildEyes(eyes, [W * 0.32, -H * 0.5], k * Math.max(0.6, squash)),
+      `<g transform="translate(0 ${n(-H)})">${top}</g>` + wildEyes(eyes, [W * 0.32, -H * 0.5], eye * Math.max(0.6, squash)),
   };
 }
 
@@ -554,7 +554,14 @@ const POUNCE = A([
 const SLIME = { w: 256, h: 256, px: 128, py: 236 };
 const SLIME_BODY = { w: 62, h: 97, color: '#7cc8f0', shade: '#4fa3d6' };
 
+/** 頭頂的青苔與小蘑菇 */
+const MOSS = group([shape('M -62,26 Q -48,-8 0,-8 Q 48,-8 62,26 Q 44,16 34,30 Q 20,18 6,32 Q -10,18 -26,30 Q -42,16 -62,26 Z')], OUTLINE, '#7fae4a') +
+  group([cap([-18, -10], [-18, -20], 5)], OUTLINE, '#f4ead2') + group([shape('M -36,-20 Q -34,-40 -18,-40 Q -2,-40 0,-20 Z')], OUTLINE, '#d9574a');
+const BIG_SLIME = { w: 320, h: 320, px: 160, py: 300 };
+const BIG_SLIME_BODY = { w: 116, h: 176, color: '#5468b8', shade: '#37468a', eye: 1.05, top: MOSS };
+
 const ENEMIES = {
+  big_slime: { C: BIG_SLIME, svg: (pose) => jellySVG(BIG_SLIME_BODY, pose), actions: { ...JELLY_BASE, attack: POUNCE } },
   slime: { C: SLIME, svg: (pose) => jellySVG(SLIME_BODY, pose), actions: { ...JELLY_BASE, attack: POUNCE } },
   grunt: { C: GRUNT, svg: gruntSVG, actions: GRUNT_ACTIONS },
   gunner: { C: GUNNER, svg: gunnerSVG, actions: GUNNER_ACTIONS },

@@ -90,7 +90,8 @@ export function forestAttacking(e: EnemyLogic, dx: number): EnemyOutput {
   if (m.phase === 'startup' && m.t >= ticks(a.windupMs)) {
     if (dx) e.facing = dx > 0 ? 1 : -1;
     e.swingHit = false;
-    enter('active', (e.facing * a.px * TICK_HZ) / flightTicks(a.height));
+    const px = a.aim ? Math.min(Math.abs(dx), a.px) : a.px;
+    enter('active', (e.facing * px * TICK_HZ) / flightTicks(a.height));
     return { vx: m.vx, vy: -launchSpeed(a.height, GRAVITY) };
   }
   if (m.phase === 'active' && !airborne(e)) enter('recovery', 0);

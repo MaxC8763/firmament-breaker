@@ -18,7 +18,7 @@ async function arena(page: Page) {
   await until(page, "s.hero.x === 1200 && s.hero.state === 'Idle'");
 }
 
-/** cond（s＝getState()）成立的那一幀定格截圖，拍完繼續 */
+/** cond（s＝getState()）成立的那一幀定格截圖，拍完繼續。會換掉前一個 watch，先把要的紀錄讀完 */
 async function shootWhen(page: Page, cond: string, name: string) {
   await watch(page, `if (!r.frozen && (${cond})) { r.frozen = true; window.__game.pause(); }`);
   await untilRec(page, 'r.frozen');
@@ -137,4 +137,27 @@ test('撲向地圖邊界：停在牆邊，不會出界', async ({ page }) => {
   await untilRec(page, 'r.landed');
   // 世界右端的牆在 3816，身體半寬 52
   expect((await rec(page)).max).toBeCloseTo(3764, 0);
+});
+
+test('大史萊姆重壓：霸體中被打照樣撲出，落在起跳那一刻主角的位置，扣 120', async ({ page }) => {
+  await arena(page);
+  await watch(page, `
+    const e = s.enemies[0];
+    if (!e) return;
+    if (r.from === undefined && e.y < s.groundY - 1) { r.from = e.x; r.hero = s.hero.x; }
+    if (r.from !== undefined) r.top = Math.min(r.top ?? Infinity, e.y);
+    if (r.top < s.groundY - 200 && e.y === s.groundY && !r.landed) r.landed = { x: e.x, hp: s.hero.hp, outlined: e.outlined };
+  `);
+  await game(page, "spawn('big_slime', 1500)");
+  await until(page, "s.enemies[0].state === 'Attack'");
+  // 預備中揮一刀：霸體少一段，照樣撲出
+  await page.keyboard.press('x');
+  await untilRec(page, 'r.landed');
+  const { hero, landed } = await rec(page);
+  expect(Math.abs(landed.x - hero)).toBeLessThanOrEqual(3);
+  expect(landed).toMatchObject({ hp: 880, outlined: true });
+  const [e] = (await state(page)).enemies;
+  expect(e.armor.left).toBeLessThan(e.armor.max);
+  await game(page, 'placeHero(950)');
+  await shootWhen(page, 's.enemies[0].y < s.groundY - 200', 'forest-big-slime-slam');
 });

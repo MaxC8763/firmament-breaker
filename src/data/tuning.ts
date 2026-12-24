@@ -236,8 +236,8 @@ export const ARMOR_FX = { color: 0xffe45c, outlinePx: 3, flashMs: 150 };
  * 攻擊期間碰到主角造成 damage（取代一般的碰撞傷害），一次攻擊只打中一次
  */
 export type ForestAttack = { range: number; everyMs: number; windupMs: number; recoverMs: number; damage: number } & (
-  /** 飛撲：跳到 px 遠、最高 height */
-  { type: 'leap'; px: number; height: number }
+  /** 飛撲：跳到 px 遠、最高 height；aim＝落在起跳那一刻主角的位置，最遠 px */
+  { type: 'leap'; px: number; height: number; aim?: boolean }
 );
 /** 森林怪物的數值 */
 export interface ForestFoe {
@@ -251,13 +251,19 @@ export interface ForestFoe {
   hop: { px: number; height: number; speed: number };
   attacks: ForestAttack[];
 }
-export type ForestKind = 'slime';
+export type ForestKind = 'slime' | 'big_slime';
 export const FOREST: Record<ForestKind, ForestFoe> = {
   /** 史萊姆：X 斬擊一下就倒 */
   slime: {
     hp: 40, chaseRange: 600, armorHits: 0, breakMs: 0, breakStaggerMs: 0,
     hop: { px: 60, height: 20, speed: 80 },
     attacks: [{ type: 'leap', range: 240, everyMs: 2000, windupMs: 500, recoverMs: 500, damage: 50, px: 240, height: 120 }],
+  },
+  /** 大史萊姆：有霸體，撲向主角重壓 */
+  big_slime: {
+    hp: 360, chaseRange: 600, armorHits: 8, breakMs: 2500, breakStaggerMs: 1200,
+    hop: { px: 50, height: 15, speed: 50 },
+    attacks: [{ type: 'leap', range: 480, everyMs: 3000, windupMs: 800, recoverMs: 700, damage: 120, px: 480, height: 240, aim: true }],
   },
 };
 

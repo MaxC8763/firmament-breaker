@@ -182,6 +182,35 @@ describe('飛撲撞擊', () => {
   });
 });
 
+describe('大史萊姆的重壓', () => {
+  const [slam] = FOREST.big_slime.attacks;
+  if (slam.type !== 'leap') throw new Error('重壓是飛撲');
+  const landing = (heroX: number) => {
+    const e = foe('big_slime');
+    e.move = { i: 0, phase: 'startup', t: 0, vx: 0 };
+    e.state = EnemyState.Attack;
+    until(e, heroX, () => phase(e) === 'recovery');
+    return e.x;
+  };
+
+  test('撲向起跳那一刻主角的位置，最遠到 px', () => {
+    expect(landing(1300)).toBeCloseTo(1300, 0);
+    expect(landing(800)).toBeCloseTo(800, 0);
+    expect(landing(1600)).toBeCloseTo(1000 + slam.px, 0);
+  });
+
+  test('霸體中被打照常撲出；在空中被打破霸體就落下，硬直比照破甲', () => {
+    const e = foe('big_slime');
+    until(e, 1300, () => phase(e) === 'startup');
+    hurtEnemy(e, 1);
+    until(e, 1300, () => phase(e) === 'active' && e.y < GROUND_Y - 100);
+    for (let i = 1; i < FOREST.big_slime.armorHits; i++) hurtEnemy(e, 1);
+    expect(e.state).toBe(EnemyState.Hurt);
+    expect(until(e, 1300, () => e.state !== EnemyState.Hurt)).toBe(ticks(FOREST.big_slime.breakStaggerMs));
+    expect(e.y).toBe(GROUND_Y);
+  });
+});
+
 test('每一種森林怪物的每一招，預備都不短於 400 ms', () => {
   for (const { attacks } of Object.values(FOREST)) for (const a of attacks) expect(a.windupMs).toBeGreaterThanOrEqual(400);
 });

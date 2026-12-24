@@ -33,6 +33,10 @@
     "slime": {
       "body":    { "type": "rect", "x": -52, "y": -84, "w": 104, "h": 84 },
       "hurtbox": { "type": "rect", "x": -58, "y": -94, "w": 116, "h": 94 }
+    },
+    "big_slime": {
+      "body":    { "type": "rect", "x": -100, "y": -170, "w": 200, "h": 170 },
+      "hurtbox": { "type": "rect", "x": -112, "y": -188, "w": 224, "h": 188 }
     }
   }
 }
