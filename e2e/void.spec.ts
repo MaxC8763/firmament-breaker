@@ -240,6 +240,8 @@ test('邂逅之森第二關走完一輪：三張清光、進門 → 關卡完成
       // 比生一次的間隔還久
       await until(page, `s.tick >= ${tick + 420}`);
       expect(made((await state(page)).enemies)).toBeLessThanOrEqual(made(enemies));
+      // 站滿 10 秒會打盹，打盹時進不了門：按一下叫醒、重新計時
+      await page.keyboard.press('ArrowUp');
     }
     expect((await state(page)).doorOpen).toBe(false);
     await pressOnce(page, '4', 's.doorOpen');

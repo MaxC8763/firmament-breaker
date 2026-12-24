@@ -683,7 +683,6 @@ export class Stage extends Phaser.Scene {
     return ROUTE.includes(this.entry.stage);
   }
 
-  /** 關卡完成：記進度，關卡停住，畫面中央顯示完成與接下來按什麼 */
   /** 走進最後一張的門：當下就存檔；第一次打完有話要說的，說完才顯示關卡完成 */
   private finish() {
     const talking = this.talk('clear', () => this.showComplete());
@@ -691,6 +690,7 @@ export class Stage extends Phaser.Scene {
     if (!talking) this.showComplete();
   }
 
+  /** 關卡停住，畫面中央顯示完成與接下來按什麼 */
   private showComplete() {
     this.complete = true;
     // 之後不再跑 tick，風聲連同淡出中的一起清掉

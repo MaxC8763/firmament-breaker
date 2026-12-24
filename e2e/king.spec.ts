@@ -139,6 +139,8 @@ test('邂逅之森第三關走完：開戰、打倒、進門 → 關卡完成 �
   await game(page, 'placeHero(2400)');
   await until(page, "/attack_0/.test(s.enemies[0].frame)");
   expect((await state(page)).doorOpen).toBe(false);
+  // 站滿 10 秒會打盹，打盹時進不了門：按一下叫醒、重新計時
+  await page.keyboard.press('ArrowUp');
   await pressOnce(page, '4', 's.doorOpen');
   await until(page, `s.fight.state === 'over' && ${music('obsidian_pulse')}`);
   await game(page, 'placeHero(3680)');
