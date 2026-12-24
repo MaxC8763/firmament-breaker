@@ -248,7 +248,7 @@ export type ForestAttack = { minRange?: number; range: number; everyMs: number; 
   | { type: 'dash'; px: number; ms: number }
   /**
    * 長衝刺：貼地用 speed（px/s）一路衝到牆，撞牆後暈 recoverMs，暈的時候碰到不受傷。
-   * bounce＝坐倒的那一張（收招的最後一張）開始時，在 ms 內往回彈 px，圖離地最高 height；wallSfx＝撞牆的音效
+   * bounce＝坐倒的那一張（長衝刺的最後一張）開始時，在 ms 內往回彈 px，圖離地最高 height；wallSfx＝撞牆的音效
    */
   | { type: 'charge'; speed: number; wallSfx: FoeSfx; bounce: { px: number; ms: number; height: number } }
   /** 吐球：拋物線飛 flyMs，落在主角的位置、至少 minPx 遠，最高點在出手點上方 peak；出手點在腳底前方 muzzleX、上方 muzzleY。damage 是球的傷害 */

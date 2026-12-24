@@ -1,0 +1,51 @@
+{
+  "canvas": [
+    480,
+    480
+  ],
+  "pivot": [
+    240,
+    450
+  ],
+  "scale": 2,
+  "fps": 12,
+  "loop": false,
+  "frames": [
+    {
+      "file": "dizzy_00",
+      "hold": 1,
+      "grounded": true,
+      "phase": "recovery"
+    },
+    {
+      "file": "dizzy_01",
+      "hold": 3,
+      "grounded": true,
+      "phase": "recovery"
+    },
+    {
+      "file": "dizzy_02",
+      "hold": 3,
+      "grounded": true,
+      "phase": "recovery"
+    },
+    {
+      "file": "dizzy_03",
+      "hold": 1,
+      "grounded": true,
+      "phase": "recovery"
+    },
+    {
+      "file": "dizzy_04",
+      "hold": 1,
+      "grounded": true,
+      "phase": "recovery"
+    },
+    {
+      "file": "dizzy_05",
+      "hold": 2,
+      "grounded": true,
+      "phase": "recovery"
+    }
+  ]
+}

@@ -43,7 +43,7 @@
     },
     {
       "file": "charge_05",
-      "hold": 8,
+      "hold": 3,
       "grounded": true,
       "phase": "recovery"
     }

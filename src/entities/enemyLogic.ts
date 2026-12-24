@@ -42,6 +42,8 @@ export interface EnemyLogic extends Target {
   attack?: ArtGroup;
   /** 長衝刺動作的 meta；只有頭目有 */
   charge?: ArtGroup;
+  /** 撞牆坐倒之後倒地、甩頭起身的動作 meta；只有頭目有 */
+  stun?: ArtGroup;
   /** 出招後經過的 tick */
   attackT: number;
   /** 砲手：主角在射程內經過的 tick，滿了就射；重甲兵：還要幾個 tick 才能再揮 */
@@ -73,7 +75,7 @@ export interface EnemyOutput {
   sfx?: FoeSfx;
 }
 
-export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?: ArtGroup, charge?: ArtGroup): EnemyLogic => ({
+export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?: ArtGroup, charge?: ArtGroup, stun?: ArtGroup): EnemyLogic => ({
   ...newTarget(ENEMIES[kind].hp),
   kind,
   state: EnemyState.Idle,
@@ -86,6 +88,7 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   deathTicks,
   attack,
   charge,
+  stun,
   attackT: 0,
   timer: 0,
   hopT: 0,

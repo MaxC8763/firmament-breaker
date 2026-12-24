@@ -625,7 +625,7 @@ const SPLASH = [
   drops([[-46, -14, 7], [-26, -26, 6], [24, -28, 7], [46, -12, 8], [0, 0, 34, 5]]),
   drops([[-44, 0, 8, 4], [-14, 0, 6, 3], [16, 0, 9, 4], [46, 0, 6, 3]]),
 ];
-/** 角兔頭目：同一隻角兔放大；多一個長衝刺：刨地 2 → 衝刺 2 → 撞牆 → 暈眩 */
+/** 角兔頭目：同一隻角兔放大；多一個長衝刺：刨地 2 → 衝刺 2 → 撞牆 → 坐倒 */
 const CHIEF = { w: 480, h: 480, px: 240, py: 450 };
 const chiefSVG = (pose) => {
   const { lean, inner } = rabbitSVG(pose);
@@ -634,11 +634,19 @@ const chiefSVG = (pose) => {
 const LONG_CHARGE = A([
   F(3, { squash: 0.85, head: [4, 14], nod: 24, feet: [[0, 0], [14, -14]] }, { phase: S }), F(3, { squash: 0.8, head: [2, 18], nod: 38, feet: [[0, 0], [-20, 0]] }, { phase: S }),
   F(3, { ...CHARGE, feet: [[-26, 0], [24, -10]] }, { phase: ACT }), F(3, { ...CHARGE, feet: [[8, -8], [-8, 0]] }, { phase: ACT }),
-  F(2, { squash: 1.08, stretch: 0.8, head: [-2, 4], nod: 30, eyes: 'hurt' }, { phase: REC }), F(8, { lean: -16, head: [-6, 4], nod: -14, eyes: 'dead' }, { phase: REC }),
+  F(2, { squash: 1.08, stretch: 0.8, head: [-2, 4], nod: 30, eyes: 'hurt' }, { phase: REC }), F(3, { lean: -16, head: [-6, 4], nod: -14, eyes: 'dead' }, { phase: REC }),
+]);
+/** 撞牆坐倒之後：倒下 → 趴倒兩格 → 甩頭兩格（遊戲裡來回播） → 起身 */
+const DOWN = { squash: 0.5, stretch: 1.2, head: [22, 14], nod: 8, feet: [[-24, 0], [30, 0]], eyes: 'dead' };
+const DIZZY = A([
+  F(1, { lean: 8, squash: 0.75, head: [12, 10], nod: 6, eyes: 'dead' }, { phase: REC }),
+  F(3, DOWN, { phase: REC }), F(3, { ...DOWN, squash: 0.44 }, { phase: REC }),
+  F(1, { lean: -6, squash: 0.9, head: [-14, -4], nod: -26, eyes: 'hurt' }, { phase: REC }), F(1, { lean: -6, squash: 0.9, head: [12, 12], nod: 24, eyes: 'hurt' }, { phase: REC }),
+  F(2, { squash: 0.95, head: [4, 10], nod: 14 }, { phase: REC }),
 ]);
 
 const ENEMIES = {
-  rabbit_chief: { C: CHIEF, svg: chiefSVG, actions: { ...RABBIT_ACTIONS, charge: LONG_CHARGE } },
+  rabbit_chief: { C: CHIEF, svg: chiefSVG, actions: { ...RABBIT_ACTIONS, charge: LONG_CHARGE, dizzy: DIZZY } },
   poison_slime: { C: SLIME, svg: (pose) => jellySVG(VENOM_BODY, pose), actions: { ...JELLY_BASE, attack: SPIT } },
   horned_rabbit: { C: SLIME, svg: rabbitSVG, actions: RABBIT_ACTIONS },
   big_slime: { C: BIG_SLIME, svg: (pose) => jellySVG(BIG_SLIME_BODY, pose), actions: { ...JELLY_BASE, attack: POUNCE } },
