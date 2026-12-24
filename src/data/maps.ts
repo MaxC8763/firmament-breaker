@@ -16,9 +16,14 @@ export interface Theme {
   far: string;
   farTint?: number;
   mid: string;
-  midTint: number;
-  ground: 'grass' | 'sand' | 'stone';
+  midTint?: number;
+  ground: 'grass' | 'sand' | 'stone' | 'common_grass';
+  /** 手繪的整套圖：遠景與中景剛好一個畫面高，地面是一整條，平台是整塊（只有 480 和 240 寬） */
+  painted?: true;
 }
+
+/** forest_props.png 的擺設，由左到右、由上到下（每格 512×512） */
+export const PROPS = ['bush', 'bush_small', 'sign', 'log', 'rocks', 'fern'] as const;
 
 export interface MapData {
   platforms: Platform[];
@@ -29,6 +34,8 @@ export interface MapData {
   theme: Theme;
   /** 頭目的場地：從 left 到地圖右端，剛好一個畫面寬。主角走到 start 就開戰：左邊封住、鏡頭鎖定，打倒頭目才解除 */
   arena?: { left: number; start: number };
+  /** 地面上的擺設：只是畫面，在角色後面 */
+  props?: { kind: (typeof PROPS)[number]; x: number }[];
 }
 
 /** 平台的厚度：畫出來的樣子，也是 ↓＋Z 往下穿時要掉過的距離 */
@@ -105,7 +112,7 @@ export const MAPS: MapData[] = [
   },
 ];
 
-const FOREST_THEME: Theme = { far: 'far_grass', mid: 'mid_hills', midTint: 0x8fcf8a, ground: 'grass' };
+const FOREST_THEME: Theme = { far: 'forest_far', mid: 'forest_mid', ground: 'common_grass', painted: true };
 
 /** 邂逅之森 */
 const FOREST_1: MapData[] = [
@@ -129,6 +136,14 @@ const FOREST_1: MapData[] = [
       { kind: 'hp', x: 3000, y: LOW },
     ],
     theme: FOREST_THEME,
+    props: [
+      { kind: 'sign', x: 480 },
+      { kind: 'bush', x: 860 },
+      { kind: 'fern', x: 1500 },
+      { kind: 'log', x: 1780 },
+      { kind: 'bush_small', x: 2560 },
+      { kind: 'rocks', x: 3240 },
+    ],
   },
   // 第 2 張：毒液史萊姆站在平台後面，要靠近、反射或走位；最後是有霸體的大史萊姆
   {
@@ -151,6 +166,14 @@ const FOREST_1: MapData[] = [
       { kind: 'mp', x: 2520, y: HIGH },
     ],
     theme: FOREST_THEME,
+    props: [
+      { kind: 'fern', x: 420 },
+      { kind: 'bush_small', x: 980 },
+      { kind: 'rocks', x: 1700 },
+      { kind: 'bush', x: 2160 },
+      { kind: 'log', x: 2860 },
+      { kind: 'fern', x: 3360 },
+    ],
   },
   // 第 3 張：左半邊短暫熱身，右半邊是頭目的場地
   {
@@ -169,6 +192,14 @@ const FOREST_1: MapData[] = [
       { kind: 'mp', x: 700, y: LOW },
     ],
     theme: FOREST_THEME,
+    props: [
+      { kind: 'sign', x: 400 },
+      { kind: 'bush', x: 880 },
+      { kind: 'rocks', x: 1380 },
+      { kind: 'fern', x: 1720 },
+      { kind: 'bush_small', x: 2080 },
+      { kind: 'bush', x: 3480 },
+    ],
     arena: { left: 1920, start: 2200 },
   },
 ];

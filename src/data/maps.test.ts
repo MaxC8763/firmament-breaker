@@ -78,6 +78,19 @@ describe('地圖資料', () => {
     for (const p of platforms) expect(p.x + p.w).toBeLessThanOrEqual(arena!.left);
   });
 
+  test('手繪的平台只有 480 和 240 兩種寬度', () => {
+    for (const { theme, platforms } of Object.values(STAGES).flatMap((s) => s.maps)) {
+      if (!theme.painted) continue;
+      for (const p of platforms) expect([240, 480]).toContain(p.w);
+    }
+  });
+
+  test('擺設不擋住出口的門', () => {
+    for (const { props = [] } of Object.values(STAGES).flatMap((s) => s.maps)) {
+      for (const p of props) expect(p.x).toBeLessThan(DOOR.x - DOOR.w);
+    }
+  });
+
   test('正式站從邂逅之森開始', () => {
     expect(FIRST_STAGE).toBe('forest-1');
   });
