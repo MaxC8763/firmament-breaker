@@ -225,6 +225,9 @@ export const ENEMY = {
   contactDamage: 50,
 };
 
+/** 霸體看得到的樣子：貼圖外圍的實線外框，顏色與粗細（px） */
+export const ARMOR_FX = { color: 0xffc81e, outlinePx: 6 };
+
 /** 各種雜兵的數值；chaseRange＝主角在水平這個距離內就追；armorHits＝霸體段數（0＝沒有霸體）、
  * breakMs＝破甲多久、breakStaggerMs＝打破霸體的那一擊硬直多久（算在破甲時間裡，不能比它長） */
 export const ENEMIES = {

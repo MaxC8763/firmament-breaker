@@ -240,6 +240,40 @@ test('重甲兵吃 7 段不硬直、第 8 段破甲並硬直', async ({ page }) 
   expect(r.broke.state).toBe('Hurt');
 });
 
+test('霸體的外框：有霸體的敵人才有，破甲後消失、回復時回來，被打倒就拿掉', async ({ page }) => {
+  await game(page, 'enter(2, 1000, 0)');
+  await until(page, 's.map === 2');
+  const outlined = (await state(page)).enemies.map((e: any) => [e.kind, e.outlined]);
+  expect(outlined.length).toBeGreaterThan(1);
+  for (const [kind, shown] of outlined) expect(shown, kind).toBe(kind === 'heavy');
+
+  // 只出 X1：每一刀都是 40，8 刀破甲後剩 40；等霸體回復再補一刀，就是還有霸體時被打倒
+  await pressOnce(page, '3', 's.hero.invincible');
+  await game(page, 'enemyAttacks(false)');
+  await watch(page, `
+    const h = s.enemies.find((e) => e.kind === 'heavy');
+    if (!h) return (r.done = true);
+    const phase = h.hp === 0 ? 'dead' : h.armor.broken > 0 ? 'broken' : 'armored';
+    r.log ??= [];
+    const last = r.log.at(-1);
+    if (last?.phase !== phase) r.log.push({ phase, hp: h.hp, outlined: [h.outlined] });
+    else last.outlined.push(h.outlined);
+    if (phase === 'armored' && s.hero.state === 'Idle' && !s.hero.move) {
+      window.__game.placeHero(h.x - 180);
+      if (Math.abs(s.hero.x - h.x + 180) < 10) for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { key: 'x', code: 'KeyX', keyCode: 88 }));
+    }
+  `);
+  await untilRec(page, 'r.done');
+  const { log } = await rec(page);
+  console.log(log.map((l: any) => `${l.phase}（HP ${l.hp}，${l.outlined.length} 幀）`).join(' → '));
+  expect(log.map((l: any) => l.phase)).toEqual(['armored', 'broken', 'armored', 'dead']);
+  const [first, broken, recovered, dead] = log.map((l: any) => l.outlined);
+  expect(first.every(Boolean)).toBe(true);
+  expect(broken.at(-1)).toBe(false);
+  expect(recovered.every(Boolean)).toBe(true);
+  expect(dead.some(Boolean)).toBe(false);
+});
+
 test('暫停選單的 Credits 列出外部素材授權清單裡第三方素材的每一列，Esc 回到選單', async ({ page }) => {
   const rows = parseCsv(readFileSync('assets/LICENSES.csv', 'utf8'));
   await page.keyboard.press('Escape');
