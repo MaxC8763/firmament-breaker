@@ -211,6 +211,8 @@ test('異空角兔的樣子：刨地、一灘、冒泡、竄到最高、成形�
   const bait = "const c = s.enemies[0]; if (c.state !== 'Attack') window.__game.placeHero(c.x + (c.x < 1900 ? 550 : -550));";
   for (const [frame, name] of [['charge_01', 'paw'], ['burst_01', 'puddle'], ['burst_02', 'bubble'], ['burst_04', 'burst'], ['burst_05', 'form']])
     await shootWhen(page, `c.frame.endsWith('${frame}')`, `void-rabbit-${name}`, bait);
+  // 靠近就換成頂角突刺
+  await shootWhen(page, "/attack_0[34]$/.test(c.frame)", 'void-rabbit-stab', "const c = s.enemies[0]; if (c.state !== 'Attack') window.__game.placeHero(c.x + (c.x < 1900 ? 200 : -200));");
   await page.keyboard.press('4');
   await shootWhen(page, "s.melts[0]?.frame.endsWith('_01')", 'void-rabbit-melt');
 });
