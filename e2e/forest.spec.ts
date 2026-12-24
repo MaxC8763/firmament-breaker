@@ -352,6 +352,10 @@ test('頭目戰：鏡頭鎖在場地、出現血條；走路、裂空刃、X、�
     r.storm = Math.min(r.storm ?? Infinity, ...s.storms.map((o) => o.x));
     if (s.storms.length) r.stormed = true;
     if (/charge_0[45]$/.test(chief.frame)) r.chief = Math.min(r.chief ?? Infinity, chief.x);
+    // 主角的部分做完了還沒看到牠撞左邊的牆：在場地兩端引牠長衝刺，錯過一次就等下一次
+    const left = r.chief < 2400;
+    if (r.stormed && !left && !s.storms.length && s.hero.move === null && chief.state !== 'Attack') window.__game.placeHero(chief.x > 2900 ? 2000 : 3700);
+    r.done = r.stormed && left;
     r.camera = Math.min(r.camera ?? Infinity, s.cameraX);
   `);
   await page.keyboard.down('ArrowLeft');
@@ -363,7 +367,7 @@ test('頭目戰：鏡頭鎖在場地、出現血條；走路、裂空刃、X、�
   await until(page, "s.hero.move === 'x1' || s.hero.move === null");
   await until(page, 's.hero.move === null');
   await page.keyboard.press('d');
-  await untilRec(page, 'r.stormed && r.chief !== undefined');
+  await untilRec(page, 'r.done');
   await until(page, 's.storms.length === 0');
   const r = await rec(page);
   // 牆在 1944；主角半寬 30、頭目半寬 90
