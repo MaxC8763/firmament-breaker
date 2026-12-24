@@ -1,23 +1,26 @@
 import { describe, expect, test } from 'vitest';
 import { newAttack, strike } from '../combat/attack';
-import { toWorld } from '../combat/hitbox';
+import { overlaps, toWorld } from '../combat/hitbox';
 import { MOVE_HIT } from '../combat/moves';
 import { stepProjectile } from '../combat/projectile';
 import hitboxes from '../data/hitboxes.json';
 import { ENEMY, FOREST, GRAVITY, GROUND_Y, HERO, TICK_HZ, ticks, type ForestKind } from '../data/tuning';
 import { contact, EnemyState, hurtEnemy, newEnemy, tickEnemy, type EnemyLogic } from './enemyLogic';
-import { hopView, spitBall } from './forestLogic';
+import { hopView, hurtRect, spitBall } from './forestLogic';
+import { launchSpeed } from './heroLogic';
 
 const DEATH_TICKS = 40;
 const foe = (kind: ForestKind, x = 1000) => newEnemy(kind, x, DEATH_TICKS);
 
+/** 身體中心最左、最右能到哪 */
+const WALLS = [110, 3700];
 const falling = new WeakMap<EnemyLogic, number>();
 /** 跑一個 tick，照 Arcade 的順序套用物理：先決定速度，再「先加重力、再移動」一步；靜止中停在原地、速度留著 */
 function step(e: EnemyLogic, heroX: number, mayAttack = false, frozen = false) {
   const out = tickEnemy(e, heroX, mayAttack, frozen);
   if (frozen) return out;
   const vy = (out.vy ?? falling.get(e) ?? 0) + GRAVITY / TICK_HZ;
-  e.x += out.vx / TICK_HZ;
+  e.x = Math.max(WALLS[0], Math.min(WALLS[1], e.x + out.vx / TICK_HZ));
   e.y = Math.min(GROUND_Y, e.y + vy / TICK_HZ);
   falling.set(e, e.y === GROUND_Y ? 0 : vy);
   return out;
@@ -331,6 +334,115 @@ describe('毒液史萊姆的酸液球', () => {
     strike(newAttack(MOVE_HIT.x1.spec), e, 0);
     expect(e.hp).toBe(0);
   });
+});
+
+describe('角兔頭目', () => {
+  const { attacks, gapMs, breakStaggerMs, armorHits } = FOREST.rabbit_chief;
+  const charge = attacks.find((a) => a.type === 'charge')!;
+  const stab = attacks.find((a) => a.type === 'dash')!;
+  const CHARGE = attacks.indexOf(charge);
+  const chief = (heroX: number) => {
+    const e = foe('rabbit_chief');
+    step(e, heroX, true);
+    return e;
+  };
+
+  test('近的用突刺、遠的用長衝刺，中間就靠近', () => {
+    expect(chief(1000 + stab.range).move?.i).toBe(attacks.indexOf(stab));
+    expect(chief(1000 + charge.minRange!).move?.i).toBe(CHARGE);
+    const between = chief(1000 + (stab.range + charge.minRange!) / 2);
+    expect(between).toMatchObject({ state: EnemyState.Walk, move: null });
+  });
+
+  test('刨地預備 → 一路衝到牆 → 撞牆暈住；暈的時候碰到不受傷，霸體段數照算', () => {
+    const e = chief(400);
+    expect(until(e, 400, () => phase(e) === 'active')).toBe(ticks(charge.windupMs));
+    expect(contact(e)).toEqual({ damage: charge.damage, attack: true });
+    const from = e.x;
+    const n = until(e, 1200, () => phase(e) === 'recovery');
+    expect(e.x).toBe(WALLS[0]);
+    expect(n).toBeCloseTo(((from - WALLS[0]) / charge.speed) * TICK_HZ, -1);
+    expect(contact(e)).toBeNull();
+    hurtEnemy(e, 1);
+    expect(e.armor.left).toBe(armorHits - 1);
+    expect(until(e, 1200, () => e.state !== EnemyState.Attack)).toBe(ticks(charge.recoverMs));
+  });
+
+  test('衝刺中必殺技靜止：停在原地，解除後繼續衝，不會當成撞牆', () => {
+    const e = chief(400);
+    until(e, 400, () => phase(e) === 'active');
+    for (let i = 0; i < 5; i++) step(e, 400, true);
+    const { x } = e;
+    for (let i = 0; i < 90; i++) step(e, 400, true, true);
+    expect(e.x).toBe(x);
+    for (let i = 0; i < 5; i++) step(e, 400, true);
+    expect(phase(e)).toBe('active');
+    expect(e.x).toBeLessThan(x);
+  });
+
+  test('衝刺中被打破霸體就停下硬直', () => {
+    const e = chief(400);
+    until(e, 400, () => phase(e) === 'active');
+    for (let i = 0; i < armorHits; i++) hurtEnemy(e, 0);
+    expect(e.state).toBe(EnemyState.Hurt);
+    const { x } = e;
+    expect(until(e, 400, () => e.state !== EnemyState.Hurt)).toBe(ticks(breakStaggerMs));
+    expect(e.x).toBeCloseTo(x);
+  });
+
+  test('打完一招至少隔 gapMs 才出下一招，兩次長衝刺的開始至少隔 everyMs', () => {
+    const e = foe('rabbit_chief');
+    let ended = -Infinity;
+    let lastCharge = -Infinity;
+    let was: string | undefined;
+    let starts = 0;
+    for (let t = 0; t < 3000; t++) {
+      // 一直在遠處，只會用長衝刺
+      step(e, e.x > 1900 ? e.x - 1000 : e.x + 1000, true);
+      const now = phase(e);
+      if (now === 'startup' && was === undefined) {
+        starts++;
+        expect(t - ended).toBeGreaterThanOrEqual(ticks(gapMs!));
+        expect(t - lastCharge).toBeGreaterThanOrEqual(ticks(charge.everyMs));
+        lastCharge = t;
+      }
+      if (now === undefined && was !== undefined) ended = t;
+      was = now;
+    }
+    expect(starts).toBeGreaterThan(3);
+  });
+
+  test('一段跳就躲得過長衝刺，至少有 4 個 tick 可以起跳', () => {
+    const heroX = 400;
+    /** 衝刺開始後第 jumpAt 個 tick 起跳，整段衝刺都沒碰到就是躲過 */
+    const dodged = (jumpAt: number) => {
+      const e = chief(heroX);
+      until(e, heroX, () => phase(e) === 'active');
+      let y = GROUND_Y;
+      let vy = 0;
+      for (let t = 0; phase(e) === 'active'; t++) {
+        if (t === jumpAt) vy = -launchSpeed(HERO.jumpHeight, HERO.gravity);
+        if (vy !== 0) {
+          vy += HERO.gravity / TICK_HZ;
+          y += vy / TICK_HZ;
+          if (y >= GROUND_Y) [y, vy] = [GROUND_Y, 0];
+        }
+        step(e, heroX);
+        if (contact(e)?.attack && overlaps(toWorld(hitboxes.hurtbox, heroX, y, 1), toWorld(hurtRect(e), e.x, e.y, e.facing))) return false;
+      }
+      return true;
+    };
+    const ok = Array.from({ length: 60 }, (_, t) => t).filter(dodged);
+    expect(ok.length).toBeGreaterThanOrEqual(4);
+    expect(ok.length).toBeLessThan(60);
+  });
+});
+
+test('頭目都有霸體，段數互不重複', () => {
+  const hits = Object.values(FOREST).filter((f) => f.boss).map((f) => f.armorHits);
+  expect(hits.length).toBeGreaterThan(0);
+  expect(Math.min(...hits)).toBeGreaterThan(0);
+  expect(new Set(hits).size).toBe(hits.length);
 });
 
 test('每一種森林怪物的每一招，預備都不短於 400 ms', () => {

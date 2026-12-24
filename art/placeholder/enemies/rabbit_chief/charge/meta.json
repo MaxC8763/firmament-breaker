@@ -1,0 +1,51 @@
+{
+  "canvas": [
+    480,
+    480
+  ],
+  "pivot": [
+    240,
+    450
+  ],
+  "scale": 2,
+  "fps": 12,
+  "loop": false,
+  "frames": [
+    {
+      "file": "charge_00",
+      "hold": 3,
+      "grounded": true,
+      "phase": "startup"
+    },
+    {
+      "file": "charge_01",
+      "hold": 3,
+      "grounded": true,
+      "phase": "startup"
+    },
+    {
+      "file": "charge_02",
+      "hold": 3,
+      "grounded": true,
+      "phase": "active"
+    },
+    {
+      "file": "charge_03",
+      "hold": 3,
+      "grounded": true,
+      "phase": "active"
+    },
+    {
+      "file": "charge_04",
+      "hold": 2,
+      "grounded": true,
+      "phase": "recovery"
+    },
+    {
+      "file": "charge_05",
+      "hold": 8,
+      "grounded": true,
+      "phase": "recovery"
+    }
+  ]
+}

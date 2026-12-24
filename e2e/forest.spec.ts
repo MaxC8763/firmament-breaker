@@ -267,3 +267,29 @@ test('邂逅之森走完一輪：三張地圖清光敵人、進門 → 關卡完
   await until(page, "!s.complete && s.stage === 'forest-1' && s.map === 0");
   expect((await state(page)).hero).toMatchObject({ hp: 1000, mp: 0 });
 });
+
+test('角兔頭目長衝刺：刨地 → 壓低身體衝到牆 → 暈住，這段時間碰到不受傷', async ({ page }) => {
+  await arena(page);
+  await watch(page, `
+    const e = s.enemies[0];
+    if (!e || r.done) return;
+    if (/charge_0[23]$/.test(e.frame)) { r.min = Math.min(r.min ?? Infinity, e.x); r.dash = true; if (s.hero.hp < 1000) r.hp ??= s.hero.hp; }
+    if (r.dash && /charge_0[45]$/.test(e.frame) && r.dizzyAt === undefined) { r.dizzyAt = s.tick; r.x = e.x; window.__game.placeHero(e.x + 60); }
+    if (r.dizzyAt !== undefined && e.state !== 'Attack') { r.done = true; r.dizzy = s.tick - r.dizzyAt; }
+    else if (r.dizzyAt !== undefined) r.after = s.hero.hp;
+  `);
+  await game(page, "spawn('rabbit_chief', 1700)");
+  await untilRec(page, 'r.done');
+  const r = await rec(page);
+  // 世界左端的牆在 24，身體半寬 90
+  expect(r.x).toBeCloseTo(114, 0);
+  expect(r).toMatchObject({ hp: 850, after: 850 });
+  expect(Math.abs(r.dizzy - 90)).toBeLessThanOrEqual(6);
+
+  await pressOnce(page, '3', 's.hero.invincible');
+  await game(page, 'placeHero(700)');
+  await shootWhen(page, "s.enemies[0].frame.endsWith('charge_01')", 'forest-chief-windup');
+  await shootWhen(page, "s.enemies[0].frame.endsWith('charge_02') && Math.abs(s.enemies[0].x - s.hero.x) < 400", 'forest-chief-charge');
+  await game(page, 'placeHero(3100)');
+  await shootWhen(page, "s.enemies[0].frame.endsWith('charge_05')", 'forest-chief-dizzy');
+});

@@ -5,7 +5,7 @@ import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { ARMOR_FX, ENEMIES, ENEMY, GRAVITY, GROUND_Y, ticks, type EnemyKind } from '../data/tuning';
 import type { Stage } from '../scenes/Stage';
-import { airborne, hopView } from './forestLogic';
+import { airborne, attackAction, hopView, hurtRect } from './forestLogic';
 import { attackFrame, EnemyState, holdTicks, newEnemy, tickEnemy, type EnemyLogic } from './enemyLogic';
 
 /** 各狀態播哪個動作：動畫鍵是 enemies/<種類>/<動作> */
@@ -53,7 +53,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     scene.add.existing(this);
     scene.physics.add.existing(this);
     const death = manifest.groups[`enemies/${kind}/death`];
-    this.logic = newEnemy(kind, x, holdTicks((death.frames ?? []).map((f) => f.hold), death.fps), manifest.groups[`enemies/${kind}/attack`]);
+    this.logic = newEnemy(kind, x, holdTicks((death.frames ?? []).map((f) => f.hold), death.fps), manifest.groups[`enemies/${kind}/attack`], manifest.groups[`enemies/${kind}/charge`]);
 
     const [cw, ch] = idle.canvas;
     const [px, py] = idle.pivot ?? [cw / 2, ch];
@@ -93,7 +93,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   /** 被打的範圍（世界座標） */
   hurtbox() {
-    return toWorld(hitboxes.enemies[this.logic.kind].hurtbox, this.x, this.y, this.logic.facing);
+    return toWorld(hurtRect(this.logic), this.x, this.y, this.logic.facing);
   }
 
   /** 重甲兵揮擊的範圍（世界座標）：身體前緣往前；其他雜兵是 null */
@@ -138,7 +138,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     else {
       this.anims.resume();
       // 出招與小跳的格由邏輯指定，其他動作照動畫播
-      const key = `enemies/${this.logic.kind}/${ACTION[this.logic.state]}`;
+      const action = this.logic.state === EnemyState.Attack ? attackAction(this.logic) : ACTION[this.logic.state];
+      const key = `enemies/${this.logic.kind}/${action}`;
       const file = hop ? this.moveFiles[hop.frame] : attackFrame(this.logic)?.file;
       if (file) {
         this.anims.stop();

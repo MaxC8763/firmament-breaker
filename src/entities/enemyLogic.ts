@@ -3,7 +3,7 @@ import { armorDamage, armored, newArmor, tickArmor, type Armor } from '../combat
 import { canDie, newTarget, type Target } from '../combat/attack';
 import type { ArtFrame, ArtGroup } from '../data/manifest';
 import { ENEMIES, ENEMY, FOREST, GROUND_Y, TICK_HZ, ticks, type EnemyKind } from '../data/tuning';
-import { airborne, forestAttacking, forestFrame, forestHit, isForest, tickForest, type ForestMove } from './forestLogic';
+import { airborne, dizzy, forestAttacking, forestFrame, forestHit, isForest, tickForest, type ForestMove } from './forestLogic';
 import { frameAt } from './heroLogic';
 
 export enum EnemyState {
@@ -40,6 +40,8 @@ export interface EnemyLogic extends Target {
   deathTicks: number;
   /** 攻擊動作的 meta；小兵沒有 */
   attack?: ArtGroup;
+  /** 長衝刺動作的 meta；只有頭目有 */
+  charge?: ArtGroup;
   /** 出招後經過的 tick */
   attackT: number;
   /** 砲手：主角在射程內經過的 tick，滿了就射；重甲兵：還要幾個 tick 才能再揮 */
@@ -67,7 +69,7 @@ export interface EnemyOutput {
   shoot?: boolean;
 }
 
-export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?: ArtGroup): EnemyLogic => ({
+export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?: ArtGroup, charge?: ArtGroup): EnemyLogic => ({
   ...newTarget(ENEMIES[kind].hp),
   kind,
   state: EnemyState.Idle,
@@ -79,6 +81,7 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   knockTicks: 0,
   deathTicks,
   attack,
+  charge,
   attackT: 0,
   timer: 0,
   hopT: 0,
@@ -126,12 +129,12 @@ export const enemyHarmful = (e: EnemyLogic) => e.state === EnemyState.Idle || e.
 /** 出招中顯示哪一格；不在出招是 undefined */
 export const attackFrame = (e: EnemyLogic): ArtFrame | undefined => {
   if (e.state !== EnemyState.Attack || !e.attack) return undefined;
-  return isForest(e.kind) ? forestFrame(e, e.attack) : frameAt(e.attack, e.attackT);
+  return isForest(e.kind) ? forestFrame(e) : frameAt(e.attack, e.attackT);
 };
 
 /** 這個 tick 碰到主角會造成多少傷害；attack＝算出招打中（一次攻擊只算一次）。碰到也沒事是 null */
 export function contact(e: EnemyLogic): { damage: number; attack: boolean } | null {
-  if (!enemyHarmful(e)) return null;
+  if (!enemyHarmful(e) || dizzy(e)) return null;
   const damage = forestHit(e);
   if (damage === null) return { damage: ENEMY.contactDamage, attack: false };
   return e.swingHit ? null : { damage, attack: true };

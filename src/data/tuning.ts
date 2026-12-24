@@ -232,14 +232,16 @@ export const ENEMY = {
 export const ARMOR_FX = { color: 0xffe45c, outlinePx: 3, flashMs: 150 };
 
 /**
- * 森林怪物的一招：主角在水平 range 內、距上次出招的開始滿 everyMs 才出；預備 windupMs → 攻擊 → 收招 recoverMs。
+ * 森林怪物的一招：主角在水平 range 內（有 minRange 的還要比它遠）、距上次出招的開始滿 everyMs 才出；預備 windupMs → 攻擊 → 收招 recoverMs。
  * 攻擊期間碰到主角造成 damage（取代一般的碰撞傷害），一次攻擊只打中一次
  */
-export type ForestAttack = { range: number; everyMs: number; windupMs: number; recoverMs: number; damage: number } & (
+export type ForestAttack = { minRange?: number; range: number; everyMs: number; windupMs: number; recoverMs: number; damage: number } & (
   /** 飛撲：跳到 px 遠、最高 height；aim＝落在起跳那一刻主角的位置，最遠 px */
   | { type: 'leap'; px: number; height: number; aim?: boolean }
   /** 突刺：貼地在 ms 內衝 px 遠 */
   | { type: 'dash'; px: number; ms: number }
+  /** 長衝刺：貼地用 speed（px/s）一路衝到牆，撞牆後暈 recoverMs，暈的時候碰到不受傷 */
+  | { type: 'charge'; speed: number }
   /** 吐球：拋物線飛 flyMs，落在主角的位置、至少 minPx 遠，最高點在出手點上方 peak；出手點在腳底前方 muzzleX、上方 muzzleY。damage 是球的傷害 */
   | { type: 'spit'; flyMs: number; peak: number; minPx: number; muzzleX: number; muzzleY: number }
 );
@@ -256,8 +258,12 @@ export interface ForestFoe {
   /** 一彈一彈地前進：每下 px 遠、圖離地 height，平均 speed（px/s） */
   hop: { px: number; height: number; speed: number };
   attacks: ForestAttack[];
+  /** 打完一招至少隔這麼久才出下一招；沒有就只看每一招的 everyMs */
+  gapMs?: number;
+  /** 頭目：血條上顯示的名字 */
+  boss?: string;
 }
-export type ForestKind = 'slime' | 'poison_slime' | 'horned_rabbit' | 'big_slime';
+export type ForestKind = 'slime' | 'poison_slime' | 'horned_rabbit' | 'big_slime' | 'rabbit_chief';
 export const FOREST: Record<ForestKind, ForestFoe> = {
   /** 史萊姆：X 斬擊一下就倒 */
   slime: {
@@ -282,6 +288,17 @@ export const FOREST: Record<ForestKind, ForestFoe> = {
     hp: 360, chaseRange: 600, armorHits: 8, breakMs: 2500, breakStaggerMs: 1200,
     hop: { px: 50, height: 15, speed: 50 },
     attacks: [{ type: 'leap', range: 480, everyMs: 3000, windupMs: 800, recoverMs: 700, damage: 120, px: 480, height: 240, aim: true }],
+  },
+  /** 角兔頭目：近的用突刺，遠的刨地長衝刺，撞牆會暈 */
+  rabbit_chief: {
+    boss: '角兔頭目',
+    hp: 1800, chaseRange: 2000, armorHits: 12, breakMs: 3000, breakStaggerMs: 1200,
+    hop: { px: 120, height: 50, speed: 160 },
+    gapMs: 1500,
+    attacks: [
+      { type: 'dash', range: 260, everyMs: 2000, windupMs: 400, recoverMs: 500, damage: 80, px: 240, ms: 300 },
+      { type: 'charge', minRange: 400, range: 2000, everyMs: 4000, windupMs: 800, recoverMs: 1500, damage: 150, speed: 900 },
+    ],
   },
 };
 
