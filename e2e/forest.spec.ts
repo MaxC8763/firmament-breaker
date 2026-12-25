@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FOREST } from '../src/data/tuning';
 import { shotPath } from './env';
-import { pressOnce, ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
+import { pressOnce, ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, walkRightUntil, watch } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
@@ -32,6 +32,23 @@ test('網址指定關卡與第幾張：直接進那一張；不存在的關卡�
   expect(await state(page)).toMatchObject({ stage: 'test', map: 1 });
   await ready(page, '?stage=xxx');
   expect(await state(page)).toMatchObject({ stage: 'forest-1', map: 0, hero: { hp: 1000, mp: 0 } });
+});
+
+test('第一關第 1 張的起點有三行操作提示，往前走一個畫面就看不到；其他地圖沒有', async ({ page }) => {
+  for (const query of ['forest-1&map=2', 'forest-1&map=3', 'forest-2', 'forest-3', 'test']) {
+    await ready(page, `?stage=${query}`);
+    expect((await state(page)).hints.start, query).toBeNull();
+  }
+  await ready(page, '?stage=forest-1');
+  const { hints, camera } = await state(page);
+  // 在路牌上方：看得到、不碰到右邊第一個平台
+  expect(hints.start.left).toBeGreaterThan(camera.view.left);
+  expect(hints.start.top).toBeGreaterThan(camera.view.top);
+  expect(hints.start.right).toBeLessThan(1080);
+  expect(hints.start.bottom).toBeLessThan(740);
+  await pressOnce(page, '4', 's.enemies.length === 0');
+  await walkRightUntil(page, `s.hero.x > ${240 + 1920}`);
+  await until(page, 's.hints.start.right < s.camera.view.left');
 });
 
 test('按 Tab 開選關清單：關卡停住，選一張就從那裡開始；再按一次 Tab 關掉', async ({ page }) => {

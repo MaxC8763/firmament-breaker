@@ -171,6 +171,8 @@ export interface GameState {
   camera: { zoom: number; view: Box };
   /** HUD 有沒有顯示 */
   hud: boolean;
+  /** 按鍵提示佔的範圍；沒有或收起來是 null。start＝第一關起點的三行（世界座標） */
+  hints: { start: Box | null };
   bounds: { left: number; right: number };
   /** 開著的音樂：檔名 → 播放中或暫停、播到第幾秒 */
   music: Record<string, { state: 'playing' | 'paused' | null; seek: number }>;
@@ -243,6 +245,13 @@ const lineView = ({ children, ko }: Stage) => {
   const lines = children.getByName(KO_LINES) as Phaser.GameObjects.Graphics | null;
   return lines && { set: Math.floor(ko!.t / ticks(KO.lineMs)), alpha: KO.lineAlpha * koAt(ko!.t).lines, scale: lines.scaleX };
 };
+
+/** 幾個容器合起來佔的範圍；沒有或收起來是 null */
+function shownBox(rows: Phaser.GameObjects.Container[]): Box | null {
+  const all = rows.filter((r) => r.visible).map((r) => r.getBounds());
+  if (all.length === 0) return null;
+  return { left: Math.min(...all.map((b) => b.left)), right: Math.max(...all.map((b) => b.right)), top: Math.min(...all.map((b) => b.top)), bottom: Math.max(...all.map((b) => b.bottom)) };
+}
 
 /** 打倒頭目的音效的狀態 */
 const koSound = (scene: Phaser.Scene) => windState(KO_SFX.flatMap((key) => scene.sound.getAll(key)));
@@ -530,6 +539,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         ko: scene.ko && { t: scene.ko.t, shots: scene.ko.shots.length },
         koSound: koSound(scene),
         hud: scene.hud.visible,
+        hints: { start: shownBox(scene.startHints) },
         koLines: lineView(scene),
         camera: cameraView(scene.cameras.main),
         speed: { anims: scene.anims.globalTimeScale, tweens: scene.tweens.timeScale, physics: scene.physics.world.fps },
