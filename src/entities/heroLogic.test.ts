@@ -2088,3 +2088,56 @@ describe('用 Z 取消 X 的收招', () => {
     expect(move(w)).toBe(last);
   });
 });
+
+describe('X 連段中轉向', () => {
+  /** 出 X1 並先按好 X2，從第 from 個 tick 起按著 ←，直到接出 X2 */
+  const turnInto = (w: World, from: number, jump: Button[] = []) => {
+    w.step(jump, ['attack']);
+    w.step(jump, ['attack']);
+    let out = w.step(jump);
+    while (move(w) === 'x1') {
+      const holding = w.h.attack!.t + 1 >= from;
+      out = w.step(holding ? [...jump, 'left'] : jump);
+      if (move(w) === 'x1') expect(w.h.facing).toBe(1);
+    }
+    expect(move(w)).toBe('x2');
+    return out;
+  };
+
+  test('接 X2 的那一刻按著反方向：轉過去出招、往新的方向踏；X1 的途中不轉', () => {
+    const w = new World();
+    turnInto(w, 3);
+    expect(w.h.facing).toBe(-1);
+    const from = w.x;
+    while (w.h.attack && w.h.attack.t < X1.startup + X1.active) w.step();
+    expect(w.x).toBeLessThan(from - 60);
+  });
+
+  test('接 X3 也一樣', () => {
+    const w = new World();
+    turnInto(w, 99);
+    w.step([], ['attack']);
+    while (move(w) === 'x2') w.step(['left']);
+    expect(move(w)).toBe('x3');
+    expect(w.h.facing).toBe(-1);
+  });
+
+  test('還在滑行時不轉', () => {
+    const w = new World();
+    runRight(w);
+    turnInto(w, 14);
+    expect(w.h.slideV).toBeGreaterThan(0);
+    expect(w.h.facing).toBe(1);
+  });
+
+  test('空中接 X2 時轉向：帶著的速度改成往新方向 300', () => {
+    const w = new World();
+    runRight(w);
+    w.step(['right', 'jump'], ['jump']);
+    for (let i = 0; i < 8; i++) w.step(['right', 'jump']);
+    const out = turnInto(w, 14, ['jump']);
+    expect(w.h.attack).toMatchObject({ move: 'x2', air: true });
+    expect(w.h.facing).toBe(-1);
+    expect(out.vx).toBeCloseTo(-HERO.airTurnSpeed - (HERO.lunge.x2 / 15) * TICK_HZ);
+  });
+});

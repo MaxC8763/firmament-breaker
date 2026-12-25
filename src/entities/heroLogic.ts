@@ -609,6 +609,11 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
     h.airVy = Math.min(HERO.maxFallSpeed, h.airVy + (GRAVITY * HERO.airSlashGravity) / TICK_HZ);
   }
   if (next && a.queued && recovering) {
+    // 接招的那一刻按著反方向就轉過去；地面還在滑行時不轉
+    if (dir === -h.facing) {
+      if (inAir) airTurn(h);
+      else if (h.slideV === 0) face(h, dir);
+    }
     const out = startAttack(h, next, inAir, input);
     h.attack!.queuedJump = a.queuedJump;
     return out;
