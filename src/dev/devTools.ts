@@ -171,8 +171,8 @@ export interface GameState {
   camera: { zoom: number; view: Box };
   /** HUD 有沒有顯示 */
   hud: boolean;
-  /** 按鍵提示佔的範圍；沒有或收起來是 null。start＝第一關起點的三行（世界座標） */
-  hints: { start: Box | null };
+  /** 按鍵提示佔的範圍；沒有或收起來是 null。start＝第一關起點的三行（世界座標），pause＝右上角的操作說明（畫面座標） */
+  hints: { start: Box | null; pause: Box | null };
   bounds: { left: number; right: number };
   /** 開著的音樂：檔名 → 播放中或暫停、播到第幾秒 */
   music: Record<string, { state: 'playing' | 'paused' | null; seek: number }>;
@@ -539,7 +539,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         ko: scene.ko && { t: scene.ko.t, shots: scene.ko.shots.length },
         koSound: koSound(scene),
         hud: scene.hud.visible,
-        hints: { start: shownBox(scene.startHints) },
+        hints: { start: shownBox(scene.startHints), pause: shownBox([scene.pauseHint]) },
         koLines: lineView(scene),
         camera: cameraView(scene.cameras.main),
         speed: { anims: scene.anims.globalTimeScale, tweens: scene.tweens.timeScale, physics: scene.physics.world.fps },

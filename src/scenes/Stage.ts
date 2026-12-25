@@ -256,6 +256,8 @@ export class Stage extends Phaser.Scene {
   private doorHint: Phaser.GameObjects.Text;
   /** 第一關起點的三行操作提示；其他地圖是空的 */
   startHints: Phaser.GameObjects.Container[];
+  /** 右上角的「ENTER 操作說明」 */
+  pauseHint: Phaser.GameObjects.Container;
   /** 門上次畫成開著還是關著；沒變就不重畫 */
   private doorShown: boolean | null;
   hud: Phaser.GameObjects.Graphics;
@@ -394,6 +396,9 @@ export class Stage extends Phaser.Scene {
       .setOrigin(0.5, 0)
       .setScrollFactor(0)
       .setDepth(900);
+    // 離右邊和 HP 條離左邊一樣遠：字寬每台電腦不同，先畫再靠右
+    this.pauseHint = keyHint(this, 0, HUD.hpY, ['ENTER'], '操作說明').setScrollFactor(0).setDepth(900);
+    this.pauseHint.setX(this.scale.width - HUD.x - this.pauseHint.getBounds().right);
     this.drawHud();
     // A 的 cut-in：整張畫在場景自己的畫布上，貼著畫面底部、等比放大到畫面寬，蓋在 HUD 上面；面向左時整張左右鏡射，平常藏起來
     const layers = Object.fromEntries(CUTIN_PARTS.map((part) => [part, this.unpackFrame(`cutin/cutin_${part}`)])) as CutinLayers;
@@ -481,7 +486,7 @@ export class Stage extends Phaser.Scene {
   }
 
   private showHud(on: boolean) {
-    for (const o of [this.hud, this.mpText, this.bossName, ...this.startHints]) o.setVisible(on);
+    for (const o of [this.hud, this.mpText, this.bossName, this.pauseHint, ...this.startHints]) o.setVisible(on);
   }
 
   update(_time: number, delta: number) {
@@ -828,6 +833,8 @@ export class Stage extends Phaser.Scene {
   /** 關卡停住，畫面中央顯示完成與接下來按什麼 */
   private showComplete() {
     this.complete = true;
+    // 完成畫面不能暫停
+    this.pauseHint.setVisible(false);
     // 之後不再跑 tick，風聲連同淡出中的一起清掉
     for (const key of STAGE_SOUNDS) this.sound.removeByKey(key);
     const { width, height } = this.scale;

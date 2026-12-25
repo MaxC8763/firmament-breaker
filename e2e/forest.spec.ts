@@ -34,10 +34,12 @@ test('網址指定關卡與第幾張：直接進那一張；不存在的關卡�
   expect(await state(page)).toMatchObject({ stage: 'forest-1', map: 0, hero: { hp: 1000, mp: 0 } });
 });
 
-test('第一關第 1 張的起點有三行操作提示，往前走一個畫面就看不到；其他地圖沒有', async ({ page }) => {
+test('第一關第 1 張的起點有三行操作提示，往前走一個畫面就看不到，其他地圖沒有；右上角的操作說明每張都有、位置不變', async ({ page }) => {
   for (const query of ['forest-1&map=2', 'forest-1&map=3', 'forest-2', 'forest-3', 'test']) {
     await ready(page, `?stage=${query}`);
-    expect((await state(page)).hints.start, query).toBeNull();
+    const { hints } = await state(page);
+    expect(hints.start, query).toBeNull();
+    expect(hints.pause, query).not.toBeNull();
   }
   await ready(page, '?stage=forest-1');
   const { hints, camera } = await state(page);
@@ -49,6 +51,11 @@ test('第一關第 1 張的起點有三行操作提示，往前走一個畫面�
   await pressOnce(page, '4', 's.enemies.length === 0');
   await walkRightUntil(page, `s.hero.x > ${240 + 1920}`);
   await until(page, 's.hints.start.right < s.camera.view.left');
+  // 右上角：整個在 1920×1080 的畫面裡，走了一個畫面也不動
+  expect(hints.pause.left).toBeGreaterThan(960);
+  expect(hints.pause.right).toBeLessThan(1920);
+  expect(hints.pause.top).toBeGreaterThan(0);
+  expect((await state(page)).hints.pause).toEqual(hints.pause);
 });
 
 test('按 Tab 開選關清單：關卡停住，選一張就從那裡開始；再按一次 Tab 關掉', async ({ page }) => {
@@ -290,6 +297,8 @@ test('邂逅之森走完一輪：三張地圖清光敵人、進門 → 關卡完
     await page.keyboard.press('ArrowUp');
   }
   await until(page, 's.complete');
+  // 這時按 Enter 沒有作用
+  expect((await state(page)).hints.pause).toBeNull();
   await page.keyboard.press('z');
   await until(page, 's.worldMap !== null');
 });
@@ -358,6 +367,8 @@ test('開戰前：從入口放 A 打不到頭目，頭目站著不動', async ({
 test('頭目戰：鏡頭鎖在場地、出現血條；走路、裂空刃、X、暴風圈都過不了左邊的牆，頭目往左衝也撞在同一道牆', async ({ page }) => {
   await startFight(page);
   expect(await state(page)).toMatchObject({ fight: { name: '角兔頭目' }, bounds: { left: 1944 }, enemies: [{ kind: 'rabbit_chief' }] });
+  // 頭目的血條置中、寬 800，外框 4：右上角的提示不碰到它
+  expect((await state(page)).hints.pause.left).toBeGreaterThan(1364);
   await shoot(page, { path: shotPath('forest-boss') });
   await pressOnce(page, '3', 's.hero.invincible');
   await pressOnce(page, '1', 's.hero.mp === 300');

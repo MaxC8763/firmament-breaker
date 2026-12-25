@@ -43,10 +43,10 @@ test('進第一關先對話：關卡停住、音樂照播；Z 一句一句看完
   const { tick, music } = await state(page);
   await until(page, `s.music.sunbeam_dash.seek > ${music.sunbeam_dash.seek + 0.5}`);
   expect((await state(page)).tick).toBe(tick);
-  expect((await state(page)).hints.start).toBeNull();
+  expect((await state(page)).hints).toEqual({ start: null, pause: null });
   await read(page, 'forest1', shot(page, 'forest1'));
   await until(page, `s.tick > ${tick + 20}`);
-  expect((await state(page)).hints.start).not.toBeNull();
+  expect((await state(page)).hints).toEqual({ start: expect.anything(), pause: expect.anything() });
   expect(await state(page)).toMatchObject({ paused: false, hero: { state: 'Idle', y: 900 } });
 });
 
