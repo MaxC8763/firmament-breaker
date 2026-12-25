@@ -643,6 +643,15 @@ describe('停止奔跑的滑行', () => {
     expect(w.step(['left']).vx).toBe(-HERO.walkSpeed);
   });
 
+  test('跑步中按反方向：11 個 tick 內轉身', () => {
+    const w = new World();
+    runRight(w);
+    let n = 1;
+    while (w.step(['left']).vx > 0) n++;
+    expect(w.h.facing).toBe(-1);
+    expect(n).toBeLessThanOrEqual(11);
+  });
+
   test('滑行中往同方向按，就不滑了、照一般的走', () => {
     const w = new World();
     runRight(w);
