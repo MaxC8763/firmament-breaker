@@ -12,29 +12,48 @@ const music = (key: string) => `Object.keys(s.music).join() === '${key}' && s.mu
 /** 從標題開始；cleared＝打過的關 */
 async function open(page: Page, cleared: string[] = []) {
   await page.addInitScript((v) => localStorage.setItem('firmament-breaker:cleared', v), JSON.stringify(cleared));
+  // 記下播過幾次短音效：音樂都比 1 秒長
+  await page.addInitScript(() => {
+    const { start } = AudioBufferSourceNode.prototype;
+    (window as any).__blips = 0;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.buffer && this.buffer.duration > 0.1 && this.buffer.duration < 1) (window as any).__blips++;
+      return start.apply(this, args);
+    };
+  });
   await ready(page, '');
 }
+const blips = (page: Page) => page.evaluate(() => (window as any).__blips);
 
-test('標題：播標題的音樂，其他鍵沒有作用；按 Enter 到大地圖，只剩大地圖的音樂', async ({ page }) => {
+test('標題：播標題的音樂；瀏覽器與系統用的鍵沒有作用，其他任何鍵都能開始，到大地圖只剩大地圖的音樂', async ({ page }) => {
   await open(page, ['forest-1']);
   await until(page, `s.title && ${music('gemlight')}`);
   await shoot(page, { path: shotPath('title') });
-  for (const key of ['x', 'Escape', 'Space', 'ArrowRight']) await page.keyboard.press(key);
+  for (const key of ['Control', 'Alt', 'F2', 'Control+c']) await page.keyboard.press(key);
   // 音樂再往前播一段，確定這些鍵都處理過了
   const { seek } = (await state(page)).music.gemlight;
   await until(page, `s.music.gemlight?.seek > ${seek + 0.3}`);
   expect((await state(page)).title).toEqual({ leaving: false });
-  await page.keyboard.press('Enter');
+  expect(await blips(page)).toBe(0);
+  await page.keyboard.press('q');
   await until(page, `s.worldMap?.selected === 1 && ${music('berry_trail')}`);
 });
 
-test('標題按 Z 到大地圖；連按兩下不會跟著進關卡', async ({ page }) => {
+test('標題按鍵有音效；連按兩下只響一次，也不會跟著進關卡', async ({ page }) => {
   await open(page, ['forest-1']);
   for (let i = 0; i < 2; i++) await page.keyboard.press('z');
   await until(page, `s.worldMap && ${music('berry_trail')}`);
   const { seek } = (await state(page)).music.berry_trail;
   await until(page, `s.music.berry_trail?.seek > ${seek + 0.3}`);
   expect((await state(page)).worldMap.selected).toBe(1);
+  expect(await blips(page)).toBe(1);
+});
+
+test('標題按 Esc 開始：開場照樣從第一句播，不會被跳過', async ({ page }) => {
+  await open(page);
+  for (let i = 0; i < 2; i++) await page.keyboard.press('Escape');
+  await until(page, `s.opening?.image === '${OPENING[0].image}' && s.dialogue && !s.opening.fading`);
+  expect((await state(page)).dialogue.text).toBe(OPENING[0].lines[0].text);
 });
 
 /** 開場一句一句看：文字、配的圖照資料的順序。each＝每一句做的事 */
