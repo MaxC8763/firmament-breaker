@@ -4,25 +4,25 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const RATE = 44100;
+const A4 = 440;
+const C5 = 523.25;
 const E5 = 659.26;
-const B5 = 987.77;
-const E6 = 1318.51;
-const GS6 = 1661.22;
-const B6 = 1975.53;
+const G5 = 783.99;
 
 const SOUNDS = {
   // 打開：往上兩聲
-  pause_open: { sec: 0.5, notes: [{ hz: E5, at: 0, decay: 0.09, gain: 0.26 }, { hz: B5, at: 0.07, decay: 0.12, gain: 0.3 }] },
+  pause_open: { sec: 0.65, notes: [{ hz: A4, at: 0, decay: 0.12, gain: 0.15 }, { hz: E5, at: 0.09, decay: 0.15, gain: 0.15 }] },
   // 方向鍵：很短的一下
-  pause_move: { sec: 0.12, notes: [{ hz: E6, at: 0, decay: 0.02, gain: 0.24 }] },
-  // 按 Z：明亮的和音
-  pause_select: { sec: 0.6, notes: [{ hz: E6, at: 0, decay: 0.13, gain: 0.17 }, { hz: GS6, at: 0.03, decay: 0.13, gain: 0.14 }, { hz: B6, at: 0.06, decay: 0.15, gain: 0.14 }] },
+  pause_move: { sec: 0.2, notes: [{ hz: E5, at: 0, decay: 0.035, gain: 0.19 }] },
+  // 按 Z：三個音疊成的和音
+  pause_select: { sec: 0.8, notes: [{ hz: C5, at: 0, decay: 0.16, gain: 0.1 }, { hz: E5, at: 0.05, decay: 0.16, gain: 0.09 }, { hz: G5, at: 0.1, decay: 0.18, gain: 0.09 }] },
   // 離開：往下兩聲
-  pause_close: { sec: 0.42, notes: [{ hz: B5, at: 0, decay: 0.07, gain: 0.26 }, { hz: E5, at: 0.07, decay: 0.09, gain: 0.26 }] },
+  pause_close: { sec: 0.6, notes: [{ hz: E5, at: 0, decay: 0.1, gain: 0.14 }, { hz: A4, at: 0.09, decay: 0.13, gain: 0.15 }] },
 };
 /** 鈴聲的泛音：頻率的倍數、大小、衰減快幾倍 */
-const PARTIALS = [[1, 1, 1], [2, 0.35, 1.6], [3.01, 0.15, 2.5]];
-const ATTACK = 0.003;
+const PARTIALS = [[1, 1, 1], [2, 0.12, 2]];
+/** 幾秒內從 0 升到最大：越久越柔和 */
+const ATTACK = 0.012;
 const FADE = 0.03;
 
 const sample = ({ sec, notes }, t) => {
@@ -30,7 +30,7 @@ const sample = ({ sec, notes }, t) => {
   for (const { hz, at, decay, gain } of notes) {
     const s = t - at;
     if (s < 0) continue;
-    for (const [mul, size, faster] of PARTIALS) v += gain * size * Math.min(1, s / ATTACK) * Math.exp((-s * faster) / decay) * Math.sin(2 * Math.PI * hz * mul * s);
+    for (const [mul, size, faster] of PARTIALS) v += gain * size * Math.sin((Math.PI / 2) * Math.min(1, s / ATTACK)) ** 2 * Math.exp((-s * faster) / decay) * Math.sin(2 * Math.PI * hz * mul * s);
   }
   // 結尾淡到 0，不會有爆音
   return v * Math.min(1, (sec - t) / FADE);
