@@ -106,3 +106,71 @@ test('在門前打倒頭目的同一刻按 ↑：先播完演出，不會直接�
   expect(await rec(page)).toMatchObject({ open: false, done: true });
   await pressOnce(page, 'ArrowUp', 's.complete');
 });
+
+/** 站在頭目前面，斬擊與突進都打得到；MP 全滿、無敵 */
+async function faceBoss(page: Page, boss: keyof typeof BOSSES) {
+  await startFight(page, boss);
+  await pressOnce(page, '1', 's.hero.mp === 300');
+  await pressOnce(page, '3', 's.hero.invincible');
+  await page.evaluate(([boss, gap]) => {
+    const g = (window as any).__game;
+    g.placeHero(g.getState().enemies.find((e: any) => e.kind === boss).x - gap);
+  }, [boss, boss === 'slime_king' ? 330 : 200] as const);
+  await until(page, "s.hero.state === 'Idle'");
+}
+
+/**
+ * 一直按 key，出到 move 的那一刻把頭目的 HP 改成 hp，之後打到歸零就是這一招（或它的劍氣）收尾的。
+ * 演到第 30 個 tick 時讀播過哪些擊破的音效：檔名 → 次數
+ */
+async function finishWith(page: Page, key: string, move: string, hp: number) {
+  await game(page, 'oneTickPerFrame(true)');
+  await watch(page, `
+    if (s.hero.move === '${move}' && !r.set) { r.set = true; window.__game.setBossHp(${hp}); }
+    const init = { key: '${key}', code: 'Key${key.toUpperCase()}', keyCode: ${key.toUpperCase().charCodeAt(0)} };
+    if (!r.set) for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, init));
+    if (s.ko?.t >= 30) r.sounds ??= Object.fromEntries(Object.entries(s.sounds).filter(([k]) => /^ko_|void_melt/.test(k)).map(([k, v]) => [k, v.length]));
+  `);
+  await untilRec(page, 'r.sounds');
+  return (await rec(page)).sounds;
+}
+
+/** 收尾的招式：名稱、頭目、按哪個鍵、哪一招、那時頭目剩多少 HP（斬擊 40、劍氣一段 10）、音效 */
+const FINISHERS = [
+  ['X1', 'rabbit_chief', 'x', 'x1', 1, 'ko_blade'],
+  ['X2', 'rabbit_chief', 'x', 'x2', 1, 'ko_blade'],
+  ['X3 的劍擊', 'rabbit_chief', 'x', 'x3', 1, 'ko_blade'],
+  ['X3 的劍氣', 'rabbit_chief', 'x', 'x3', 45, 'ko_creature'],
+  ['裂空刃', 'rabbit_chief', 'c', 'c_dash', 1, 'ko_blade'],
+  ['X1', 'void_rabbit', 'x', 'x1', 1, 'ko_void'],
+  ['X1', 'slime_king', 'x', 'x1', 1, 'ko_void'],
+] as const;
+for (const [name, boss, key, move, hp, sound] of FINISHERS) {
+  test(`用 ${name} 打倒 ${boss}：播一次 ${sound}`, async ({ page }) => {
+    await faceBoss(page, boss);
+    expect(await finishWith(page, key, move, hp)).toEqual({ [sound]: 1 });
+  });
+}
+
+test('演出中按 Esc：擊破的音效一起停、接著播；從暫停選單重來、回大地圖都不殘留', async ({ page }) => {
+  const beat = async () => {
+    await startFight(page, 'rabbit_chief');
+    await game(page, 'setBossHp(0)');
+    await until(page, "s.ko?.t > 10 && s.koSound === 'playing'");
+    await pressOnce(page, 'Escape', "s.paused && s.koSound === 'paused'");
+  };
+  await beat();
+  const { t } = (await state(page)).ko;
+  await pressOnce(page, 'Escape', "!s.paused && s.koSound === 'playing'");
+  expect((await state(page)).ko.t).toBeLessThan(t + 60);
+  await pressOnce(page, 'Escape', "s.paused && s.koSound === 'paused'");
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('z');
+  await until(page, 's.map === 0 && !s.paused && s.ko === null && s.koSound === null && s.hud');
+
+  await beat();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('z');
+  await until(page, 's.worldMap !== null && s.koSound === null');
+});

@@ -1,5 +1,7 @@
 // 可調數值集中在這裡；單位是 1920×1080 畫面上的像素、毫秒
 
+import type { BossNature } from '../combat/ko';
+
 /** 地平線的 y：主角腳底踩在這條線上 */
 export const GROUND_Y = 900;
 /** 地圖寬：兩個畫面，兩端是牆 */
@@ -245,8 +247,11 @@ export const ARMOR_FX = { color: 0xffe45c, outlinePx: 3, flashMs: 150 };
 /** 長衝刺撞牆：畫面震動多久、幅度（畫面大小的幾倍） */
 export const WALL_SHAKE = { ms: 250, intensity: 0.006 };
 
-/** 打倒頭目的演出：全長 ms */
-export const KO = { ms: 3000 };
+/** 打倒頭目的音效（assets/sfx/ 的檔名） */
+export const KO_SFX = ['ko_creature', 'ko_blade', 'ko_void', 'ko_crystal'] as const;
+export type KoSfx = (typeof KO_SFX)[number];
+/** 打倒頭目的演出：全長 ms；gain＝音效的音量 */
+export const KO = { ms: 3000, gain: 0.8 };
 
 /**
  * 森林怪物的一招：主角在水平 range 內（有 minRange 的還要比它遠）、距上次出招的開始滿 everyMs 才出；預備 windupMs → 攻擊 → 收招 recoverMs。
@@ -295,6 +300,8 @@ export interface ForestFoe {
   wakeMs?: number;
   /** 頭目：血條上顯示的名字 */
   boss?: string;
+  /** 頭目的種類：決定打倒時的音效，沒給當成生物體 */
+  nature?: BossNature;
 }
 export type ForestKind = 'slime' | 'poison_slime' | 'horned_rabbit' | 'big_slime' | 'rabbit_chief' | 'void_rabbit' | 'slime_king';
 /** 角兔頭目與異空角兔共用的頂角突刺 */
@@ -327,6 +334,7 @@ export const FOREST: Record<ForestKind, ForestFoe> = {
   /** 角兔頭目：近的用突刺，遠的刨地長衝刺，撞牆會暈 */
   rabbit_chief: {
     boss: '角兔頭目',
+    nature: 'creature',
     hp: 1800, chaseRange: 2000, armorHits: 12, breakMs: 3000, breakStaggerMs: 1200,
     hop: { px: 120, height: 50, speed: 160 },
     gapMs: 1500,
@@ -339,6 +347,7 @@ export const FOREST: Record<ForestKind, ForestFoe> = {
   /** 異空角兔：刨地之後不衝刺，融化滑到主角腳下再竄出來 */
   void_rabbit: {
     boss: '異空角兔',
+    nature: 'void',
     hp: 2000, chaseRange: 2000, armorHits: 14, breakMs: 3000, breakStaggerMs: 1200,
     hop: { px: 120, height: 50, speed: 160 },
     gapMs: 1500,
@@ -351,6 +360,7 @@ export const FOREST: Record<ForestKind, ForestFoe> = {
   /** 史萊姆王：平常撲過來重壓，每隔一陣子連續三次跳出畫面再壓下來。能用三連跳時先用，不然永遠輪不到 */
   slime_king: {
     boss: '史萊姆王',
+    nature: 'void',
     hp: 3600, chaseRange: 2000, armorHits: 24, breakMs: 4000, breakStaggerMs: 1500,
     hop: { px: 80, height: 20, speed: 60 },
     gapMs: 1500,

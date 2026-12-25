@@ -6,7 +6,7 @@ import type { XMoveMode } from '../combat/resolveXMove';
 import hitboxes from '../data/hitboxes.json';
 import type { Line } from '../data/dialogue';
 import type { Manifest } from '../data/manifest';
-import { GROUND_Y, HERO, MUSIC, TICK_HZ, X_SPACING, type EnemyKind } from '../data/tuning';
+import { GROUND_Y, HERO, KO_SFX, MUSIC, TICK_HZ, X_SPACING, type EnemyKind } from '../data/tuning';
 import type { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { shadowOf } from '../entities/slimeKing';
@@ -160,6 +160,8 @@ export interface GameState {
   fight: { state: string; name: string } | null;
   /** 打倒頭目的演出：過了幾個 tick（1/60 秒）；沒有在演是 null */
   ko: { t: number } | null;
+  /** 打倒頭目的音效，看法同暴風圈的風聲 */
+  koSound: 'playing' | 'paused' | null;
   /** HUD 有沒有顯示 */
   hud: boolean;
   bounds: { left: number; right: number };
@@ -173,6 +175,7 @@ export interface GameState {
 
 /** 關卡以外的場景自己的狀態：大地圖每個點的狀態、游標在第幾個、下面那一行字；標題是不是正在淡出；開場是哪張圖、是不是正在淡入淡出、圖的上下緣在畫面的 y、說到哪一句 */
 export interface SceneView {
+  koSound?: GameState['koSound'];
   worldMap?: { nodes: string[]; selected: number; label: string };
   title?: { leaving: boolean };
   opening?: { image: string; fading: boolean; top: number; bottom: number };
@@ -223,6 +226,9 @@ const windState = (all: Phaser.Sound.BaseSound[]) => (all.some((s) => s.isPlayin
 const musicState = (scene: Phaser.Scene): GameState['music'] =>
   Object.fromEntries(MUSIC.flatMap((key) => scene.sound.getAll(key).filter((s) => !s.pendingRemove).map((s) => [key, { state: windState([s]), seek: (s as Phaser.Sound.WebAudioSound).seek }])));
 
+/** 打倒頭目的音效的狀態 */
+const koSound = (scene: Phaser.Scene) => windState(KO_SFX.flatMap((key) => scene.sound.getAll(key)));
+
 /** 要不要畫面：不算繪時邏輯照跑 */
 const renderSwitch = (game: Phaser.Game) => (on: boolean) => {
   // 鏡頭跟隨在算繪前的 preRender 才更新：不算繪時自己叫，不然鏡頭不會動
@@ -236,7 +242,7 @@ const renderSwitch = (game: Phaser.Game) => (on: boolean) => {
 /** 關卡以外的場景：view 是這個場景自己的狀態 */
 export function installSceneTools(scene: Phaser.Scene, view: () => SceneView) {
   window.__game = {
-    getState: () => ({ ...view(), music: musicState(scene) }),
+    getState: () => ({ ...view(), music: musicState(scene), koSound: koSound(scene) }),
     render: renderSwitch(scene.game),
   };
 }
@@ -504,6 +510,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         frozen: scene.frozen,
         fight: scene.fight && { state: scene.fight.state, name: scene.bossName.text },
         ko: scene.ko && { t: scene.ko.t },
+        koSound: koSound(scene),
         hud: scene.hud.visible,
         bounds: scene.bounds,
         dialogue: scene.scene.isActive('Dialogue') ? { ...(scene.scene.get('Dialogue') as Dialogue).line } : null,

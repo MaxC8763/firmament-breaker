@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { addMp, hitSoundDue, multiHit, newAttack, strike, type AttackInstance, type HitResult } from '../combat/attack';
 import { BEAM, BEAM_EMITTER, BEAM_LIFE, BEAM_PRE, BEAM_SCALE, beamBox as beamBoxAt, beamTexture, keyAt, type BeamKey } from '../combat/beam';
 import { resolveDash } from '../combat/dash';
-import { koAt } from '../combat/ko';
+import { koAt, koSfx } from '../combat/ko';
 import { MOVE_HIT } from '../combat/moves';
 import { stepProjectile, type Projectile } from '../combat/projectile';
 import { backRoom } from '../combat/resolveXMove';
@@ -13,7 +13,7 @@ import hitboxes from '../data/hitboxes.json';
 import { DIALOGUE, STAGE_TALK, type DialogueId } from '../data/dialogue';
 import type { Manifest } from '../data/manifest';
 import { DOOR, doorOpen, levelStart, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, type Entry, type MapData, type StageData } from '../data/maps';
-import { DASH, ENEMIES, FOREST, GROUND_Y, HERO, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, WORLD_WIDTH, ticks, type EnemyKind, type ForestKind, type FoeSfx, type Music, type SfxEvent } from '../data/tuning';
+import { DASH, ENEMIES, FOREST, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, WORLD_WIDTH, ticks, type EnemyKind, type ForestKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
 import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/enemyLogic';
@@ -34,8 +34,8 @@ type Bullet = { p: Projectile; kind: 'gunner' | 'poison_slime'; sprite: Phaser.G
 
 /** 被反射的彈丸染成主角陣營的顏色 */
 const REFLECTED_TINT = 0xffe14d;
-/** 跟著關卡停住、換場時清掉的音效：暴風圈的循環風聲、長條劍氣的風聲（其他音效都很短，照常播完） */
-const STAGE_SOUNDS = ['storm', ...SFX_EVENTS.a_beam_wind.keys];
+/** 跟著關卡停住、換場時清掉的音效：暴風圈的循環風聲、長條劍氣的風聲、打倒頭目的音效（其他音效都很短，照常播完） */
+const STAGE_SOUNDS = ['storm', ...SFX_EVENTS.a_beam_wind.keys, ...KO_SFX];
 /** 融化的動畫：哪一組圖、第一格畫成多高 */
 export const MELT = { group: 'enemies/void_melt/melt', height: 300 };
 
@@ -135,7 +135,7 @@ export const FLASH_FRAME = 'effects/s_flash/s_flash_00';
 export const CUTIN_TEXTURE = 'cutin_canvas';
 
 /** 單獨一個檔的音效（assets/sfx/ 的檔名）：裂空刃與旋風刀的斬擊命中、飛劍刺中、暴風圈的風聲、技能與事件。有一組檔輪流播的見 SFX_EVENTS */
-export type Sfx = FoeSfx | 'slime_land' | 'hit' | 'stab' | 'storm' | 'dash' | 'super' | 'armor_break' | 'armor_recover' | 'gunner_shot' | 'reflect' | 'pickup' | 'door' | 'void_melt';
+export type Sfx = FoeSfx | KoSfx | 'slime_land' | 'hit' | 'stab' | 'storm' | 'dash' | 'super' | 'armor_break' | 'armor_recover' | 'gunner_shot' | 'reflect' | 'pickup' | 'door' | 'void_melt';
 /** 音效管理器建立的音效（瀏覽器支援哪一種就是哪一種） */
 type GameSound = Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound | Phaser.Sound.NoAudioSound;
 
@@ -266,6 +266,8 @@ export class Stage extends Phaser.Scene {
   bossName: Phaser.GameObjects.Text;
   /** 打倒頭目的演出：t＝過了幾個 tick（1/60 秒）；沒有在演是 null。演完才解除場地、開門 */
   ko: { t: number } | null;
+  /** 打倒頭目的那一下是哪一招揮劍打的；劍氣、暴風圈這類是 null */
+  private finisher: Move | null;
   private keys: Record<Button, Phaser.Input.Keyboard.Key>;
   /** 還沒累積滿一個 tick 的時間 */
   private elapsed: number;
@@ -321,6 +323,7 @@ export class Stage extends Phaser.Scene {
     this.bounds = { left: WALL, right: WORLD_WIDTH - WALL };
     this.fight = null;
     this.ko = null;
+    this.finisher = null;
   }
 
   create() {
@@ -592,12 +595,13 @@ export class Stage extends Phaser.Scene {
     return this.fight?.state === 'on' && this.fight.boss.logic.hp === 0 && this.hero.logic.hp > 0;
   }
 
-  /** 打倒頭目的那個 tick 結尾：音樂停、HUD 收起來。演出中主角不會受傷、不接受操作 */
+  /** 打倒頭目的那個 tick 結尾：音樂停、播擊破的音效、HUD 收起來。演出中主角不會受傷、不接受操作 */
   private startKo() {
     this.ko = { t: 0 };
     this.hitstop = 0;
     dropInputs(this.hero.logic);
     playMusic(this, undefined);
+    this.playKey(koSfx(FOREST[this.fight!.boss.logic.kind as ForestKind].nature, this.finisher), KO.gain);
     this.showHud(false);
   }
 
@@ -979,8 +983,9 @@ export class Stage extends Phaser.Scene {
     this.playKey(nextKey(this.variants, event), volume);
   }
 
-  /** 播 assets/sfx/ 的一個檔，volume 是 0～1（開發模式記下播了哪個檔、在哪個 tick） */
+  /** 播 assets/sfx/ 的一個檔，volume 是 0～1（開發模式記下播了哪個檔、在哪個 tick）。打倒頭目的演出中只播擊破的音效 */
   private playKey(key: string, volume: number) {
+    if (this.ko && !(KO_SFX as readonly string[]).includes(key)) return;
     this.sound.play(key, { volume });
     this.events.emit(SOUND_EVENT, key);
   }
@@ -1007,8 +1012,12 @@ export class Stage extends Phaser.Scene {
    */
   private strikeEnemy(attack: AttackInstance, e: Enemy, dir: number, sound?: SfxEvent | { every: Sfx }): HitResult {
     const tick = this.hero.logic.tick;
+    const alive = e.logic.hp > 0;
     const { result, mp } = strike(attack, e.logic, tick);
     if (result === 'none') return result;
+    if (alive && e.logic.hp === 0 && e === this.fight?.boss) {
+      this.finisher = attack === this.slash?.attack ? this.slash.move.move : attack === this.sword?.attack ? 's_control' : null;
+    }
     const prev = attack.lastSound;
     if (typeof sound === 'object') this.sfx(sound.every);
     else if (hitSoundDue(attack, tick, ticks(SOUND.hitGapMs))) {
