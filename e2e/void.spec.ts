@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ENEMIES } from '../src/data/tuning';
+import hitboxes from '../src/data/hitboxes.json' with { type: 'json' };
+import { ENEMIES, X_SPACING } from '../src/data/tuning';
 import { shotPath } from './env';
 import { pressOnce, ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, watch, xxx } from './helpers';
 
@@ -80,33 +81,40 @@ test('三種擬體的樣子，與打倒後的融化', async ({ page }) => {
   await until(page, 's.melts.length === 0 && s.enemies.length === 0');
 });
 
-/** 往右放一次裂空刃、再出一次 XXX，回傳各自結束時主角的 x */
-async function dashThenCombo(page: Page) {
+/** 從 x＝1200 往右放一次裂空刃，回傳結束時主角的 x */
+async function dash(page: Page) {
   await game(page, 'placeHero(1200)');
   await until(page, "s.hero.x === 1200 && s.hero.state === 'Idle'");
   await pressOnce(page, '1', 's.hero.mp === 300');
   await page.keyboard.press('c');
   await until(page, "s.hero.x > 1210 && s.hero.move === null && s.hero.state === 'Idle'", 15_000);
-  const dash = (await state(page)).hero.x;
-  await game(page, 'placeHero(1200)');
-  await until(page, "s.hero.x === 1200 && s.hero.state === 'Idle'");
-  await xxx(page);
-  await until(page, "s.hero.move === null && s.hero.state === 'Idle'");
-  return [dash, (await state(page)).hero.x];
+  return (await state(page)).hero.x;
 }
 
-test('異空柱不擋路：裂空刃的落點、X 連段往前走多遠，有沒有柱子都一樣；碰到不受傷', async ({ page }) => {
+test('異空柱不擋路：裂空刃的落點有沒有柱子都一樣；碰到不受傷', async ({ page }) => {
   await arena(page);
-  const without = await dashThenCombo(page);
+  const without = await dash(page);
   // 站在裂空刃沒有障礙時的落點上
-  await game(page, `spawn('void_pillar', ${Math.round(without[0])})`);
-  const withPillar = await dashThenCombo(page);
-  expect(withPillar[0]).toBeCloseTo(without[0], 0);
-  expect(withPillar[1]).toBeCloseTo(without[1], 0);
-  await game(page, `placeHero(${Math.round(without[0])})`);
+  await game(page, `spawn('void_pillar', ${Math.round(without)})`);
+  expect(await dash(page)).toBeCloseTo(without, 0);
   const { tick } = await state(page);
   await until(page, `s.tick > ${tick + 30}`);
   expect(await state(page)).toMatchObject({ hero: { hp: 1000 }, contactHits: 0 });
+});
+
+test('異空柱：X 連段停在柱子前面，原地打到碎', async ({ page }) => {
+  await arena(page);
+  await game(page, "spawn('void_pillar', 1380)");
+  // 主角 hurtbox 的前緣和柱子剩一段間距的位置
+  const pillar = hitboxes.enemies.void_pillar.hurtbox;
+  const stop = 1380 + pillar.x - X_SPACING.gap - (hitboxes.hurtbox.x + hitboxes.hurtbox.w);
+  await watch(page, 'if (s.enemies[0]?.hp > 0) r.maxX = Math.max(r.maxX ?? 0, s.hero.x);');
+  await xxx(page);
+  await until(page, "s.hero.move === null && s.hero.state === 'Idle'");
+  expect((await state(page)).hero.x).toBeCloseTo(stop, 0);
+  await xxx(page);
+  await until(page, 's.enemies.length === 0');
+  expect((await rec(page)).maxX).toBeCloseTo(stop, 0);
 });
 
 test('異空柱：打一半換受損的圖、打碎前門不開；碎掉之後消失', async ({ page }) => {
