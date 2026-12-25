@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { INPUT, ticks } from '../data/tuning';
 import { bufferPresses, frameOf, newRunTracker, takeBuffered, snapFrame, takePress, TICK_MS, trackRun, type Buffered } from './input';
 
 describe('雙擊跑步', () => {
@@ -38,19 +39,21 @@ describe('雙擊跑步', () => {
 });
 
 describe('預先輸入', () => {
-  test('150 ms 內取得到按下的鍵，取一次就沒了', () => {
+  const last = 100 + ticks(INPUT.bufferMs);
+
+  test('保留的時間內取得到按下的鍵，取一次就沒了', () => {
     const buf: Buffered[] = [];
     bufferPresses(buf, frameOf([], ['attack']), 100);
-    expect(takeBuffered(buf, 'attack', 109)).toBe(true);
-    expect(takeBuffered(buf, 'attack', 109)).toBe(false);
+    expect(takeBuffered(buf, 'attack', last)).toBe(true);
+    expect(takeBuffered(buf, 'attack', last)).toBe(false);
   });
 
-  test('超過 150 ms 就丟掉', () => {
+  test('超過保留的時間就丟掉', () => {
     const buf: Buffered[] = [];
     bufferPresses(buf, frameOf([], ['jump']), 100);
-    bufferPresses(buf, frameOf(), 110);
+    bufferPresses(buf, frameOf(), last + 1);
     expect(buf).toEqual([]);
-    expect(takeBuffered(buf, 'jump', 110)).toBe(false);
+    expect(takeBuffered(buf, 'jump', last + 1)).toBe(false);
   });
 
   test('連按下時按著的方向一起記', () => {

@@ -365,7 +365,7 @@ describe('X 連段', () => {
     expect(move(w)).toBe('x1');
   });
 
-  test('收招中按 Z 不取消；收招結束時還在 150 ms 內就起跳', () => {
+  test('收招中按 Z 不取消；收招結束時還沒過期就起跳', () => {
     const w = new World();
     w.step([], ['attack']);
     const left = X1.startup + X1.active + X1.recovery - 1;
@@ -382,7 +382,7 @@ describe('X 連段', () => {
     expect(w.h.state).toBe(HeroState.Idle);
   });
 
-  test('預先輸入超過 150 ms 就丟掉：X3 預備中按 X，收招結束後不會接 X1', () => {
+  test('預先輸入超過保留的時間就丟掉：X3 預備中按 X，收招結束後不會接 X1', () => {
     const w = new World();
     toX3(w);
     w.step([], ['attack']);
@@ -390,7 +390,7 @@ describe('X 連段', () => {
     expect(w.h.state).toBe(HeroState.Idle);
   });
 
-  test('X3 收招最後 150 ms 內按 X，收招結束就接 X1', () => {
+  test('X3 收招的最後一段（預先輸入保留的時間內）按 X，收招結束就接 X1', () => {
     const w = new World();
     toX3(w);
     const left = X3.startup + X3.active + X3.recovery - 1;
@@ -1929,5 +1929,25 @@ describe('預先輸入連方向一起記', () => {
     while (move(w) === 'c_dash') w.step(['jump']);
     expect(w.h.attack).toMatchObject({ move: 'x1', air: true });
     expect(w.h.facing).toBe(-1);
+  });
+});
+
+describe('C、D 收招中先按的 Z、X', () => {
+  const CASES = (['dash', 'superD'] as Button[]).flatMap((skill) => (['jump', 'attack'] as Button[]).map((next) => [skill, next] as const));
+
+  test.each(CASES)('%s 收招的任何一個 tick 按 %s：收招結束就執行', (skill, next) => {
+    const { startup, active, recovery } = skill === 'dash' ? C : D;
+    for (let at = startup + active; at < startup + active + recovery; at++) {
+      const w = new World();
+      w.h.mp = 100;
+      w.step([], [skill]);
+      const m = move(w);
+      for (let t = 1; t <= startup + active + recovery; t++) {
+        expect(move(w)).toBe(m);
+        w.step([], t === at ? [next] : []);
+      }
+      if (next === 'jump') expect(w.h.state).toBe(HeroState.Air);
+      else expect(move(w)).toBe('x1');
+    }
   });
 });

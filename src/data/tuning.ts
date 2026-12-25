@@ -18,8 +18,8 @@ export const GRAVITY = 3000;
 export const INPUT = {
   /** 同一個方向連按兩下的間隔在這之內，按著就是跑 */
   doubleTapMs: 250,
-  /** 還不能行動時按下的鍵保留多久 */
-  bufferMs: 150,
+  /** 還不能行動時按下的鍵保留多久：比 X1、X2、C、D 的收招（167 ms）長，收招中按的都算數 */
+  bufferMs: 200,
 };
 
 export const HERO = {
