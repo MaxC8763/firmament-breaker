@@ -304,7 +304,7 @@ function moveFrame(h: HeroLogic, move: Move, t: number): ArtFrame | undefined {
   if (move === 's_catch') return catchFrame(g, t, h.attack?.homeAt);
   if (move !== 'a_slash') return frameAt(g, t);
   if (t < A_PRE) return g.frames?.[0];
-  return frameAt(g, t - A_PRE) ?? (t < A_PRE + phaseTicks(g, ['startup']) + ticks(SUPER_A.beam.lifeMs) ? g.frames?.at(-1) : undefined);
+  return frameAt(g, t - A_PRE) ?? (t < A_PRE + beamCastTicks(g) ? g.frames?.at(-1) : undefined);
 }
 
 /** 標了這個 role 的那一格；沒有標就是最後一格 */
@@ -344,6 +344,25 @@ const dashing = (h: HeroLogic) => h.attack?.move === 'c_dash' && phaseOf(h) === 
 
 /** 必殺技施放中：主角無敵，敵人與敵方發射物靜止 */
 export const casting = (h: HeroLogic) => h.attack !== null && SUPERS.has(h.attack.move);
+
+/** A 的斬擊從預備開始到施放結束（長條劍氣不再造成傷害）幾個 tick */
+const beamCastTicks = (g: ArtGroup) => phaseTicks(g, ['startup']) + ticks(SUPER_A.beam.lifeMs);
+
+/** 施放中的必殺技直接跳到收招的開頭（御劍術是接住劍的那一格），之後的攻擊都不放了；已經在收招就照原本的做完 */
+export function skipToRecovery(h: HeroLogic): void {
+  const a = h.attack;
+  if (!a || !casting(h)) return;
+  const g = h.moves[`hero/${a.move}`];
+  if (a.move === 'a_slash') a.t = Math.max(a.t, A_PRE + beamCastTicks(g) - phaseTicks(g, ['recovery']));
+  else if (a.move === 'd_slash') a.t = Math.max(a.t, swingTicks(g));
+  else if (a.homeAt === undefined) h.attack = { ...a, move: 's_catch', t: 0, homeAt: 0 };
+}
+
+/** 忘掉還沒用到的按鍵：預先輸入，和出招中記下來的下一招 */
+export function dropInputs(h: HeroLogic): void {
+  h.buffer.length = 0;
+  if (h.attack) Object.assign(h.attack, { queued: false, queuedSkill: null });
+}
 
 /** 被打：無敵中不受傷；否則扣血、打斷出招、硬直並往 dir 擊退，之後無敵；HP 歸零就死亡。回傳有沒有受傷 */
 export function hurtHero(h: HeroLogic, damage: number, dir: number): boolean {
