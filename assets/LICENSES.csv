@@ -87,3 +87,7 @@ assets/sfx/ko_creature.wav,,MaxC8763,All rights reserved,,,2026-12-25,assets/lic
 assets/sfx/ko_blade.wav,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,no,用揮劍、裂空刃、御劍術打倒生物體的頭目
 assets/sfx/ko_void.wav,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,no,打倒異空系的頭目
 assets/sfx/ko_crystal.wav,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,no,打倒結晶體的頭目；目前還沒有這種頭目
+assets/sfx/pause_open.wav,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,no,打開暫停畫面；用 tools/sfx/pause.mjs 合成
+assets/sfx/pause_move.wav,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,no,暫停畫面的方向鍵；用 tools/sfx/pause.mjs 合成
+assets/sfx/pause_select.wav,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,no,暫停畫面按 Z；用 tools/sfx/pause.mjs 合成
+assets/sfx/pause_close.wav,,MaxC8763,All rights reserved,,,2026-12-25,assets/licenses/maxc8763.txt,no,離開暫停畫面；用 tools/sfx/pause.mjs 合成

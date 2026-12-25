@@ -250,6 +250,8 @@ export const WALL_SHAKE = { ms: 250, intensity: 0.006 };
 /** 打倒頭目的音效（assets/sfx/ 的檔名） */
 export const KO_SFX = ['ko_creature', 'ko_blade', 'ko_void', 'ko_crystal'] as const;
 export type KoSfx = (typeof KO_SFX)[number];
+/** 暫停畫面的音效（assets/sfx/ 的檔名）：打開、方向鍵、按 Z、離開 */
+export const PAUSE_SFX = ['pause_open', 'pause_move', 'pause_select', 'pause_close'] as const;
 /**
  * 打倒頭目的演出：全長 ms；gain＝音效的音量；場上的招式在 fadeMs 內淡出；整個關卡放慢到 1/slow，到 slowMs 為止。
  * 鏡頭在 zoomInMs 內拉近到 zoom 倍，慢動作結束後拉回來；畫面只震一次，從 shake（畫面上的 px）慢慢減弱，到 shakeMs 停。

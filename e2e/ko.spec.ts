@@ -207,6 +207,8 @@ test('演出中按 Esc：擊破的音效一起停、接著播；回到大地圖�
   };
   await beat();
   const { t } = (await state(page)).ko;
+  // 演出中關卡的其他音效都不播，暫停畫面的照播
+  expect((await state(page)).sounds.pause_open).toHaveLength(1);
   await pressOnce(page, 'Escape', "!s.paused && s.koSound === 'playing'");
   expect((await state(page)).ko.t).toBeLessThan(t + 60);
   await pressOnce(page, 'Escape', "s.paused && s.koSound === 'paused'");
