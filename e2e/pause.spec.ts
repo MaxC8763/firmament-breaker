@@ -29,6 +29,36 @@ test('Enter、Esc 打開暫停畫面，Enter、X、Esc 解除；關卡與音樂�
   }
 });
 
+test('打開、換頁換選項、按 Z、離開各有自己的音效，每一下只播一次', async ({ page }) => {
+  await ready(page, '?stage=forest-1');
+  const played = async () => {
+    const { sounds } = await state(page);
+    return ['open', 'move', 'select', 'close'].map((k) => sounds[`pause_${k}`]?.length ?? 0);
+  };
+  await pressOnce(page, 'Enter', 's.paused');
+  expect(await played()).toEqual([1, 0, 0, 0]);
+  await pressOnce(page, 'ArrowRight', "s.pauseMenu.tab === '地區簡介'");
+  await pressOnce(page, 'ArrowLeft', "s.pauseMenu.tab === '操作說明'");
+  await pressOnce(page, 'ArrowDown', "s.pauseMenu.option === '回到大地圖'");
+  await pressOnce(page, 'ArrowUp', "s.pauseMenu.option === '繼續遊戲'");
+  expect(await played()).toEqual([1, 4, 0, 0]);
+  // 選「繼續遊戲」只有選取的聲音，不疊離開的
+  await pressOnce(page, 'z', '!s.paused');
+  expect(await played()).toEqual([1, 4, 1, 0]);
+  let n = 1;
+  for (const key of ['x', 'Enter', 'Escape']) {
+    await pressOnce(page, key === 'Escape' ? 'Escape' : 'Enter', 's.paused');
+    await pressOnce(page, key, '!s.paused');
+    expect(await played()).toEqual([n + 1, 4, 1, n++]);
+  }
+  // 測試關只有一頁，←→ 沒有作用也不出聲
+  await ready(page);
+  await pressOnce(page, 'Enter', 's.paused');
+  await page.keyboard.press('ArrowRight');
+  await pressOnce(page, 'ArrowDown', "s.pauseMenu.option === '回到大地圖'");
+  expect(await played()).toEqual([1, 1, 0, 0]);
+});
+
 test('操作說明：列出每個操作，MP 消耗和遊戲裡的一樣', async ({ page }) => {
   await ready(page);
   await pressOnce(page, 'Enter', 's.paused');

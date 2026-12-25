@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import type { Manifest } from '../data/manifest';
 import { pausePages, type PausePage } from '../data/pausePages';
+import type { PAUSE_SFX } from '../data/tuning';
 import './pause.css';
-import { onKey, type Stage } from './Stage';
+import { onKey, SOUND_EVENT, type Stage } from './Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
 /** 分頁上的遠景圖 */
@@ -44,13 +45,28 @@ export class Pause extends Phaser.Scene {
     this.add.dom(0, 0, this.box).setOrigin(0).setScale(SCALE);
     this.turn(0);
     this.choose(0);
+    this.play('pause_open');
 
-    onKey(this, KEY.LEFT, () => this.turn(-1));
-    onKey(this, KEY.RIGHT, () => this.turn(1));
-    onKey(this, KEY.UP, () => this.choose(-1));
-    onKey(this, KEY.DOWN, () => this.choose(1));
-    onKey(this, KEY.Z, () => (this.option === 0 ? this.resumeStage() : this.toMap()));
-    for (const code of [KEY.X, KEY.ENTER, KEY.ESC]) onKey(this, code, () => this.resumeStage());
+    const on = (code: number, sfx: (typeof PAUSE_SFX)[number], fn: () => void) =>
+      onKey(this, code, () => {
+        this.play(sfx);
+        fn();
+      });
+    // 只有一頁時 ←→ 沒有作用，也不出聲
+    if (this.pages.length > 1) {
+      on(KEY.LEFT, 'pause_move', () => this.turn(-1));
+      on(KEY.RIGHT, 'pause_move', () => this.turn(1));
+    }
+    on(KEY.UP, 'pause_move', () => this.choose(-1));
+    on(KEY.DOWN, 'pause_move', () => this.choose(1));
+    on(KEY.Z, 'pause_select', () => (this.option === 0 ? this.resumeStage() : this.toMap()));
+    for (const code of [KEY.X, KEY.ENTER, KEY.ESC]) on(code, 'pause_close', () => this.resumeStage());
+  }
+
+  /** 播一個音效；開發模式和關卡的音效記在一起 */
+  private play(sfx: (typeof PAUSE_SFX)[number]) {
+    this.sound.play(sfx);
+    this.scene.get('Stage').events.emit(SOUND_EVENT, sfx);
   }
 
   /** 往前或往後翻 d 頁，到底繞回另一頭 */
