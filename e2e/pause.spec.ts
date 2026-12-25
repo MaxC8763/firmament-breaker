@@ -65,3 +65,55 @@ test('回到大地圖：再進同一關是第 1 張、HP 全滿、MP 0', async (
   expect(await boxes(page)).toBe(0);
   await pressOnce(page, 'z', "s.stage === 'forest-1' && s.map === 0 && s.hero.hp === 1000 && s.hero.mp === 0");
 });
+
+/** 頭目的地圖：分頁上的名字、文字的第一句與最後一句 */
+const BOSSES = [
+  ['forest-1', 3, '角兔頭目', '我最喜歡吃角兔燒烤了。', '……不過仔細想想，牠們好像確實很有理由對我們發火耶。'],
+  ['forest-2', 3, '異空角兔', '這應該也是那些奇怪的柱子製造出來的吧。保留了角兔頭目的體型和速度，還能自行溶解後從死角攻擊。', '得在這些東西學會複製更厲害的生物前全部處理掉。'],
+  ['forest-3', 1, '史萊姆王', '雖然在現在凶暴的史萊姆很罕見，但據說史萊姆原本就是很麻煩的東西。', '最後這些攻擊性低但繁殖能力強的史萊姆跑到野外，反而讓原本的史萊姆滅絕了。'],
+] as const;
+
+/** 視窗在遊戲畫面裡、左右上下置中；box、stage 是在網頁裡的範圍 */
+async function centered(page: Page) {
+  await shoot(page);
+  const [box, stage] = await Promise.all(['.pause article', 'canvas'].map(async (s) => (await page.locator(s).boundingBox())!));
+  const gap = { left: box.x - stage.x, right: stage.x + stage.width - box.x - box.width, top: box.y - stage.y, bottom: stage.y + stage.height - box.y - box.height };
+  expect(gap.left).toBeGreaterThan(0);
+  expect(gap.top).toBeGreaterThan(0);
+  expect(Math.abs(gap.left - gap.right)).toBeLessThan(2);
+  expect(Math.abs(gap.top - gap.bottom)).toBeLessThan(2);
+  expect(box.width / stage.width).toBeCloseTo(840 / 1280, 2);
+}
+
+for (const [stage, map, name, first, last] of BOSSES)
+  test(`${name}的地圖：三個分頁，←→ 都會繞回，換頁不動到選項；BOSS 分頁有名字、圖與文字`, async ({ page }) => {
+    await ready(page, `?stage=${stage}&map=${map}`);
+    await pressOnce(page, 'Enter', 's.paused');
+    expect((await menu(page)).tabs).toEqual(['操作說明', '地區簡介', 'BOSS']);
+    for (const [key, tab] of [['ArrowRight', '地區簡介'], ['ArrowRight', 'BOSS'], ['ArrowRight', '操作說明'], ['ArrowLeft', 'BOSS']]) {
+      const { option } = await menu(page);
+      await pressOnce(page, key, `s.pauseMenu.tab === '${tab}' && s.pauseMenu.option === '${option}'`);
+      await page.keyboard.press('ArrowDown');
+      await until(page, `s.pauseMenu.option !== '${option}'`);
+      if (tab === '地區簡介') {
+        expect((await menu(page)).text).toMatch(/^邂逅之森薩爾吉亞鎮外，/);
+        await shoot(page, { path: shotPath(`pause-region-${stage}`) });
+      }
+    }
+    const { text } = await menu(page);
+    expect(text.startsWith(name + first)).toBe(true);
+    expect(text.endsWith(last)).toBe(true);
+    // 圖真的載入了
+    await page.waitForFunction(() => (document.querySelector('.pause .foe img') as HTMLImageElement).naturalWidth > 200);
+    await shoot(page, { path: shotPath(`pause-boss-${stage}`) });
+  });
+
+test('暫停視窗在每種視窗大小都置中、整個在遊戲畫面裡', async ({ page }) => {
+  await ready(page, '?stage=forest-1&map=3');
+  await pressOnce(page, 'Enter', 's.paused');
+  for (const [width, height] of [[1280, 720], [1920, 1080], [1000, 900]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction((w) => Math.abs(document.querySelector('canvas')!.getBoundingClientRect().width - w) < 2, Math.min(width, (height * 16) / 9));
+    await centered(page);
+  }
+});

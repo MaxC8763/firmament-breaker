@@ -1,9 +1,12 @@
 import Phaser from 'phaser';
+import type { Manifest } from '../data/manifest';
 import { pausePages, type PausePage } from '../data/pausePages';
 import './pause.css';
 import { onKey, type Stage } from './Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
+/** 分頁上的遠景圖 */
+const IMAGES = import.meta.glob<string>('../../assets/backgrounds/*_far.png', { query: '?url', import: 'default', eager: true });
 const OPTIONS = ['繼續遊戲', '回到大地圖'];
 /** 樣式用 1280×720 的座標，放大到遊戲的 1920×1080 */
 const SCALE = 1.5;
@@ -12,12 +15,6 @@ const key = (k: string) => `<kbd${'←→↑↓'.includes(k) ? ' class="arrow"' 
 /** 空白隔開的一串按鍵；「或」「+」照字顯示 */
 const keys = (list: string) => list.split(' ').map((k) => (k === '或' || k === '+' ? `<em>${k}</em>` : key(k))).join('');
 const divs = (list: readonly string[], tag = 'div') => list.map((s) => `<${tag}>${s}</${tag}>`).join('');
-
-function content(page: PausePage) {
-  return page.controls
-    .map((c) => `<div class="row"><div>${keys(c.keys)}</div><b>${c.name}</b><span>${c.text}</span>${c.cost ? `<small>消耗 <bdi>${c.cost} MP</bdi></small>` : ''}</div>`)
-    .join('');
-}
 
 // 暫停畫面：疊在關卡場景上面的視窗，用 HTML 排版；關卡場景停住，邏輯、物理、動畫都不前進
 export class Pause extends Phaser.Scene {
@@ -60,7 +57,20 @@ export class Pause extends Phaser.Scene {
   private turn(d: number) {
     this.page = Phaser.Math.Wrap(this.page + d, 0, this.pages.length);
     this.mark('nav span', this.page);
-    this.box.querySelector('.content')!.innerHTML = content(this.pages[this.page]);
+    this.box.querySelector('.content')!.innerHTML = this.content(this.pages[this.page]);
+  }
+
+  private content(page: PausePage) {
+    if ('controls' in page)
+      return page.controls
+        .map((c) => `<div class="row"><div>${keys(c.keys)}</div><b>${c.name}</b><span>${c.text}</span>${c.cost ? `<small>消耗 <bdi>${c.cost} MP</bdi></small>` : ''}</div>`)
+        .join('');
+    const { title, image, text, foe } = page.story;
+    // 頭目的圖從遊戲的圖集裡取出待機的第一張
+    const idle = `enemies/${foe}/idle`;
+    const { groups }: Manifest = this.cache.json.get('manifest');
+    const portrait = foe ? `<img src="${this.textures.getBase64(groups[idle].atlas, `${idle}/idle_00`)}" alt="">` : '';
+    return `<div class="${foe ? 'banner foe' : 'banner'}" style="background-image: url(${IMAGES[`../../assets/backgrounds/${image}.png`]})">${portrait}<h2>${title}</h2></div>${divs(text, 'p')}`;
   }
 
   private choose(d: number) {
