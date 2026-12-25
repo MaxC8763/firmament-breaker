@@ -58,22 +58,24 @@ export function trackRun(r: RunTracker, f: InputFrame, tick: number): void {
   if (r.runDir === -1 && !f.held.left) r.runDir = 0;
 }
 
-/** 預先輸入：還不能行動時按下的鍵存成 { 動作, tick }，超過 bufferMs 就丟掉 */
+/** 預先輸入：還不能行動時按下的鍵存成 { 動作, tick, 方向 }，超過 bufferMs 就丟掉 */
 export interface Buffered {
   button: Button;
   tick: number;
+  /** 按下的當下按著的水平方向：執行時已經放開方向，就照這個 */
+  dir: number;
 }
 
 export function bufferPresses(buf: Buffered[], f: InputFrame, tick: number): void {
-  for (const b of Object.keys(f.pressed) as Button[]) if (f.pressed[b]) buf.push({ button: b, tick });
+  for (const b of Object.keys(f.pressed) as Button[]) if (f.pressed[b]) buf.push({ button: b, tick, dir: direction(f) });
   const limit = ticks(INPUT.bufferMs);
   while (buf.length && tick - buf[0].tick > limit) buf.shift();
 }
 
-/** 取出一個還沒過期的按鍵；有就從清單移除並回傳 true */
-export function takeBuffered(buf: Buffered[], button: Button, tick: number): boolean {
+/** 取出一個還沒過期的按鍵；有就從清單移除並回傳 */
+export function takePress(buf: Buffered[], button: Button, tick: number): Buffered | null {
   const i = buf.findIndex((b) => b.button === button && tick - b.tick <= ticks(INPUT.bufferMs));
-  if (i < 0) return false;
-  buf.splice(i, 1);
-  return true;
+  return i < 0 ? null : buf.splice(i, 1)[0];
 }
+/** 只在乎有沒有按、不看方向的 takePress */
+export const takeBuffered = (buf: Buffered[], button: Button, tick: number) => takePress(buf, button, tick) !== null;

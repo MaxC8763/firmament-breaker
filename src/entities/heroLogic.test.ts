@@ -1878,3 +1878,56 @@ describe('這次離地已經用過的空中招式，按鍵留到落地', () => {
     expect(move(w)).toBe('d_slash');
   });
 });
+
+describe('預先輸入連方向一起記', () => {
+  const SKILL_KEYS: [Button, string][] = [['dash', 'c_dash'], ['superA', 'a_slash'], ['superS', 's_throw'], ['superD', 'd_slash']];
+
+  test.each(SKILL_KEYS)('X1 途中快按 ←＋%s 後放開 ←：進入收招時往左發動 %s', (button, name) => {
+    const w = new World();
+    w.h.mp = HERO.mpMax;
+    w.step([], ['attack']);
+    w.step(['left'], [button]);
+    while (move(w) === 'x1') w.step();
+    expect(move(w)).toBe(name);
+    expect(w.h.facing).toBe(-1);
+  });
+
+  test.each(SKILL_KEYS)('發動 %s 時按著另一個方向，就照那個方向', (button, name) => {
+    const w = new World();
+    w.h.mp = HERO.mpMax;
+    w.step([], ['attack']);
+    w.step(['left'], [button]);
+    while (move(w) === 'x1') w.step(['right']);
+    expect(move(w)).toBe(name);
+    expect(w.h.facing).toBe(1);
+  });
+
+  /** C 收招中快按 ←＋X 後，按著 held 到出招 */
+  const attackAfterDash = (held: Button[]) => {
+    const w = new World();
+    w.h.mp = 100;
+    w.step([], ['dash']);
+    while (w.h.attack!.t < C.startup + C.active + 3) w.step();
+    w.step(['left'], ['attack']);
+    while (move(w) === 'c_dash') w.step(held);
+    expect(move(w)).toBe('x1');
+    return w.h.facing;
+  };
+  test('C 收招中快按 ←＋X 後放開：往左出 X1；按著另一個方向就照那個方向', () => {
+    expect(attackAfterDash([])).toBe(-1);
+    expect(attackAfterDash(['right'])).toBe(1);
+  });
+
+  test('空中 C 收招中快按 ←＋X 後放開：往左出空中 X1', () => {
+    const w = new World();
+    w.h.mp = 100;
+    w.step(['jump'], ['jump']);
+    for (let i = 0; i < 12; i++) w.step(['jump']);
+    w.step(['jump'], ['dash']);
+    while (w.h.attack!.t < C.startup + C.active + 3) w.step(['jump']);
+    w.step(['jump', 'left'], ['attack']);
+    while (move(w) === 'c_dash') w.step(['jump']);
+    expect(w.h.attack).toMatchObject({ move: 'x1', air: true });
+    expect(w.h.facing).toBe(-1);
+  });
+});

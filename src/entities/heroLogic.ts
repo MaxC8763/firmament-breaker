@@ -10,6 +10,7 @@ import {
   direction,
   newRunTracker,
   takeBuffered,
+  takePress,
   trackRun,
   type Buffered,
   type InputFrame,
@@ -61,6 +62,12 @@ const SUPERS = new Set<Move>(['a_slash', 's_throw', 's_control', 's_catch', 'd_s
 /** A 的閃光與 cut-in：這段期間主角停在斬擊的第一格 */
 const A_PRE = ticks(SUPER.flashMs) + ticks(SUPER_A.cutinMs);
 
+/** 按下的技能鍵，和按下時按著的方向 */
+export interface SkillPress {
+  skill: Skill;
+  dir: number;
+}
+
 /** 正在出的招 */
 export interface Attack {
   move: Move;
@@ -70,8 +77,8 @@ export interface Attack {
   t: number;
   /** 已經按了 X，判定結束就接下一招 */
   queued: boolean;
-  /** X、D 的預備或判定中按的技能鍵：進入收招就取消 */
-  queuedSkill: Skill | null;
+  /** X、D 的預備或判定中按的技能鍵，和按下時按著的方向：進入收招就取消 */
+  queuedSkill: SkillPress | null;
   /** 裂空刃判定期間的速度（沿著面向，px/s）：判定開始時照落點算 */
   dashV?: number;
   /** 空中出招、收招中落地：剩下的收招在地面繼續，顯示落地格 */
@@ -453,9 +460,11 @@ function decide(h: HeroLogic, input: HeroInput): HeroOutput {
   const skill = takeSkill(h, false);
   const skillOut = skill && startSkill(h, skill, input, dir, false);
   if (skillOut) return skillOut;
-  if (takeBuffered(h.buffer, 'attack', t)) {
+  const press = takePress(h.buffer, 'attack', t);
+  if (press) {
     // 跑＋X：和停止奔跑一樣從跑速滑行；滑行中出招：剩下的滑行照原本的減速繼續
     if (h.state === HeroState.Run) slide(h);
+    else if (h.state !== HeroState.Slide) face(h, dir || press.dir);
     return startAttack(h, 'x1', false, input);
   }
   if (takeBuffered(h.buffer, 'jump', t)) {
@@ -488,9 +497,14 @@ function decide(h: HeroLogic, input: HeroInput): HeroOutput {
   return { vx: dir * speed, vy: null, gravity: true };
 }
 
+/** 轉向 dir；沒有方向（0）就不變 */
+function face(h: HeroLogic, dir: number) {
+  if (dir) h.facing = dir > 0 ? 1 : -1;
+}
+
 /** 在地面照按著的方向轉身，決定待機、走或跑 */
 function steer(h: HeroLogic, dir: number) {
-  if (dir) h.facing = dir > 0 ? 1 : -1;
+  face(h, dir);
   h.state = !dir ? HeroState.Idle : h.run.runDir === dir ? HeroState.Run : HeroState.Walk;
 }
 
@@ -528,14 +542,19 @@ function startAttack(h: HeroLogic, move: Move, air: boolean, input: HeroInput): 
 }
 
 /** 從預先輸入取出一個技能鍵（只看 allowed 裡的）。空中 C 每次離地 1 次，用過了就不取，留到落地 */
-const takeSkill = (h: HeroLogic, inAir: boolean, allowed: Skill[] = SKILLS): Skill | null =>
-  allowed.find((s) => !(s === 'dash' && inAir && h.airDashUsed) && takeBuffered(h.buffer, s, h.tick)) ?? null;
+function takeSkill(h: HeroLogic, inAir: boolean, allowed: Skill[] = SKILLS): SkillPress | null {
+  for (const skill of allowed) {
+    const press = skill === 'dash' && inAir && h.airDashUsed ? null : takePress(h.buffer, skill, h.tick);
+    if (press) return { skill, dir: press.dir };
+  }
+  return null;
+}
 
 /**
- * 發動技能：MP 不夠就不發動、不扣 MP，MP 條閃一下。按著方向就轉向那邊。
+ * 發動技能：MP 不夠就不發動、不扣 MP，MP 條閃一下。按著方向就轉向那邊，沒按就轉向按下技能鍵時按著的方向。
  * 必殺技發動時要求全畫面白閃。發動不了回傳 null（按鍵已經用掉）
  */
-function startSkill(h: HeroLogic, skill: Skill, input: HeroInput, dir: number, air: boolean): HeroOutput | null {
+function startSkill(h: HeroLogic, { skill, dir: pressDir }: SkillPress, input: HeroInput, dir: number, air: boolean): HeroOutput | null {
   const { move, cost } = SKILL_MOVE[skill];
   // 御劍術：畫面內沒有敵人就不發動、不扣 MP
   if (skill === 'superS' && !input.enemyInView) return null;
@@ -544,7 +563,7 @@ function startSkill(h: HeroLogic, skill: Skill, input: HeroInput, dir: number, a
     return null;
   }
   h.mp -= cost;
-  if (dir) h.facing = dir > 0 ? 1 : -1;
+  face(h, dir || pressDir);
   if (skill === 'dash' && air) h.airDashUsed = true;
   h.slideV = 0;
   const out = startAttack(h, move, air, input);
@@ -748,9 +767,10 @@ function air(h: HeroLogic, input: HeroInput, dir: number, launch?: number): Hero
     if (out) return out;
   }
   // 空中 X 每次離地一輪；用完後按的 X 留在預先輸入裡，還沒過期就在落地時出招。出招時保持當下（上一個 tick）的水平速度；按著反方向就先轉身，速度和一般的空中轉向一樣
-  if (launch === undefined && !h.airAttackUsed && takeBuffered(h.buffer, 'attack', h.tick)) {
+  const press = launch === undefined && !h.airAttackUsed ? takePress(h.buffer, 'attack', h.tick) : null;
+  if (press) {
     h.carryVx = h.lastVx;
-    if (dir === -h.facing) airTurn(h);
+    if ((dir || press.dir) === -h.facing) airTurn(h);
     return startAttack(h, 'x1', true, input);
   }
   let vy: number | null = launch === undefined ? null : -launch;
@@ -770,7 +790,7 @@ function air(h: HeroLogic, input: HeroInput, dir: number, launch?: number): Hero
   }
   if (dir) {
     if (h.airDir && dir !== h.airDir) h.airSpeed = HERO.airTurnSpeed;
-    h.facing = dir > 0 ? 1 : -1;
+    face(h, dir);
   }
   return { vx: dir * h.airSpeed, vy, gravity: true };
 }
