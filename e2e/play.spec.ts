@@ -35,6 +35,30 @@ test('連按兩下 → 跑，鏡頭跟著主角捲動；放開後滑行一小段
   expect(to).toBeGreaterThan(from);
 });
 
+test('往右跑時鏡頭往前移，看得到比較遠的前方；停下來就移回去，走路不移', async ({ page }) => {
+  await pressOnce(page, '3', 's.hero.invincible');
+  await page.evaluate(() => void (window as any).__game.placeHero(1000));
+  await page.evaluate(() => void (window as any).__game.oneTickPerFrame(true));
+  /** 主角離畫面中心多遠（正的＝在中心右邊） */
+  const ahead = 's.hero.x - s.cameraX - 960';
+  await doubleTap(page, 'ArrowRight');
+  await until(page, 's.hero.x > 2200');
+  const running = await page.evaluate(`(() => { const s = window.__game.getState(); return ${ahead}; })()`);
+  await page.keyboard.up('ArrowRight');
+  await until(page, `s.hero.state === 'Idle' && Math.abs(${ahead}) < 2`);
+  // 走路照舊：鏡頭落在後面一點
+  await watch(page, `if (s.hero.state === 'Walk') { r.n = (r.n ?? 0) + 1; r.ahead = ${ahead}; }`);
+  await page.keyboard.down('ArrowLeft');
+  await untilRec(page, 'r.n > 60');
+  await page.keyboard.up('ArrowLeft');
+  const walking = (await rec(page)).ahead;
+  console.log(`跑步時主角在畫面中心後方 ${-Math.round(running as number)} px；往左走時在中心前方 ${-Math.round(walking)} px`);
+  expect(running).toBeLessThanOrEqual(-90);
+  expect(running).toBeGreaterThanOrEqual(-120);
+  expect(walking).toBeLessThan(-20);
+  expect(walking).toBeGreaterThan(-36);
+});
+
 test('跑步中按 ←＋X：當下轉身出招，往原來的方向滑一小段才停', async ({ page }) => {
   await pressOnce(page, '3', 's.hero.invincible');
   await doubleTap(page, 'ArrowRight');

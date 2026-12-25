@@ -14,14 +14,14 @@ import hitboxes from '../data/hitboxes.json';
 import { DIALOGUE, STAGE_TALK, type DialogueId } from '../data/dialogue';
 import type { Manifest } from '../data/manifest';
 import { DOOR, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, type Entry, type MapData, type StageData } from '../data/maps';
-import { DASH, ENEMIES, FOREST, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, WORLD_WIDTH, ticks, type EnemyKind, type ForestKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
+import { CAMERA, DASH, ENEMIES, FOREST, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, WORLD_WIDTH, ticks, type EnemyKind, type ForestKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
 import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/enemyLogic';
 import { airborne, isForest, openingCool, spitBall } from '../entities/forestLogic';
 import { isPillar, maySpawn, spawnKinds } from '../entities/pillarLogic';
 import { Hero } from '../entities/Hero';
-import { activeFrame, casting, cutinProgress, dropInputs, eatItem, frameAt, HeroState, hurtHero, skipToRecovery, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
+import { activeFrame, casting, cutinProgress, dropInputs, eatItem, frameAt, HeroState, hurtHero, runDirection, skipToRecovery, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
 import { noButtons, snapFrame, TICK_MS, type Button, type InputFrame } from '../input/input';
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
@@ -143,6 +143,8 @@ export type Sfx = FoeSfx | KoSfx | 'slime_land' | 'hit' | 'stab' | 'storm' | 'da
 /** 音效管理器建立的音效（瀏覽器支援哪一種就是哪一種） */
 type GameSound = Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound | Phaser.Sound.NoAudioSound;
 
+/** 跑步時鏡頭往前移，一個 tick 移幾 px */
+const LEAD_STEP = CAMERA.lead / ticks(CAMERA.leadMs);
 /** 卡頓後最多補多少時間，避免一次補跑太多 tick */
 const MAX_DELTA_MS = 100;
 /** 兩端的邊界離地圖邊緣多遠；邊界看不見，背景一直畫到地圖邊緣 */
@@ -413,7 +415,7 @@ export class Stage extends Phaser.Scene {
 
     // 鏡頭只水平跟隨
     this.cameras.main.setBounds(0, 0, WORLD_WIDTH, this.scale.height);
-    this.cameras.main.startFollow(this.hero, false, 0.15, 0);
+    this.cameras.main.startFollow(this.hero, false, CAMERA.follow, 0);
 
     this.keys = this.input.keyboard!.addKeys(KEYS) as Record<Button, Phaser.Input.Keyboard.Key>;
     // 用按下事件記「剛按下」：同一幀裡按下又放開時，JustDown 讀不到。場景關閉時鍵盤外掛會連同監聽一起移除
@@ -556,6 +558,9 @@ export class Stage extends Phaser.Scene {
       swordReturning: this.sword?.s.returning === true,
       xSpace: () => this.xSpace(),
     });
+    // 跟隨點是主角減掉偏移：往右看得遠，偏移要是負的
+    const offset = this.cameras.main.followOffset;
+    offset.x += Phaser.Math.Clamp(-runDirection(this.hero.logic) * CAMERA.lead - offset.x, -LEAD_STEP, LEAD_STEP);
     if (out.dropThrough) this.dropY = this.hero.body.bottom;
     if (out.superFlash) {
       this.cameras.main.flash(SUPER.flashMs, 255, 255, 255, true);
@@ -771,7 +776,7 @@ export class Stage extends Phaser.Scene {
     if (fight.state === 'on') {
       this.bounds = { left: WALL, right: WORLD_WIDTH - WALL };
       for (const { body } of [this.hero, ...this.enemies]) body.setBoundsRectangle();
-      this.cameras.main.startFollow(this.hero, false, 0.15, 0);
+      this.cameras.main.startFollow(this.hero, false, CAMERA.follow, 0);
       playMusic(this, this.stageMusic);
     }
     fight.state = 'over';

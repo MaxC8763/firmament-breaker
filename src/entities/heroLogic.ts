@@ -351,6 +351,10 @@ export function cutinProgress(h: HeroLogic): number | null {
 /** 現在的格是哪一段（預備／判定／收招）；不在出招是 undefined */
 export const phaseOf = (h: HeroLogic) => (h.attack ? moveFrame(h, h.attack.move, h.attack.t)?.phase : undefined);
 
+/** 正在跑步或跑跳的方向（鏡頭往那邊多移一點）；走路、滑行、出招等等都是 0 */
+export const runDirection = (h: HeroLogic) =>
+  (h.state === HeroState.Run || h.state === HeroState.Air) && Math.abs(h.lastVx) === HERO.runSpeed ? Math.sign(h.lastVx) : 0;
+
 /** 裂空刃的突刺（判定期間）無敵 */
 const dashing = (h: HeroLogic) => h.attack?.move === 'c_dash' && phaseOf(h) === 'active';
 

@@ -6,7 +6,7 @@ import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup } from '../data/manifest';
 import { DASH, ENEMIES, GRAVITY, HERO, SFX_MIX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, X_SPACING, ticks } from '../data/tuning';
 import { frameOf, type Button } from '../input/input';
-import { activeFrame, casting, cutinProgress, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, phaseOf, skipToRecovery, swingSoundDue, tickHero, type HeroLogic, type HeroMoves } from './heroLogic';
+import { activeFrame, casting, cutinProgress, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, phaseOf, runDirection, skipToRecovery, swingSoundDue, tickHero, type HeroLogic, type HeroMoves } from './heroLogic';
 
 // 和佔位圖同樣的格數；測試只依賴這份，不讀美術檔
 const group = (frames: ArtGroup['frames']): ArtGroup => ({ canvas: [768, 512], fps: 12, loop: false, frames });
@@ -2427,4 +2427,29 @@ describe('滑行中反方向出 X：立刻轉身，動能留著', () => {
     expect(move(w)).toBe('x1');
     expect(w.y).toBeGreaterThan(-200);
   });
+});
+
+test('鏡頭往前移只看跑步與跑跳：走路、滑行、出招、受擊都不算', () => {
+  const w = new World();
+  w.step([], ['right']);
+  expect(runDirection(w.h)).toBe(0);
+  runRight(w);
+  expect(runDirection(w.h)).toBe(1);
+  w.step(['right', 'jump'], ['jump']);
+  w.step(['right', 'jump']);
+  expect(runDirection(w.h)).toBe(1);
+  w.step(['left', 'jump']);
+  expect(runDirection(w.h)).toBe(0);
+
+  const v = new World();
+  runRight(v);
+  v.step();
+  expect(v.h.state).toBe(HeroState.Slide);
+  expect(runDirection(v.h)).toBe(0);
+  runRight(v);
+  v.step(['right'], ['attack']);
+  expect(runDirection(v.h)).toBe(0);
+  hurtHero(v.h, 1, -1);
+  v.step();
+  expect(runDirection(v.h)).toBe(0);
 });
