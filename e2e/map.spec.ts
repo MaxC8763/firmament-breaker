@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { creditLines, parseCsv } from '../src/data/credits';
 import { shotPath } from './env';
 import { pressOnce, ready, shoot, shootFailure, state, until } from './helpers';
 
@@ -115,4 +117,25 @@ test('從網址或選關清單打完一關：不記進度', async ({ page }) => 
   await until(page, "s.stageSelect === null && s.stage === 'forest-1' && !s.paused");
   await finish(page, 'forest-1');
   expect(await saved(page)).toBeNull();
+});
+
+test('大地圖按 C 看 Credits：列出外部素材授權清單裡第三方素材的每一列；開著時方向鍵與 Z 沒有作用，關掉後照常', async ({ page }) => {
+  const rows = parseCsv(readFileSync('assets/LICENSES.csv', 'utf8'));
+  await page.addInitScript(() => localStorage.setItem('firmament-breaker:cleared', '["forest-1"]'));
+  await ready(page, '?stage=map');
+  expect((await state(page)).credits).toBeNull();
+  await pressOnce(page, 'c', 's.credits !== null');
+  expect((await state(page)).credits).toEqual(creditLines(rows));
+  await shoot(page, { path: shotPath('map-credits') });
+  await page.keyboard.press('ArrowLeft');
+  await pressOnce(page, 'c', 's.credits === null');
+  expect((await state(page)).worldMap.selected).toBe(1);
+  for (const key of ['x', 'z', 'Enter', 'Escape']) {
+    await pressOnce(page, 'c', 's.credits !== null');
+    await pressOnce(page, key, 's.credits === null');
+  }
+  // 關掉 Credits 的 Z、Enter 沒有順便進關卡
+  await pressOnce(page, 'ArrowLeft', 's.worldMap?.selected === 0');
+  await page.keyboard.press('z');
+  await until(page, "s.stage === 'forest-1'");
 });

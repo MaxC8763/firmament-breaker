@@ -1,4 +1,4 @@
-// 外部素材的授權清單（assets/LICENSES.csv）：暫停選單的 Credits 與素材的檢查共用
+// 外部素材的授權清單（assets/LICENSES.csv）：大地圖的 Credits 與素材的檢查共用
 
 /** LICENSES.csv 的一列：欄位名 → 值 */
 export type LicenseRow = Record<string, string>;

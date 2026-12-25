@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { creditLines, parseCsv } from '../src/data/credits';
 import { DOOR, HIGH, LOW, MAPS } from '../src/data/maps';
 import { ARMOR_FX, ENEMIES, ITEM, ticks } from '../src/data/tuning';
 import { shotPath } from './env';
@@ -341,21 +339,4 @@ test('必殺技的靜止中打破霸體：閃黃不會被之後的命中蓋成�
     expect(l.casting).not.toBeNull();
     expect(l.state).not.toBe('Hurt');
   }
-});
-
-test('暫停選單的 Credits 列出外部素材授權清單裡第三方素材的每一列，Esc 回到選單', async ({ page }) => {
-  const rows = parseCsv(readFileSync('assets/LICENSES.csv', 'utf8'));
-  await page.keyboard.press('Escape');
-  await until(page, 's.paused');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('z');
-  await until(page, 's.credits !== null');
-  expect((await state(page)).credits).toEqual(creditLines(rows));
-  await shoot(page, { path: shotPath('level-credits') });
-  await page.keyboard.press('Escape');
-  await until(page, 's.credits === null && s.paused');
-  await page.keyboard.press('Escape');
-  await until(page, '!s.paused');
 });
