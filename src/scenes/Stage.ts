@@ -22,7 +22,7 @@ import { airborne, isForest, openingCool, spitBall } from '../entities/forestLog
 import { isPillar, maySpawn, spawnKinds } from '../entities/pillarLogic';
 import { Hero } from '../entities/Hero';
 import { activeFrame, casting, cutinProgress, dropInputs, eatItem, frameAt, HeroState, hurtHero, skipToRecovery, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
-import { noButtons, type Button, type InputFrame } from '../input/input';
+import { noButtons, snapFrame, TICK_MS, type Button, type InputFrame } from '../input/input';
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
@@ -143,7 +143,6 @@ export type Sfx = FoeSfx | KoSfx | 'slime_land' | 'hit' | 'stab' | 'storm' | 'da
 /** 音效管理器建立的音效（瀏覽器支援哪一種就是哪一種） */
 type GameSound = Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound | Phaser.Sound.NoAudioSound;
 
-const TICK_MS = 1000 / TICK_HZ;
 /** 卡頓後最多補多少時間，避免一次補跑太多 tick */
 const MAX_DELTA_MS = 100;
 /** 兩端的邊界離地圖邊緣多遠；邊界看不見，背景一直畫到地圖邊緣 */
@@ -515,7 +514,7 @@ export class Stage extends Phaser.Scene {
     const held = noButtons();
     for (const b of Object.keys(KEYS) as Button[]) held[b] = this.keys[b].isDown;
 
-    this.elapsed += Math.min(delta, this.maxDeltaMs);
+    this.elapsed += Math.min(snapFrame(delta), this.maxDeltaMs);
     while (this.elapsed >= TICK_MS && !this.restarting && !this.complete && !this.talking) {
       this.elapsed -= TICK_MS;
       if (this.ko) {
