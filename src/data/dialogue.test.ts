@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { DIALOGUE, SPEAKER } from './dialogue';
+import { DIALOGUE, OPENING, SPEAKER } from './dialogue';
 
 const lines = Object.values(DIALOGUE).flat();
 const portraits = Object.keys(import.meta.glob('../../assets/portraits/*'));
@@ -27,5 +27,25 @@ describe('對話', () => {
   test('只有小悠說話', () => {
     expect(SPEAKER).toBe('小悠');
     for (const l of lines) expect(Object.keys(l).sort()).toEqual(['face', 'text']);
+  });
+});
+
+describe('開場', () => {
+  test('兩張圖配七句話，順序照定稿；小悠說的用引號包起來，其他是旁白', () => {
+    expect(OPENING.map(({ image, lines }) => [image, lines.map((l) => l.text)])).toEqual([
+      ['opening_meteor', ['那是個很適合睡覺的夜晚。', '數不清的紅色流星落向世界各地，看見的人都說很漂亮，紛紛許起願來。', '只有一把劍，感應到了這場異變。']],
+      ['opening_wake', ['從那晚起，守護之劍「光斬」每天一大早就吵醒它的主人。', '「唔……太陽才剛出來……」', '「再五分鐘……」', '這天早上，森林裡傳來了騷動。']],
+    ]);
+  });
+
+  test('圖都有檔案，每一句放得進一行，不放立繪', () => {
+    const images = Object.keys(import.meta.glob('../../assets/backgrounds/*'));
+    for (const { image, lines } of OPENING) {
+      expect(images).toContain(`../../assets/backgrounds/${image}.webp`);
+      for (const l of lines) {
+        expect(l.text.length).toBeLessThanOrEqual(36);
+        expect(l.face).toBeUndefined();
+      }
+    }
   });
 });

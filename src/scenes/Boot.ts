@@ -55,10 +55,11 @@ export class Boot extends Phaser.Scene {
     cut('common_door', { closed: [145, 201, 479, 719], open: [913, 201, 479, 719] });
     for (const key of ['common_grass_platform', 'forest_void_platform']) cut(key, { 480: [168, 197, 1200, 120], 240: [468, 709, 600, 120] });
     for (const key of ['forest_props', 'forest_void_props']) cut(key, Object.fromEntries(PROPS.map((p, i) => [p, [(i % 3) * 512, Math.floor(i / 3) * 512, 512, 512]])));
-    // 開發模式可以用網址直接進某一關的某一張，不記進度；其他一律先到大地圖
-    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('stage')) {
+    // 開發模式可以用網址直接到大地圖（?stage=map），或直接進某一關的某一張、不記進度；其他一律先到標題
+    const stage = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('stage') : null;
+    if (stage !== null && stage !== 'map') {
       this.registry.set(PRACTICE_KEY, true);
       this.scene.start('Stage', entryFromQuery(window.location.search));
-    } else this.scene.start('WorldMap');
+    } else this.scene.start(stage === 'map' ? 'WorldMap' : 'Title');
   }
 }

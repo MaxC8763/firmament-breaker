@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { levelStart, ROUTE, STAGES } from '../data/maps';
-import { installMapTools } from '../dev/devTools';
+import { installSceneTools } from '../dev/devTools';
 import { cleared, latest, unlocked } from '../save';
 import { onKey, playMusic, PRACTICE_KEY } from './Stage';
 
@@ -16,7 +16,7 @@ const INK = 0x201a33;
 const COLOR = { cleared: 0xffd23f, open: 0xe5394a, locked: 0x8d8d95 };
 const RADIUS = 32;
 
-// 大地圖：開機先到這裡，←→ 選關卡、Z 進入；打過一關，下一關才進得去
+// 大地圖：←→ 選關卡、Z 進入；打過一關，下一關才進得去
 export class WorldMap extends Phaser.Scene {
   selected: number;
   /** 每個點的狀態 */
@@ -64,7 +64,7 @@ export class WorldMap extends Phaser.Scene {
     onKey(this, KEY.ENTER, () => this.enter());
     playMusic(this, 'berry_trail');
 
-    if (import.meta.env.DEV) installMapTools(this);
+    if (import.meta.env.DEV) installSceneTools(this, () => ({ worldMap: { nodes: [...this.nodes], selected: this.selected, label: this.label.text } }));
     // smoke 與 e2e 靠這個旗標判斷遊戲已經起來
     document.body.dataset.game = 'ready';
   }

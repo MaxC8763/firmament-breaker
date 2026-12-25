@@ -178,7 +178,8 @@ const KEYS: Record<Button, number> = {
 const handledKeys = new WeakSet<KeyboardEvent>();
 export function onKey(scene: Phaser.Scene, code: number, fn: () => void) {
   scene.input.keyboard!.addKey(code).on(Phaser.Input.Keyboard.Events.DOWN, (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent) => {
-    if (handledKeys.has(event)) return;
+    // 換場景時還按著的鍵會一直重複送出，在新場景裡不算按了一下
+    if (event.repeat || handledKeys.has(event)) return;
     handledKeys.add(event);
     fn();
   });

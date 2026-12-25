@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
 import { Boot } from './scenes/Boot';
 import { Dialogue } from './scenes/Dialogue';
+import { Opening } from './scenes/Opening';
 import { Pause } from './scenes/Pause';
 import { Stage } from './scenes/Stage';
+import { Title } from './scenes/Title';
 import { WorldMap } from './scenes/WorldMap';
 
 new Phaser.Game({
@@ -15,5 +17,5 @@ new Phaser.Game({
   render: { antialias: true, pixelArt: false },
   physics: { default: 'arcade' },
   // 後面的場景畫在上面：對話與暫停選單蓋在關卡上
-  scene: [Boot, WorldMap, Stage, Dialogue, Pause],
+  scene: [Boot, Title, Opening, WorldMap, Stage, Dialogue, Pause],
 });
