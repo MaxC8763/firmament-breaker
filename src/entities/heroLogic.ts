@@ -79,6 +79,8 @@ export interface Attack {
   queued: boolean;
   /** X、D 的預備或判定中按的技能鍵，和按下時按著的方向：進入收招就取消 */
   queuedSkill: SkillPress | null;
+  /** X 連段中按的 Z：進入收招就起跳，之後按的 X 不再接招；已經按了 X 就帶到下一招 */
+  queuedJump: boolean;
   /** 裂空刃判定期間的速度（沿著面向，px/s）：判定開始時照落點算 */
   dashV?: number;
   /** 空中出招、收招中落地：剩下的收招在地面繼續，顯示落地格 */
@@ -368,7 +370,7 @@ export function skipToRecovery(h: HeroLogic): void {
 /** 忘掉還沒用到的按鍵：預先輸入，和出招中記下來的下一招 */
 export function dropInputs(h: HeroLogic): void {
   h.buffer.length = 0;
-  if (h.attack) Object.assign(h.attack, { queued: false, queuedSkill: null });
+  if (h.attack) Object.assign(h.attack, { queued: false, queuedSkill: null, queuedJump: false });
 }
 
 /** 被打：無敵中不受傷；否則扣血、打斷出招、硬直並往 dir 擊退，之後無敵；HP 歸零就死亡。回傳有沒有受傷 */
@@ -467,14 +469,7 @@ function decide(h: HeroLogic, input: HeroInput): HeroOutput {
     else if (h.state !== HeroState.Slide) face(h, dir || press.dir);
     return startAttack(h, 'x1', false, input);
   }
-  if (takeBuffered(h.buffer, 'jump', t)) {
-    // 滑行中按著同方向起跳：就是接著走、跑
-    if (h.state === HeroState.Slide && dir === h.facing) steer(h, dir);
-    takeoff(h, dir);
-    // 站在單向平台上 ↓＋Z：往下穿過、不起跳
-    if (f.held.down && input.onPlatform) return { ...air(h, input, dir), dropThrough: true };
-    return air(h, input, dir, JUMP_SPEED);
-  }
+  if (takeBuffered(h.buffer, 'jump', t)) return jump(h, input, dir);
   if (h.state === HeroState.Slide) {
     // 往同方向按就不滑了，照一般的走跑
     if (dir === h.facing) h.slideV = 0;
@@ -508,6 +503,14 @@ function steer(h: HeroLogic, dir: number) {
   h.state = !dir ? HeroState.Idle : h.run.runDir === dir ? HeroState.Run : HeroState.Walk;
 }
 
+/** 從地面起跳；滑行中按著同方向，就是接著走、跑。站在單向平台上 ↓＋Z：往下穿過、不起跳 */
+function jump(h: HeroLogic, input: HeroInput, dir: number): HeroOutput {
+  if (h.state === HeroState.Slide && dir === h.facing) steer(h, dir);
+  takeoff(h, dir);
+  if (input.frame.held.down && input.onPlatform) return { ...air(h, input, dir), dropThrough: true };
+  return air(h, input, dir, JUMP_SPEED);
+}
+
 /** 打盹：按任何遊戲鍵就驚醒；打盹與驚醒期間按的鍵留在預先輸入裡（不過期），驚醒後照常生效 */
 function doze(h: HeroLogic, f: InputFrame): HeroOutput {
   for (const b of h.buffer) b.tick = h.tick;
@@ -529,7 +532,7 @@ function slide(h: HeroLogic) {
 function startAttack(h: HeroLogic, move: Move, air: boolean, input: HeroInput): HeroOutput {
   h.state = HeroState.Attack;
   h.landTicks = 0;
-  h.attack = { move, air, t: 0, queued: false, queuedSkill: null, landed: false };
+  h.attack = { move, air, t: 0, queued: false, queuedSkill: null, queuedJump: false, landed: false };
   if (isX(move)) {
     const planned = HERO.lunge[move];
     h.attack.xm = { planned, remaining: planned, moved: 0, pushed: 0, mode: 'free', gap: Infinity, targetId: null, modes: [], minGap: Infinity };
@@ -597,13 +600,26 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
   }
   // 出招中任何時候按 X 都記下來；X3 沒有下一招，按鍵留在預先輸入裡，收招結束時還沒過期就接 X1
   const next = NEXT[a.move];
-  if (next && !a.queued && takeBuffered(h.buffer, 'attack', h.tick)) a.queued = true;
+  if (next && !a.queued && !a.queuedJump && takeBuffered(h.buffer, 'attack', h.tick)) a.queued = true;
+  // X 連段中按的 Z 也記下來；在空中是二段跳，用過了就留在預先輸入裡。招式剛做完的那個 tick 交給一般的處理
+  if (isX(a.move) && frame && (input.onGround || !h.doubleJumped) && !a.queuedJump) a.queuedJump = takeBuffered(h.buffer, 'jump', h.tick);
 
   // 空中揮砍期間：垂直速度照較小的重力變化
   if (isX(a.move) && a.air && !a.landed && frame && frame.phase !== 'recovery') {
     h.airVy = Math.min(HERO.maxFallSpeed, h.airVy + (GRAVITY * HERO.airSlashGravity) / TICK_HZ);
   }
-  if (next && a.queued && recovering) return startAttack(h, next, inAir, input);
+  if (next && a.queued && recovering) {
+    const out = startAttack(h, next, inAir, input);
+    h.attack!.queuedJump = a.queuedJump;
+    return out;
+  }
+  // 直接起跳，不繞回一般的處理：先按 Z、再按的 X 要等跳起來才出
+  if (a.queuedJump && recovering) {
+    endAttack(h, a, input);
+    if (!input.onGround) return air(h, input, dir, doubleJump(h));
+    if (h.state === HeroState.Idle) steer(h, dir);
+    return jump(h, input, dir);
+  }
   // 御劍術：擲劍做完時，飛劍已經在飛回或回到手上就接劍，否則換成操控姿勢；操控中飛劍開始飛回就接劍
   const swordBack = input.swordReturning || input.swordHome;
   if (a.move === 's_throw' && !frame) return switchMove(h, swordBack ? 's_catch' : 's_control', input);
@@ -614,14 +630,18 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
     return { ...attackOutput(h, input), throwSword: true };
   }
   if (frame) return attackOutput(h, input);
+  endAttack(h, a, input);
+  return null;
+}
 
+/** 招式結束或收招被取消：回到空中、滑行或待機 */
+function endAttack(h: HeroLogic, a: Attack, input: HeroInput) {
   h.attack = null;
   if (!input.onGround) {
     // 地面招式被帶出平台邊緣：照一般重力掉下來，做完時在空中就照走出邊緣進入空中（沒有 coyote time）
     if (!a.air || a.landed) takeoff(h, 0);
     h.state = HeroState.Air;
   } else h.state = h.slideV > 0 ? HeroState.Slide : HeroState.Idle; // 招式結束時還在滑，就回到滑行
-  return null;
 }
 
 /** 同一次施放換到下一個動作（御劍術的擲劍 → 操控 → 接劍） */
@@ -751,6 +771,14 @@ function land(h: HeroLogic) {
   h.landTicks = ticksPerHold(h.moves['hero/jump']);
 }
 
+/** 用掉這次離地的二段跳，回傳起跳速度 */
+function doubleJump(h: HeroLogic): number {
+  h.doubleJumped = true;
+  h.jumpCut = false;
+  h.doubleJumpTicks = 0;
+  return DOUBLE_JUMP_SPEED;
+}
+
 /** 空中出招前轉身：帶著的水平速度改成往新方向 */
 function airTurn(h: HeroLogic) {
   h.facing = h.facing > 0 ? -1 : 1;
@@ -778,12 +806,7 @@ function air(h: HeroLogic, input: HeroInput, dir: number, launch?: number): Hero
     h.coyoteTicks = 0;
     vy = -JUMP_SPEED;
   }
-  if (vy === null && !h.doubleJumped && takeBuffered(h.buffer, 'jump', h.tick)) {
-    h.doubleJumped = true;
-    h.jumpCut = false;
-    h.doubleJumpTicks = 0;
-    vy = -DOUBLE_JUMP_SPEED;
-  }
+  if (vy === null && !h.doubleJumped && takeBuffered(h.buffer, 'jump', h.tick)) vy = -doubleJump(h);
   if (vy === null && !f.held.jump && !h.jumpCut && h.vy < 0) {
     h.jumpCut = true;
     vy = h.vy / 2;
