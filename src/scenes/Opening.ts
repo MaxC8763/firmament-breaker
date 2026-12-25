@@ -4,7 +4,12 @@ import { levelStart, ROUTE } from '../data/maps';
 import { installSceneTools } from '../dev/devTools';
 import type { Dialogue, DialogueData } from './Dialogue';
 import { onKey } from './Stage';
-import { FADE_MS, fadeOut } from './Title';
+import { FADE_MS, fadeOut, glow } from './Title';
+
+/** 流星雨的鏡頭從天空移到小鎮要多久 */
+const PAN_MS = 10_000;
+/** 光斬的劍身：發光的中心 */
+const BLADE = { x: 952, y: 170, radius: 260 };
 
 // 開場：一次一張圖，對話疊在上面；說完換下一張，都說完或按 Esc 就進第一關。音樂接著標題的播
 export class Opening extends Phaser.Scene {
@@ -25,9 +30,13 @@ export class Opening extends Phaser.Scene {
   create() {
     const { width, height } = this.scale;
     const { image, lines } = OPENING[this.at];
-    // 圖比畫面高：放大到畫面寬，上下各裁一點
+    // 圖比畫面高：放大到畫面寬。流星雨從最上面慢慢移到最下面，其他的上下各裁一點
     const back = this.add.image(width / 2, height / 2, image);
     back.setScale(width / back.width);
+    if (image === 'opening_meteor') {
+      back.setY(back.displayHeight / 2);
+      this.tweens.add({ targets: back, y: height - back.displayHeight / 2, duration: PAN_MS, ease: 'Sine.easeInOut' });
+    } else glow(this, BLADE, 0.07, 700);
     this.cameras.main.fadeIn(FADE_MS);
 
     const dialogue = this.scene.get('Dialogue') as Dialogue;
@@ -40,7 +49,7 @@ export class Opening extends Phaser.Scene {
     });
 
     if (import.meta.env.DEV)
-      installSceneTools(this, () => ({ opening: { image, fading: this.cameras.main.fadeEffect.isRunning }, dialogue: this.scene.isActive('Dialogue') ? { ...dialogue.line } : null }));
+      installSceneTools(this, () => ({ opening: { image, fading: this.cameras.main.fadeEffect.isRunning, top: back.getTopCenter().y, bottom: back.getBottomCenter().y }, dialogue: this.scene.isActive('Dialogue') ? { ...dialogue.line } : null }));
   }
 
   private leave(next: number) {

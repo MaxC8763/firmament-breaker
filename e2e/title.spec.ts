@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DIALOGUE, OPENING } from '../src/data/dialogue';
 import { shotPath } from './env';
-import { ready, shoot, shootFailure, state, until } from './helpers';
+import { ready, rec, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
@@ -90,4 +90,25 @@ test('按住 Z 不放：開場停在第一句', async ({ page }) => {
   const { seek } = (await state(page)).music.gemlight;
   await until(page, `s.music.gemlight.seek > ${seek + 0.3}`);
   expect((await state(page)).dialogue.text).toBe(OPENING[0].lines[0].text);
+});
+
+test('流星雨的鏡頭從圖的最上面移到最下面，途中不露出圖的邊緣', async ({ page }) => {
+  await open(page);
+  await watch(page, `
+    if (!s.opening) return;
+    const { top, bottom } = s.opening;
+    r.first ??= top;
+    r.top = Math.max(r.top ?? -Infinity, top);
+    r.bottom = Math.min(r.bottom ?? Infinity, bottom);
+  `);
+  await page.keyboard.press('z');
+  await untilRec(page, 'r.bottom < 1080.5');
+  const { first, top, bottom } = await rec(page);
+  expect(first).toBeGreaterThan(-60);
+  expect(top).toBeLessThanOrEqual(0.001);
+  expect(bottom).toBeGreaterThanOrEqual(1079.999);
+  await shoot(page, { path: shotPath('opening-town') });
+  // 停住之後照樣一句一句說完
+  await readOpening(page);
+  await until(page, forest);
 });

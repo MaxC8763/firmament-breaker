@@ -167,11 +167,11 @@ export interface GameState {
   worldMap: null;
 }
 
-/** 關卡以外的場景自己的狀態：大地圖每個點的狀態、游標在第幾個、下面那一行字；標題是不是正在淡出；開場是哪張圖、是不是正在淡入淡出、說到哪一句 */
+/** 關卡以外的場景自己的狀態：大地圖每個點的狀態、游標在第幾個、下面那一行字；標題是不是正在淡出；開場是哪張圖、是不是正在淡入淡出、圖的上下緣在畫面的 y、說到哪一句 */
 export interface SceneView {
   worldMap?: { nodes: string[]; selected: number; label: string };
   title?: { leaving: boolean };
-  opening?: { image: string; fading: boolean };
+  opening?: { image: string; fading: boolean; top: number; bottom: number };
   dialogue?: Line | null;
 }
 
