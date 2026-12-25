@@ -399,8 +399,8 @@ async function standOnMap3(page: Page, x: number, dir: 1 | -1) {
   await until(page, `s.hero.state === 'Idle' && s.hero.facing === ${dir}`);
 }
 
-// A 的 cut-in：白閃之後 CUTIN 個 tick。畫布等比放大到畫面寬（1920），左下角貼著畫面左下（1080），
-// 不跟鏡頭捲動、蓋在 HUD 上面、面向哪邊都不翻
+// A 的 cut-in：白閃之後 CUTIN 個 tick。畫布等比放大到畫面寬（1920），貼著畫面底部（1080），
+// 不跟鏡頭捲動、蓋在 HUD 上面；面向右時左進右出，面向左時整張左右鏡射
 const CUTIN = ticks(SUPER_A.cutinMs);
 /** 退場中、收成一條線的取樣點：從結尾往回算，停留多長都一樣 */
 const EXIT = CUTIN - 12;
@@ -481,7 +481,7 @@ test.describe('A 的 cut-in', () => {
     console.log(`重畫＋上傳平均 ${avgMs.toFixed(2)} ms、最長 ${maxMs.toFixed(2)} ms`);
   });
 
-  test('跳到最高點、面向左施放：一樣在畫面左下、不翻；施放中停在空中；每幀畫的都是當下的進度', async ({ page }) => {
+  test('跳到最高點、面向左施放：整張左右鏡射，墨框在畫面右下；施放中停在空中；每幀畫的都是當下的進度', async ({ page }) => {
     await standOnMap3(page, 3000, -1);
     if ((await state(page)).devShown) await pressOnce(page, 'Backquote', '!s.devShown');
     // 按住 Z 起跳，開始往下掉的那一幀放開 Z、按 A；cut-in 期間每幀記一筆，k13 以後的第一幀定格截圖
@@ -512,11 +512,11 @@ test.describe('A 的 cut-in', () => {
     console.log(`cut-in 期間取樣 ${frames.length} 幀，重畫 ${after.draws} 次；第 ${kOf(at)} tick 截圖`);
     expect(kOf(at)).toBeGreaterThanOrEqual(13);
     expect(frames.length).toBeGreaterThan(5);
-    // 每幀：畫面上的就是當下的進度，擺法和地面面向右一樣
+    // 每幀：畫面上的就是當下的進度，擺法和地面面向右一樣，只差左右鏡射
     for (const s of frames) {
       expect(s.cutinView.shown).toBe(s.hero.cutin);
       expect(s.cutinView.visible).toBe(true);
-      expect(placeOf(s.cutinView)).toEqual(CUTIN_PLACE);
+      expect(placeOf(s.cutinView)).toEqual({ ...CUTIN_PLACE, flipX: true });
     }
     // 進度跟著 tick 走：每幀的 tick 減掉 k 都一樣
     expect(new Set(frames.map((s) => s.tick - kOf(s)!)).size).toBe(1);

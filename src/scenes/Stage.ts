@@ -141,9 +141,8 @@ type GameSound = Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound | Pha
 const TICK_MS = 1000 / TICK_HZ;
 /** 卡頓後最多補多少時間，避免一次補跑太多 tick */
 const MAX_DELTA_MS = 100;
-/** 兩端牆的厚度 */
+/** 兩端的邊界離地圖邊緣多遠；邊界看不見，背景一直畫到地圖邊緣 */
 const WALL = 24;
-const WALL_COLOR = 0x2a2f2b;
 /** 頭目戰開始時，鏡頭滑到場地的時間 */
 const ARENA_PAN_MS = 500;
 
@@ -263,8 +262,6 @@ export class Stage extends Phaser.Scene {
   bounds: { left: number; right: number };
   /** 這張地圖的頭目戰：waiting＝主角還沒走進場地，頭目不行動也打不到；沒有頭目的地圖是 null */
   fight: { boss: Enemy; state: 'waiting' | 'on' | 'over' } | null;
-  /** 頭目戰時場地左邊的牆 */
-  private gate: Phaser.GameObjects.Graphics;
   bossName: Phaser.GameObjects.Text;
   private keys: Record<Button, Phaser.Input.Keyboard.Key>;
   /** 還沒累積滿一個 tick 的時間 */
@@ -346,7 +343,6 @@ export class Stage extends Phaser.Scene {
     this.spawnKinds = spawnKinds(map.enemies);
     const boss = map.arena && this.enemies.find((e) => isBoss(e.logic.kind));
     if (boss) this.fight = { boss, state: 'waiting' };
-    this.gate = this.add.graphics().fillStyle(WALL_COLOR).fillRect(map.arena?.left ?? 0, 0, WALL, GROUND_Y).setVisible(false);
     this.hero = new Hero(this, manifest);
     if (this.entry.boss) this.hero.setX(map.arena!.start - 100);
     playMusic(this, this.stageMusic);
@@ -374,7 +370,7 @@ export class Stage extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(900);
     this.drawHud();
-    // A 的 cut-in：整張畫在場景自己的畫布上，放在畫面左下、等比放大到畫面寬，蓋在 HUD 上面；面向哪邊都不翻，平常藏起來
+    // A 的 cut-in：整張畫在場景自己的畫布上，貼著畫面底部、等比放大到畫面寬，蓋在 HUD 上面；面向左時整張左右鏡射，平常藏起來
     const layers = Object.fromEntries(CUTIN_PARTS.map((part) => [part, this.unpackFrame(`cutin/cutin_${part}`)])) as CutinLayers;
     const texture = this.textures.createCanvas(CUTIN_TEXTURE, CUTIN_SIZE.width, CUTIN_SIZE.height)!;
     const image = this.add
@@ -616,7 +612,6 @@ export class Stage extends Phaser.Scene {
       if (fight.state === 'on') {
         this.bounds = { left: WALL, right: WORLD_WIDTH - WALL };
         for (const { body } of [this.hero, ...this.enemies]) body.setBoundsRectangle();
-        this.gate.setVisible(false);
         camera.startFollow(this.hero, false, 0.15, 0);
         playMusic(this, this.stageMusic);
       }
@@ -635,7 +630,6 @@ export class Stage extends Phaser.Scene {
       const inside = rect(this.bounds.left, this.bounds.right);
       const outside = rect(WALL, arena.left);
       for (const { body, x } of [this.hero, ...this.enemies]) body.setBoundsRectangle(x > this.bounds.left ? inside : outside);
-      this.gate.setVisible(true);
     }
   }
 
@@ -774,11 +768,11 @@ export class Stage extends Phaser.Scene {
     this.bossName.setText(boss ? FOREST[boss.kind as ForestKind].boss! : '');
   }
 
-  /** A 的 cut-in：進度變了才整張重畫並上傳；不在 cut-in 期間藏起來。進度跟著邏輯 tick，暫停時不變、不重畫 */
+  /** A 的 cut-in：進度變了才整張重畫並上傳；不在 cut-in 期間藏起來。面向右時左進右出，面向左時右進左出。進度跟著邏輯 tick，暫停時不變、不重畫 */
   private updateCutin() {
     const c = this.cutin;
     const p = cutinProgress(this.hero.logic);
-    c.image.setVisible(p !== null);
+    c.image.setVisible(p !== null).setFlipX(this.hero.logic.facing < 0);
     if (p === null) {
       c.shown = null;
       return;
@@ -1169,7 +1163,7 @@ export class Stage extends Phaser.Scene {
 
   /**
    * 背景與地形（左右重複的圖）：遠景半速、中景 3/4 速捲動；地面上面一排是地表、下面是土；
-   * 單向平台用平台圖上半部的板子，縮到平台的厚度。兩端的牆照舊程式畫
+   * 單向平台用平台圖上半部的板子，縮到平台的厚度
    */
   private drawBackground(map: MapData) {
     const { width, height } = this.scale;
@@ -1183,9 +1177,6 @@ export class Stage extends Phaser.Scene {
     const midHeight = imageHeight(mid) * midScale;
     this.add.tileSprite(0, GROUND_Y - midHeight, span(0.75), midHeight, mid).setOrigin(0).setScrollFactor(0.75).setTileScale(midScale).setTint(midTint ?? 0xffffff);
 
-    const g = this.add.graphics().fillStyle(WALL_COLOR);
-    g.fillRect(0, 0, WALL, GROUND_Y);
-    g.fillRect(WORLD_WIDTH - WALL, 0, WALL, GROUND_Y);
     if (painted) {
       const { groundScale, groundSurface, tuft, platformScale, platformSurface, propScale, propBase } = PAINTED;
       for (const p of map.props ?? []) this.add.image(p.x, GROUND_Y, props, p.kind).setOrigin(0.5, propBase / 512).setScale(propScale);
