@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { installSceneTools } from '../dev/devTools';
+import { cleared } from '../save';
 import { onKey, playMusic } from './Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
@@ -14,7 +15,7 @@ export function fadeOut(scene: Phaser.Scene, then: () => void) {
   scene.cameras.main.fadeOut(FADE_MS).once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, then);
 }
 
-// 標題：開機先到這裡，按 Z 開始
+// 標題：開機先到這裡。按 Z 開始：還沒打過任何一關先看開場，不然到大地圖
 export class Title extends Phaser.Scene {
   /** 已經按了開始，正在淡出 */
   private leaving: boolean;
@@ -48,6 +49,6 @@ export class Title extends Phaser.Scene {
   private leave() {
     if (this.leaving) return;
     this.leaving = true;
-    fadeOut(this, () => this.scene.start('WorldMap'));
+    fadeOut(this, () => this.scene.start(cleared().length ? 'WorldMap' : 'Opening'));
   }
 }

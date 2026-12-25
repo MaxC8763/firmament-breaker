@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { DIALOGUE, OPENING } from '../src/data/dialogue';
 import { shotPath } from './env';
 import { ready, shoot, shootFailure, state, until } from './helpers';
 
@@ -34,4 +35,59 @@ test('標題按 Z 到大地圖；連按兩下不會跟著進關卡', async ({ pa
   const { seek } = (await state(page)).music.berry_trail;
   await until(page, `s.music.berry_trail?.seek > ${seek + 0.3}`);
   expect((await state(page)).worldMap.selected).toBe(1);
+});
+
+/** 開場一句一句看：文字、配的圖照資料的順序。each＝每一句做的事 */
+async function readOpening(page: Page, each = async (_image: string, _n: number) => {}) {
+  for (const { image, lines } of OPENING)
+    for (const [n, { text }] of lines.entries()) {
+      await until(page, `s.opening?.image === '${image}' && s.dialogue?.text === '${text}'`);
+      await each(image, n);
+      await page.keyboard.press('z');
+    }
+}
+/** 在第一關第 1 張，第一關的對話停在第一句 */
+const forest = `s.stage === 'forest-1' && s.map === 0 && s.dialogue?.text === '${DIALOGUE.forest1[0].text}' && ${music('sunbeam_dash')}`;
+
+test('全新開始：標題之後播開場，音樂不斷；看完直接進第一關，從第一句對話開始', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('z');
+  await readOpening(page, async (image, n) => {
+    expect(Object.keys((await state(page)).music)).toEqual(['gemlight']);
+    if (n !== 1) return;
+    await until(page, '!s.opening.fading');
+    await shoot(page, { path: shotPath(image.replace('_', '-')) });
+  });
+  await until(page, forest);
+  // 對話還在，關卡沒有開始跑
+  const { tick } = await state(page);
+  await until(page, 's.music.sunbeam_dash.seek > 1');
+  expect(await state(page)).toMatchObject({ tick, paused: false, dialogue: { text: DIALOGUE.forest1[0].text } });
+});
+
+for (const [n, { image }] of OPENING.entries())
+  test(`開場第 ${n + 1} 張圖按 Esc：直接進第一關，不會打開暫停選單`, async ({ page }) => {
+    await open(page);
+    await page.keyboard.press('z');
+    await until(page, 's.opening && s.dialogue');
+    if (n > 0) for (const { text } of OPENING[0].lines) {
+      await until(page, `s.dialogue?.text === '${text}'`);
+      await page.keyboard.press('z');
+    }
+    await until(page, `s.opening?.image === '${image}' && s.dialogue`);
+    // 淡出中再按一次也沒有作用
+    for (let i = 0; i < 2; i++) await page.keyboard.press('Escape');
+    await until(page, forest);
+    expect((await state(page)).paused).toBe(false);
+  });
+
+test('按住 Z 不放：開場停在第一句', async ({ page }) => {
+  await open(page);
+  await page.keyboard.down('z');
+  await until(page, 's.opening && s.dialogue');
+  // 按著的鍵會一直重複送出
+  for (let i = 0; i < 5; i++) await page.keyboard.down('z');
+  const { seek } = (await state(page)).music.gemlight;
+  await until(page, `s.music.gemlight.seek > ${seek + 0.3}`);
+  expect((await state(page)).dialogue.text).toBe(OPENING[0].lines[0].text);
 });

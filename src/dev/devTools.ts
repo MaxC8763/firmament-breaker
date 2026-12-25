@@ -4,6 +4,7 @@ import { beamReach } from '../combat/beam';
 import type { Area, Box } from '../combat/hitbox';
 import type { XMoveMode } from '../combat/resolveXMove';
 import hitboxes from '../data/hitboxes.json';
+import type { Line } from '../data/dialogue';
 import type { Manifest } from '../data/manifest';
 import { GROUND_Y, HERO, MUSIC, TICK_HZ, X_SPACING, type EnemyKind } from '../data/tuning';
 import type { Enemy } from '../entities/Enemy';
@@ -134,7 +135,7 @@ export interface GameState {
   /** 關卡完成畫面 */
   complete: boolean;
   /** 對話中正在顯示的那一句；沒有是 null */
-  dialogue: { text: string; face: string } | null;
+  dialogue: Line | null;
   /** 暫停選單開著，關卡停住 */
   paused: boolean;
   /** 暫停選單的 Credits 開著時顯示的每一行；沒開是 null */
@@ -166,10 +167,12 @@ export interface GameState {
   worldMap: null;
 }
 
-/** 關卡以外的場景自己的狀態：大地圖每個點的狀態、游標在第幾個、下面那一行字；標題是不是正在淡出 */
+/** 關卡以外的場景自己的狀態：大地圖每個點的狀態、游標在第幾個、下面那一行字；標題是不是正在淡出；開場是哪張圖、是不是正在淡入淡出、說到哪一句 */
 export interface SceneView {
   worldMap?: { nodes: string[]; selected: number; label: string };
   title?: { leaving: boolean };
+  opening?: { image: string; fading: boolean };
+  dialogue?: Line | null;
 }
 
 interface Tools {

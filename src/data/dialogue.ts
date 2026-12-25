@@ -1,12 +1,14 @@
-// 劇情對話：每段照順序播，一句一個表情。說話的都是小悠
+// 劇情對話：每段照順序播，一句一個表情。說話的都是小悠；開場另外有旁白
 
 import type { StageId } from './maps';
 
 /** 立繪的表情：assets/portraits/ 的 yuu_<表情> */
 export type Face = 'normal' | 'talk' | 'happy' | 'serious' | 'uncomfortable';
 export interface Line {
+  /** 用「」包起來的是小悠說的，沒有的是旁白 */
   text: string;
-  face: Face;
+  /** 沒給就不放立繪 */
+  face?: Face;
 }
 
 export const SPEAKER = '小悠';
@@ -38,6 +40,26 @@ export const DIALOGUE = {
     { text: '「好麻煩……早點弄完，早點睡。」', face: 'normal' },
   ],
 } satisfies Record<string, Line[]>;
+/** 開場：一張圖（assets/backgrounds/ 的檔名）配一段話 */
+export const OPENING: { image: string; lines: Line[] }[] = [
+  {
+    image: 'opening_meteor',
+    lines: [
+      { text: '那是個很適合睡覺的夜晚。' },
+      { text: '數不清的紅色流星落向世界各地，看見的人都說很漂亮，紛紛許起願來。' },
+      { text: '只有一把劍，感應到了這場異變。' },
+    ],
+  },
+  {
+    image: 'opening_wake',
+    lines: [
+      { text: '從那晚起，守護之劍「光斬」每天一大早就吵醒它的主人。' },
+      { text: '「唔……太陽才剛出來……」' },
+      { text: '「再五分鐘……」' },
+      { text: '這天早上，森林裡傳來了騷動。' },
+    ],
+  },
+];
 export type DialogueId = keyof typeof DIALOGUE;
 /** 每一關什麼時候播哪一段：進關卡、頭目開戰前、打完 */
 export const STAGE_TALK: Partial<Record<StageId, Partial<Record<'enter' | 'boss' | 'clear', DialogueId>>>> = {
