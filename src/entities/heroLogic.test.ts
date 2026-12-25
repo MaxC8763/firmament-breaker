@@ -934,7 +934,7 @@ describe('單向平台與 coyote time', () => {
     expect(w.h.state).toBe(HeroState.Walk);
   });
 
-  test('走出平台邊緣後 100 ms 內按 Z 是一般跳，之後是二段跳', () => {
+  test('走出平台邊緣後 coyoteMs 內按 Z 是一般跳，之後是二段跳', () => {
     /** 掉出邊緣後的第 k 個 tick 按 Z */
     const jumpAt = (k: number) => {
       const w = leaveEdge();
