@@ -1033,7 +1033,9 @@ test('畫面內只有一隻敵人：飛劍刺中後穿過去、折返再刺，�
 });
 
 test('飛劍轉向時的十字閃光：一邊放大一邊轉，放到最大時是正十字，之後淡出消失', async ({ page }) => {
-  // 第 1 張的入口：畫面裡只有 1600 那隻小兵，飛劍會轉向好幾次。每幀記錄第一道閃光，放到最大時定格截圖
+  // 第 1 張的入口：畫面裡只有 1600 那隻小兵，飛劍會轉向好幾次。每幀記錄第一道閃光，放到最大時定格截圖。
+  // 淡出只有 150 ms，機器忙時一幀就過了：每幀只往前走一個 tick，才一定取樣得到
+  await game(page, 'oneTickPerFrame(true)');
   await pressOnce(page, 'Backquote', '!s.devShown');
   await pressOnce(page, '1', 's.hero.mp === 300');
   await watch(page, `
