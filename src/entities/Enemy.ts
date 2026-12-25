@@ -6,6 +6,7 @@ import type { ArtGroup, Manifest } from '../data/manifest';
 import { ARMOR_FX, ENEMIES, ENEMY, GRAVITY, GROUND_Y, ticks, type EnemyKind } from '../data/tuning';
 import type { Stage } from '../scenes/Stage';
 import { airborne, attackAction, bounceLift, hopView, hurtRect, starTicks } from './forestLogic';
+import { frameAt } from './heroLogic';
 import { isPillar, pillarAction } from './pillarLogic';
 import { attackFrame, EnemyState, holdTicks, newEnemy, skinOf, tickEnemy, type EnemyLogic } from './enemyLogic';
 import { shadowOf } from './slimeKing';
@@ -164,6 +165,12 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     }
   }
 
+  /** 打倒頭目的演出：慢動作中閃白會拖很久，只留一個 tick，也不播破甲 */
+  settle() {
+    this.flashTicks = Math.min(1, this.flashTicks);
+    this.breakTicks = 0;
+  }
+
   /** 照動作的畫布擺定位點，圖往上移 lift px：定位點往下移多少，body 就跟著補多少，判定框才會留在原地 */
   private place(lift: number, g: ArtGroup) {
     if (lift === this.lift && g.canvas[1] === this.placed.canvas[1]) return;
@@ -186,11 +193,12 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       this.place(lift, this.placed);
     } else {
       this.anims.resume();
-      // 出招與小跳的格由邏輯指定，其他動作照動畫播
+      // 出招、小跳、倒下的格由邏輯指定，其他動作照動畫播
       const idlePillar = isPillar(this.logic) && this.logic.state === EnemyState.Idle;
       const action = idlePillar ? pillarAction(this.logic) : this.logic.state === EnemyState.Attack ? attackAction(this.logic) : ACTION[this.logic.state];
       const key = `enemies/${skinOf(this.logic)}/${action}`;
-      const file = hop ? this.moveFiles[hop.frame] : attackFrame(this.logic)?.file;
+      const fall = this.logic.state === EnemyState.Death ? frameAt(this.group('death'), this.logic.deathTicks - this.logic.ticks) : undefined;
+      const file = hop ? this.moveFiles[hop.frame] : (attackFrame(this.logic) ?? fall)?.file;
       if (file) {
         this.anims.stop();
         this.setFrame(`${key}/${file}`);

@@ -162,6 +162,8 @@ export interface GameState {
   ko: { t: number; shots: number } | null;
   /** 打倒頭目的音效，看法同暴風圈的風聲 */
   koSound: 'playing' | 'paused' | null;
+  /** 動畫、補間的倍率，與物理一秒走幾步：慢動作時不是 1、1、60 */
+  speed: { anims: number; tweens: number; physics: number };
   /** HUD 有沒有顯示 */
   hud: boolean;
   bounds: { left: number; right: number };
@@ -512,6 +514,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         ko: scene.ko && { t: scene.ko.t, shots: scene.ko.shots.length },
         koSound: koSound(scene),
         hud: scene.hud.visible,
+        speed: { anims: scene.anims.globalTimeScale, tweens: scene.tweens.timeScale, physics: scene.physics.world.fps },
         bounds: scene.bounds,
         dialogue: scene.scene.isActive('Dialogue') ? { ...(scene.scene.get('Dialogue') as Dialogue).line } : null,
         shaking: scene.cameras.main.shakeEffect.isRunning,

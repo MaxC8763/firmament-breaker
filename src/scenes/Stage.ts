@@ -17,10 +17,10 @@ import { DASH, ENEMIES, FOREST, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, S
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
 import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/enemyLogic';
-import { isForest, openingCool, spitBall } from '../entities/forestLogic';
+import { airborne, isForest, openingCool, spitBall } from '../entities/forestLogic';
 import { isPillar, maySpawn, spawnKinds } from '../entities/pillarLogic';
 import { Hero } from '../entities/Hero';
-import { activeFrame, casting, cutinProgress, dropInputs, eatItem, HeroState, hurtHero, skipToRecovery, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
+import { activeFrame, casting, cutinProgress, dropInputs, eatItem, frameAt, HeroState, hurtHero, skipToRecovery, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
 import { noButtons, type Button, type InputFrame } from '../input/input';
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
@@ -219,6 +219,8 @@ export class Stage extends Phaser.Scene {
   wavesSpawned: number;
   /** 飛行中的彈丸：敵方的，和被主角反射的 */
   bullets: Bullet[];
+  /** 正在融化的異空擬體：t＝融化了幾個 tick */
+  private melting: { sprite: Phaser.GameObjects.Sprite; t: number }[];
   storms: Storm[];
   /** 暴風圈的風聲：場上有暴風圈時循環播放的那一個 */
   private wind: GameSound | null;
@@ -264,8 +266,8 @@ export class Stage extends Phaser.Scene {
   /** 這張地圖的頭目戰：waiting＝主角還沒走進場地，頭目不行動也打不到；沒有頭目的地圖是 null */
   fight: { boss: Enemy; state: 'waiting' | 'on' | 'over' } | null;
   bossName: Phaser.GameObjects.Text;
-  /** 打倒頭目的演出：t＝過了幾個 tick（1/60 秒），shots＝淡出中的招式；沒有在演是 null。演完才解除場地、開門 */
-  ko: { t: number; shots: { setAlpha(alpha: number): unknown; destroy(): void }[] } | null;
+  /** 打倒頭目的演出：t＝過了幾個 tick（1/60 秒），shots＝淡出中的招式，wait＝慢動作中還要幾個 1/60 秒才跑下一個邏輯 tick；沒有在演是 null。演完才解除場地、開門 */
+  ko: { t: number; wait: number; shots: { setAlpha(alpha: number): unknown; destroy(): void }[] } | null;
   /** 打倒頭目的那一下是哪一招揮劍打的；劍氣、暴風圈這類是 null */
   private finisher: Move | null;
   private keys: Record<Button, Phaser.Input.Keyboard.Key>;
@@ -302,6 +304,7 @@ export class Stage extends Phaser.Scene {
     this.pressed = noButtons();
     this.waves = [];
     this.wavesSpawned = 0;
+    this.melting = [];
     this.added = 0;
     this.bullets = [];
     this.storms = [];
@@ -420,6 +423,7 @@ export class Stage extends Phaser.Scene {
       this.events.off(Phaser.Scenes.Events.PAUSE, onPause);
       this.events.off(Phaser.Scenes.Events.RESUME, onResume);
       for (const key of STAGE_SOUNDS) this.sound.removeByKey(key);
+      this.anims.globalTimeScale = 1;
       this.textures.remove(CUTIN_TEXTURE);
       this.scene.stop('Dialogue');
     });
@@ -574,6 +578,7 @@ export class Stage extends Phaser.Scene {
     this.swingHits();
     this.pickItems();
     this.playHitSounds();
+    this.tickMelts();
     for (const e of this.enemies) {
       if (e.logic.state !== EnemyState.Gone) continue;
       if (melts(e.logic)) this.melt(e);
@@ -605,7 +610,7 @@ export class Stage extends Phaser.Scene {
   private startKo() {
     const { waves, storms, beams, sword, slash } = this;
     for (const a of [...waves, ...storms, ...beams, sword, slash]) if (a) a.attack.ended = true;
-    this.ko = { t: 0, shots: [...waves.map((w) => w.sprite), ...storms.map((s) => s.sprite), ...beams.map((b) => b.view), ...(sword ? [sword.sprite] : [])] };
+    this.ko = { t: 0, wait: 0, shots: [...waves.map((w) => w.sprite), ...storms.map((s) => s.sprite), ...beams.map((b) => b.view), ...(sword ? [sword.sprite] : [])] };
     this.waves = [];
     this.storms = [];
     this.beams = [];
@@ -615,6 +620,8 @@ export class Stage extends Phaser.Scene {
     this.wind = null;
     this.fadingWinds = [];
     this.hitstop = 0;
+    this.fight!.boss.settle();
+    this.hero.logic.invulnTicks = 0;
     skipToRecovery(this.hero.logic);
     dropInputs(this.hero.logic);
     playMusic(this, undefined);
@@ -622,12 +629,29 @@ export class Stage extends Phaser.Scene {
     this.showHud(false);
   }
 
-  /** 演出的一個 tick；演完才解除場地、換回關卡的音樂，把操作還給玩家（演出中按的鍵不算） */
+  /**
+   * 慢動作：動畫與補間放慢到 1/6；邏輯每 6 個 1/60 秒才跑一個 tick，物理則每 1/60 秒走 1/6 步，
+   * 移動才會連續、不會停住再跳一格。動畫的速度是整個遊戲共用的，離開關卡時一定要還原
+   */
+  private setSlow(on: boolean) {
+    this.physics.world.setFPS(on ? TICK_HZ * KO.slow : TICK_HZ);
+    this.anims.globalTimeScale = this.tweens.timeScale = on ? 1 / KO.slow : 1;
+  }
+
+  /** 演出的 1/60 秒；頭目在空中就先照正常速度落地。演完才解除場地、換回關卡的音樂，把操作還給玩家（演出中按的鍵不算） */
   private tickKo(ko: NonNullable<Stage['ko']>) {
-    const { over, shots } = koAt(++ko.t);
+    const { over, shots, slow } = koAt(++ko.t);
     for (const s of ko.shots) shots > 0 ? s.setAlpha(shots) : s.destroy();
     if (shots === 0) ko.shots = [];
-    this.tick({ held: noButtons(), pressed: noButtons() });
+    const slowed = slow && !airborne(this.fight!.boss.logic);
+    this.setSlow(slowed);
+    if (slowed && ko.wait > 0) {
+      ko.wait--;
+      this.physics.world.singleStep();
+    } else {
+      ko.wait = slowed ? KO.slow - 1 : 0;
+      this.tick({ held: noButtons(), pressed: noButtons() });
+    }
     if (!over) return;
     this.ko = null;
     this.pressed = noButtons();
@@ -1204,7 +1228,7 @@ export class Stage extends Phaser.Scene {
     s.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => s.destroy());
   }
 
-  /** 異空擬體倒下：在原地播共用的融化動畫，大小照怪物的高度縮放 */
+  /** 異空擬體倒下：在原地播共用的融化動畫，大小照怪物的高度縮放。格由邏輯的 tick 指定，慢動作時才對得上 */
   private melt(e: Enemy) {
     this.sfx('void_melt');
     const { canvas, pivot } = this.manifest.groups[MELT.group];
@@ -1214,7 +1238,17 @@ export class Stage extends Phaser.Scene {
       .setScale(hitboxes.enemies[e.logic.kind].hurtbox.h / MELT.height)
       .setFlipX(e.logic.facing < 0)
       .play(MELT.group);
-    s.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => s.destroy());
+    s.anims.pause();
+    this.melting.push({ sprite: s, t: 0 });
+  }
+
+  private tickMelts() {
+    this.melting = this.melting.filter((m) => {
+      const frame = frameAt(this.manifest.groups[MELT.group], ++m.t);
+      if (frame) m.sprite.setFrame(`${MELT.group}/${frame.file}`);
+      else m.sprite.destroy();
+      return frame;
+    });
   }
 
   bulletBox({ p, kind }: Bullet): Box {

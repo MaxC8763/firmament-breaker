@@ -20,6 +20,14 @@ describe('打倒頭目的演出', () => {
     expect(koAt(100).shots).toBe(0);
   });
 
+  test('慢動作到 2.6 秒，剛好是整數個慢動作的 tick', () => {
+    expect(ticks(KO.slowMs)).toBe(156);
+    expect(ticks(KO.slowMs) % KO.slow).toBe(0);
+    expect(koAt(1).slow).toBe(true);
+    expect(koAt(156).slow).toBe(true);
+    expect(koAt(157).slow).toBe(false);
+  });
+
   const SLASHES: Move[] = ['x1', 'x2', 'x3', 'c_dash', 's_throw', 's_control', 's_catch'];
   const AURAS: Move[] = ['a_slash', 'd_slash'];
 

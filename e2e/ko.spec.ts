@@ -217,3 +217,101 @@ test('演出中按 Esc：擊破的音效一起停、接著播；從暫停選單�
   await page.keyboard.press('z');
   await until(page, 's.worldMap !== null && s.koSound === null');
 });
+
+/** 倒下的最後一張（融化是第 5 張）：擊破音效的第二次重擊對著它 */
+const FALLEN = { rabbit_chief: '/death_02', void_rabbit: '_04', slime_king: '/death_02' } as const;
+/** 在演出中每幀記：fell＝開始倒下、fallen＝換到最後一張、landed＝腳底回到地面，各是第幾個 tick */
+const falling = (boss: keyof typeof BOSSES) => `
+  if (s.ko) {
+    const b = s.enemies.find((e) => e.kind === '${boss}');
+    const frame = b?.frame ?? s.melts[0]?.frame ?? '';
+    if (!b || b.y >= s.groundY - 0.5) r.landed ??= s.ko.t;
+    if (!b || frame.includes('/death')) r.fell ??= s.ko.t;
+    if (frame.endsWith('${FALLEN[boss]}')) r.fallen ??= s.ko.t;
+  } else if ('landed' in r) r.done = true;
+`;
+
+for (const boss of ['rabbit_chief', 'void_rabbit', 'slime_king'] as const) {
+  test(`${boss} 慢慢倒下：最後一張在第 2 秒前後換上`, async ({ page }) => {
+    await startFight(page, boss);
+    await game(page, 'oneTickPerFrame(true)');
+    await watch(page, falling(boss));
+    await game(page, 'setBossHp(0)');
+    await untilRec(page, 'r.done');
+    const r = await rec(page);
+    expect(r.fell).toBeLessThanOrEqual(6);
+    expect(r.fallen).toBeGreaterThanOrEqual(114);
+    expect(r.fallen).toBeLessThanOrEqual(126);
+  });
+}
+
+/** 頭目出招出到 cond（b＝頭目）的那一刻打倒牠，回傳倒下的紀錄；fps＝落地之前物理一秒走幾步 */
+async function beatWhen(page: Page, boss: keyof typeof BOSSES, cond: string) {
+  await startFight(page, boss);
+  await pressOnce(page, '3', 's.hero.invincible');
+  await game(page, 'oneTickPerFrame(true)');
+  await watch(page, `
+    const b = s.enemies.find((e) => e.kind === '${boss}');
+    if (!r.beaten && b && ${cond}) { r.beaten = true; window.__game.setBossHp(0); }
+    if (s.ko && !('landed' in r)) r.fps = s.speed.physics;
+    { ${falling(boss)} }
+  `);
+  await game(page, 'enemyAttacks(true)');
+  await game(page, 'readyAttacks()');
+  await untilRec(page, 'r.done');
+  return rec(page);
+}
+
+test('史萊姆王飛撲到空中被打倒：照正常速度落地，落地後才慢慢倒下', async ({ page }) => {
+  const r = await beatWhen(page, 'slime_king', "b.frame.endsWith('attack_02') && b.y < s.groundY - 100");
+  expect(r.landed).toBeGreaterThan(3);
+  expect(r.landed).toBeLessThanOrEqual(60);
+  expect(r.fps).toBe(60);
+  expect(r.fell).toBeGreaterThanOrEqual(r.landed);
+  expect(r.fell).toBeLessThanOrEqual(r.landed + 6);
+});
+
+test('異空角兔竄出來的途中被打倒：馬上在地面融化', async ({ page }) => {
+  const r = await beatWhen(page, 'void_rabbit', "b.frame.endsWith('burst_04')");
+  expect(r.fell).toBeLessThanOrEqual(6);
+  expect(r.fallen).toBeGreaterThanOrEqual(114);
+  expect(r.fallen).toBeLessThanOrEqual(126);
+});
+
+test('慢動作中主角在空中：每一幀都往下一點，不會停住再跳一格；結束後跳得和平常一樣高', async ({ page }) => {
+  await startFight(page, 'rabbit_chief');
+  await page.keyboard.down('z');
+  await game(page, 'oneTickPerFrame(true)');
+  await watch(page, `
+    if (!r.beaten && r.y < s.hero.y && s.hero.y < s.groundY - 150) { r.beaten = true; window.__game.setBossHp(0); }
+    if (s.ko && s.hero.state === 'Air' && s.hero.y < s.groundY - 1) (r.steps ??= []).push(s.hero.y - r.y);
+    r.y = s.hero.y;
+    if (r.beaten && !s.ko && s.hero.state === 'Idle') r.done = true;
+  `);
+  await untilRec(page, 'r.done');
+  const { steps } = await rec(page);
+  expect(steps.length).toBeGreaterThan(30);
+  expect(Math.min(...steps.slice(2))).toBeGreaterThan(0);
+  expect(Math.max(...steps.slice(2))).toBeLessThan(8);
+  await page.keyboard.up('z');
+
+  await watch(page, 'r.top = Math.min(r.top ?? 1e9, s.hero.y); r.up ||= s.hero.y < s.groundY - 100; if (r.up && s.hero.state === "Idle") r.done = true;');
+  await page.keyboard.down('z');
+  await untilRec(page, 'r.done');
+  await page.keyboard.up('z');
+  const { groundY, speed } = await state(page);
+  expect(groundY - (await rec(page)).top).toBeCloseTo(300, 0);
+  expect(speed).toEqual({ anims: 1, tweens: 1, physics: 60 });
+});
+
+test('慢動作的途中從暫停選單重來：下一場是正常速度', async ({ page }) => {
+  await startFight(page, 'rabbit_chief');
+  await game(page, 'setBossHp(0)');
+  await until(page, 's.ko?.t > 30');
+  expect((await state(page)).speed).toEqual({ anims: 1 / 6, tweens: 1 / 6, physics: 360 });
+  await pressOnce(page, 'Escape', 's.paused');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('z');
+  await until(page, 's.map === 0 && !s.paused && s.ko === null');
+  expect((await state(page)).speed).toEqual({ anims: 1, tweens: 1, physics: 60 });
+});
