@@ -320,18 +320,23 @@ const FOREST_3: MapData[] = [
   },
 ];
 
+/** 有關卡的地區 */
+export type RegionId = 'forest';
+
 /** 一關：顯示的名稱、音樂（沒有就是安靜的）與照順序走的小地圖 */
 export interface StageData {
   name: string;
+  /** 屬於哪個地區：暫停畫面用它放簡介。測試關沒有 */
+  region?: RegionId;
   music?: Music;
   maps: MapData[];
 }
 
 /** 所有關卡，鍵是代號 */
 export const STAGES = {
-  'forest-1': { name: '邂逅之森 第一關', music: 'sunbeam_dash', maps: FOREST_1 },
-  'forest-2': { name: '邂逅之森 第二關', music: 'sunbeam_dash', maps: FOREST_2 },
-  'forest-3': { name: '邂逅之森 第三關', music: 'obsidian_pulse', maps: FOREST_3 },
+  'forest-1': { name: '邂逅之森 第一關', region: 'forest', music: 'sunbeam_dash', maps: FOREST_1 },
+  'forest-2': { name: '邂逅之森 第二關', region: 'forest', music: 'sunbeam_dash', maps: FOREST_2 },
+  'forest-3': { name: '邂逅之森 第三關', region: 'forest', music: 'obsidian_pulse', maps: FOREST_3 },
   test: { name: '測試關', maps: MAPS },
 } satisfies Record<string, StageData>;
 export type StageId = keyof typeof STAGES;
@@ -342,7 +347,7 @@ export const ROUTE: readonly StageId[] = ['forest-1', 'forest-2', 'forest-3'];
 /** 開發模式的網址寫了不存在的關卡時進哪一關 */
 export const FIRST_STAGE: StageId = 'forest-1';
 
-/** 進入一張地圖時帶進來的值：換地圖、死亡重來、從關卡開頭重來都用它重開關卡場景 */
+/** 進入一張地圖時帶進來的值：換地圖、死亡重來、從頭玩一關都用它重開關卡場景 */
 export interface Entry {
   stage: StageId;
   map: number;

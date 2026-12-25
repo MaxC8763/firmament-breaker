@@ -175,7 +175,7 @@ const KEYS: Record<Button, number> = {
 
 /**
  * 按一下 code 就呼叫 fn，同一個按鍵事件只處理一次：Phaser 4.2.1 的鍵盤外掛在同一幀收到下一個按鍵時，
- * 會把這一幀已經處理過的按鍵事件從頭重播。開關暫停選單的 Esc、選單的鍵、作弊鍵共用這份記錄，一次按鍵不會被處理兩次。
+ * 會把這一幀已經處理過的按鍵事件從頭重播。開關暫停畫面的鍵、選單的鍵、作弊鍵共用這份記錄，一次按鍵不會被處理兩次。
  * 按鍵在場景關閉時連同監聽一起移除
  */
 const handledKeys = new WeakSet<KeyboardEvent>();
@@ -188,7 +188,7 @@ export function onKey(scene: Phaser.Scene, code: number, fn: () => void) {
   });
 }
 
-/** 換成這首音樂（同時只播一首），沒給就停掉。已經在播的接著播；停在暫停選單裡、從那裡離開的，在這裡恢復 */
+/** 換成這首音樂（同時只播一首），沒給就停掉。已經在播的接著播；停在暫停畫面裡、從那裡離開的，在這裡恢復 */
 export function playMusic({ sound }: Phaser.Scene, key: Music | undefined) {
   for (const other of MUSIC) if (other !== key) sound.removeByKey(other);
   if (!key) return;
@@ -199,7 +199,7 @@ export function playMusic({ sound }: Phaser.Scene, key: Music | undefined) {
 
 /** 記在 registry：開發模式從網址或選關清單進的關卡，過關不記進度。從大地圖進關卡時關掉 */
 export const PRACTICE_KEY = 'practice';
-/** 這次開遊戲播過的對話：死亡重來、從關卡開頭重來都不重播 */
+/** 這次開遊戲播過的對話：死亡重來、再進同一關都不重播 */
 const played = new Set<DialogueId>();
 
 export class Stage extends Phaser.Scene {
@@ -297,7 +297,7 @@ export class Stage extends Phaser.Scene {
     return this.cache.json.get('manifest');
   }
 
-  /** 換地圖、死亡重來、從關卡開頭重來都用 scene.restart 帶進入口的值 */
+  /** 換地圖、死亡重來、從頭再玩都用 scene.restart 帶進入口的值 */
   init(entry: Entry) {
     this.entry = entry;
     this.complete = false;
@@ -401,16 +401,21 @@ export class Stage extends Phaser.Scene {
 
     this.keys = this.input.keyboard!.addKeys(KEYS) as Record<Button, Phaser.Input.Keyboard.Key>;
     // 用按下事件記「剛按下」：同一幀裡按下又放開時，JustDown 讀不到。場景關閉時鍵盤外掛會連同監聽一起移除
-    for (const b of Object.keys(KEYS) as Button[]) this.keys[b].on(Phaser.Input.Keyboard.Events.DOWN, () => (this.pressed[b] = true));
+    // 按住不放的重複不算：關卡停住時按著的鍵都會放開，解除暫停的那個鍵還按著的話，重複送出的會被當成又按了一下
+    for (const b of Object.keys(KEYS) as Button[]) this.keys[b].on(Phaser.Input.Keyboard.Events.DOWN, (_key: Phaser.Input.Keyboard.Key, e: KeyboardEvent) => e.repeat || (this.pressed[b] = true));
 
-    // Esc：暫停選單疊在關卡上面、關卡停住。關卡停住時鍵盤外掛會把按著的鍵都放開；恢復時丟掉累積的時間與剛按下的鍵，不會一次補跑好幾個 tick
-    onKey(this, Phaser.Input.Keyboard.KeyCodes.ESC, () => {
-      if (this.talking) return (this.scene.get('Dialogue') as Dialogue).skip();
-      if (this.complete || this.restarting) return;
-      this.scene.launch('Pause');
-      this.scene.pause();
-    });
-    // 風聲與音樂跟著關卡停住、繼續。不用 pauseAll：從暫停選單重來不會有 RESUME，其他音效會一直停著
+    // Enter、Esc：暫停畫面疊在關卡上面、關卡停住。對話中轉交給對話：同一次按鍵只有先收到的場景處理得到。
+    // 關卡停住時鍵盤外掛會把按著的鍵都放開；恢復時丟掉累積的時間與剛按下的鍵，不會一次補跑好幾個 tick
+    const pauseOr = (code: number, inDialogue: (d: Dialogue) => void) =>
+      onKey(this, code, () => {
+        if (this.talking) return inDialogue(this.scene.get('Dialogue') as Dialogue);
+        if (this.complete || this.restarting) return;
+        this.scene.launch('Pause');
+        this.scene.pause();
+      });
+    pauseOr(Phaser.Input.Keyboard.KeyCodes.ENTER, (d) => d.next());
+    pauseOr(Phaser.Input.Keyboard.KeyCodes.ESC, (d) => d.skip());
+    // 風聲與音樂跟著關卡停住、繼續。不用 pauseAll：從暫停畫面回到大地圖不會有 RESUME，其他音效會一直停著
     // 播完、被清掉的音效會在清單裡多留一幀，對它呼叫 pause、resume 會出錯，所以跳過
     const stageSounds = () => [...STAGE_SOUNDS, ...MUSIC].flatMap((key) => this.sound.getAll(key)).filter((s) => !s.pendingRemove);
     const onPause = () => stageSounds().forEach((s) => s.pause());
@@ -421,7 +426,7 @@ export class Stage extends Phaser.Scene {
     };
     this.events.on(Phaser.Scenes.Events.PAUSE, onPause);
     this.events.on(Phaser.Scenes.Events.RESUME, onResume);
-    // 死亡重來、換地圖、從關卡開頭重來：風聲連同淡出中的一起清掉，cut-in 的畫布貼圖也拿掉
+    // 死亡重來、換地圖、回到大地圖：風聲連同淡出中的一起清掉，cut-in 的畫布貼圖也拿掉
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.events.off(Phaser.Scenes.Events.PAUSE, onPause);
       this.events.off(Phaser.Scenes.Events.RESUME, onResume);

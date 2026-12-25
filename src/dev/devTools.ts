@@ -13,7 +13,7 @@ import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { shadowOf } from '../entities/slimeKing';
 import { cutinProgress, heroView, HeroState, phaseOf, type Attack, type XMoveStats } from '../entities/heroLogic';
 import type { Dialogue } from '../scenes/Dialogue';
-import { CREDITS_KEY } from '../scenes/Pause';
+import type { Pause } from '../scenes/Pause';
 import { CUTIN_TEXTURE, FLASH_FRAME, HIT_EVENT, KO_LINES, MELT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
 import { installStageSelect, STAGE_SELECT_KEY } from './StageSelect';
 
@@ -137,10 +137,10 @@ export interface GameState {
   complete: boolean;
   /** 對話中正在顯示的那一句；沒有是 null */
   dialogue: Line | null;
-  /** 暫停選單開著，關卡停住 */
+  /** 關卡停住（暫停畫面、選關清單，或測試用的定格） */
   paused: boolean;
-  /** 暫停選單的 Credits 開著時顯示的每一行；沒開是 null */
-  credits: string[] | null;
+  /** 暫停畫面：有哪些分頁、目前這一頁與它的文字、選到哪個選項；沒開是 null */
+  pauseMenu: ReturnType<Pause['view']> | null;
   /** 選關清單開著時的項目與選到第幾項；沒開是 null */
   stageSelect: { options: string[]; selected: number } | null;
   /** 這一局播過的音效：鍵 → 每次播放時的 tick */
@@ -184,6 +184,8 @@ export interface GameState {
 export interface SceneView {
   koSound?: GameState['koSound'];
   worldMap?: { nodes: string[]; selected: number; label: string };
+  /** 大地圖的 Credits 開著時顯示的每一行；沒開是 null */
+  credits?: string[] | null;
   title?: { leaving: boolean };
   opening?: { image: string; fading: boolean; top: number; bottom: number };
   dialogue?: Line | null;
@@ -514,7 +516,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         doorOpen: scene.isDoorOpen(),
         complete: scene.complete,
         paused: scene.scene.isPaused(),
-        credits: scene.registry.get(CREDITS_KEY) ?? null,
+        pauseMenu: scene.scene.isActive('Pause') ? (scene.scene.get('Pause') as Pause).view() : null,
         stageSelect: scene.registry.get(STAGE_SELECT_KEY) ?? null,
         sounds,
         wind: windState(scene.sound.getAll('storm')),

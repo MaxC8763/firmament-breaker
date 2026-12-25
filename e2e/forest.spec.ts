@@ -430,10 +430,10 @@ test('音樂：換地圖接著播、暫停時停住、重來時恢復；開戰�
 
   await page.keyboard.press('Escape');
   await until(page, "s.paused && s.music.sunbeam_dash.state === 'paused'");
-  // 從關卡開頭重來
+  // 回到大地圖再進來
   await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('z');
-  await until(page, `s.map === 0 && !s.paused && ${forest}`);
+  await pressOnce(page, 'z', 's.worldMap');
+  await pressOnce(page, 'z', `s.stage === 'forest-1' && s.map === 0 && ${forest}`);
 
   await startFight(page);
   await until(page, chief);

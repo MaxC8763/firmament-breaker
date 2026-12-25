@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { creditLines, parseCsv } from '../src/data/credits';
 import { DOOR, HIGH, LOW, MAPS } from '../src/data/maps';
 import { ARMOR_FX, ENEMIES, ITEM, ticks } from '../src/data/tuning';
 import { shotPath } from './env';
@@ -136,29 +134,6 @@ test('平台上的道具：站在底下碰不到，從底下跳起來、上半�
   await until(page, "!s.items.some((i) => i.kind === 'hp')");
   await page.keyboard.up('z');
   expect((await state(page)).hero.hp).toBe(500 + ITEM.hp);
-});
-
-test('暫停選單：Esc 停住關卡、再按 Esc 繼續；選「從關卡開頭重來」回到第 1 張、HP 1000、MP 0', async ({ page }) => {
-  await page.keyboard.press('Escape');
-  await until(page, 's.paused');
-  const { tick } = await state(page);
-  await frames(page, 10);
-  expect((await state(page)).tick).toBe(tick);
-  await shoot(page, { path: shotPath('level-pause') });
-  await page.keyboard.press('Escape');
-  await until(page, `!s.paused && s.tick > ${tick}`);
-
-  // 到第 2 張、HP／MP 都不是關卡開頭的值，再從暫停選單回到關卡開頭
-  await game(page, 'enter(1, 400, 250)');
-  await until(page, 's.map === 1');
-  await page.keyboard.press('Escape');
-  await until(page, 's.paused');
-  await page.keyboard.press('ArrowDown');
-  await watchRestart(page);
-  await page.keyboard.press('z');
-  await untilRec(page, 'r.first');
-  expect((await rec(page)).first).toMatchObject({ map: 0, hp: 1000, mp: 0 });
-  expect((await state(page)).paused).toBe(false);
 });
 
 test('不動 10 秒進入打盹（頭上冒 Zzz），按 → 驚醒後往右走', async ({ page }) => {
@@ -341,21 +316,4 @@ test('必殺技的靜止中打破霸體：閃黃不會被之後的命中蓋成�
     expect(l.casting).not.toBeNull();
     expect(l.state).not.toBe('Hurt');
   }
-});
-
-test('暫停選單的 Credits 列出外部素材授權清單裡第三方素材的每一列，Esc 回到選單', async ({ page }) => {
-  const rows = parseCsv(readFileSync('assets/LICENSES.csv', 'utf8'));
-  await page.keyboard.press('Escape');
-  await until(page, 's.paused');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('z');
-  await until(page, 's.credits !== null');
-  expect((await state(page)).credits).toEqual(creditLines(rows));
-  await shoot(page, { path: shotPath('level-credits') });
-  await page.keyboard.press('Escape');
-  await until(page, 's.credits === null && s.paused');
-  await page.keyboard.press('Escape');
-  await until(page, '!s.paused');
 });

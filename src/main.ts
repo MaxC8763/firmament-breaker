@@ -13,9 +13,11 @@ new Phaser.Game({
   width: 1920,
   height: 1080,
   backgroundColor: '#cfe3ef',
+  // 暫停畫面用 HTML 排版：疊在畫布上的一層，跟著畫布縮放
+  dom: { createContainer: true },
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   render: { antialias: true, pixelArt: false },
   physics: { default: 'arcade' },
-  // 後面的場景畫在上面：對話與暫停選單蓋在關卡上
+  // 後面的場景畫在上面：對話與暫停畫面蓋在關卡上
   scene: [Boot, Title, Opening, WorldMap, Stage, Dialogue, Pause],
 });

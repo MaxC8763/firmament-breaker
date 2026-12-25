@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import licenses from '../../assets/LICENSES.csv?raw';
+import { creditLines, parseCsv } from '../data/credits';
 import { levelStart, ROUTE, STAGES } from '../data/maps';
 import { installSceneTools } from '../dev/devTools';
 import { cleared, latest, unlocked } from '../save';
@@ -15,8 +17,10 @@ const INK = 0x201a33;
 /** 點的顏色：打過的、進得去的、鎖著的 */
 const COLOR = { cleared: 0xffd23f, open: 0xe5394a, locked: 0x8d8d95 };
 const RADIUS = 32;
+/** Credits：外部素材授權清單裡第三方素材的每一列（建置時就讀進來） */
+const CREDITS = creditLines(parseCsv(licenses));
 
-// 大地圖：←→ 選關卡、Z 進入；打過一關，下一關才進得去
+// 大地圖：←→ 選關卡、Z 進入、C 看 Credits；打過一關，下一關才進得去
 export class WorldMap extends Phaser.Scene {
   selected: number;
   /** 每個點的狀態 */
@@ -58,13 +62,24 @@ export class WorldMap extends Phaser.Scene {
     this.label = text(width / 2, 1002, '', 36, '#ffffff');
     this.move(0);
 
-    onKey(this, KEY.LEFT, () => this.move(-1));
-    onKey(this, KEY.RIGHT, () => this.move(1));
-    onKey(this, KEY.Z, () => this.enter());
-    onKey(this, KEY.ENTER, () => this.enter());
+    this.add.graphics().fillStyle(INK, 0.95).fillRoundedRect(width - 250, 976, 210, 60, 16);
+    text(width - 145, 1006, 'C　Credits', 28, '#ffffff');
+    const lines = this.add
+      .text(width / 2, 40, ['Credits', '', ...CREDITS, '', 'C 回到大地圖'].join('\n'), { fontFamily: 'sans-serif', fontSize: '22px', color: '#ffffff', align: 'center', lineSpacing: 6 })
+      .setOrigin(0.5, 0);
+    const credits = this.add.container(0, 0, [this.add.graphics().fillStyle(0x000000, 0.85).fillRect(0, 0, width, height), lines]).setVisible(false);
+
+    // Credits 開著時，方向鍵沒有作用，其他鍵都是關掉
+    onKey(this, KEY.LEFT, () => credits.visible || this.move(-1));
+    onKey(this, KEY.RIGHT, () => credits.visible || this.move(1));
+    onKey(this, KEY.Z, () => (credits.visible ? credits.setVisible(false) : this.enter()));
+    onKey(this, KEY.ENTER, () => (credits.visible ? credits.setVisible(false) : this.enter()));
+    onKey(this, KEY.C, () => credits.setVisible(!credits.visible));
+    onKey(this, KEY.X, () => credits.setVisible(false));
+    onKey(this, KEY.ESC, () => credits.setVisible(false));
     playMusic(this, 'berry_trail');
 
-    if (import.meta.env.DEV) installSceneTools(this, () => ({ worldMap: { nodes: [...this.nodes], selected: this.selected, label: this.label.text } }));
+    if (import.meta.env.DEV) installSceneTools(this, () => ({ worldMap: { nodes: [...this.nodes], selected: this.selected, label: this.label.text }, credits: credits.visible ? CREDITS : null }));
     // smoke 與 e2e 靠這個旗標判斷遊戲已經起來
     document.body.dataset.game = 'ready';
   }
