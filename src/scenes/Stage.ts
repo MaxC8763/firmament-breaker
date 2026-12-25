@@ -3,6 +3,7 @@ import { addMp, hitSoundDue, multiHit, newAttack, strike, type AttackInstance, t
 import { BEAM, BEAM_EMITTER, BEAM_LIFE, BEAM_PRE, BEAM_SCALE, beamBox as beamBoxAt, beamTexture, keyAt, type BeamKey } from '../combat/beam';
 import { resolveDash } from '../combat/dash';
 import { koAt, koSfx, koShake } from '../combat/ko';
+import { koLines } from './koLines';
 import { MOVE_HIT } from '../combat/moves';
 import { stepProjectile, type Projectile } from '../combat/projectile';
 import { backRoom } from '../combat/resolveXMove';
@@ -36,6 +37,8 @@ type Bullet = { p: Projectile; kind: 'gunner' | 'poison_slime'; sprite: Phaser.G
 const REFLECTED_TINT = 0xffe14d;
 /** 跟著關卡停住、換場時清掉的音效：暴風圈的循環風聲、長條劍氣的風聲、打倒頭目的音效（其他音效都很短，照常播完） */
 const STAGE_SOUNDS = ['storm', ...SFX_EVENTS.a_beam_wind.keys, ...KO_SFX];
+/** 集中線的物件名稱：開發模式用來找它 */
+export const KO_LINES = 'ko_lines';
 /** 融化的動畫：哪一組圖、第一格畫成多高 */
 export const MELT = { group: 'enemies/void_melt/melt', height: 300 };
 
@@ -266,8 +269,8 @@ export class Stage extends Phaser.Scene {
   /** 這張地圖的頭目戰：waiting＝主角還沒走進場地，頭目不行動也打不到；沒有頭目的地圖是 null */
   fight: { boss: Enemy; state: 'waiting' | 'on' | 'over' } | null;
   bossName: Phaser.GameObjects.Text;
-  /** 打倒頭目的演出：t＝過了幾個 tick（1/60 秒），shots＝淡出中的招式，wait＝慢動作中還要幾個 1/60 秒才跑下一個邏輯 tick，from＝開始時鏡頭的中心；沒有在演是 null。演完才解除場地、開門 */
-  ko: { t: number; wait: number; from: number; shots: { setAlpha(alpha: number): unknown; destroy(): void }[] } | null;
+  /** 打倒頭目的演出：t＝過了幾個 tick（1/60 秒），shots＝淡出中的招式，wait＝慢動作中還要幾個 1/60 秒才跑下一個邏輯 tick，from＝開始時鏡頭的中心，lines＝四周的集中線；沒有在演是 null。演完才解除場地、開門 */
+  ko: { t: number; wait: number; from: number; lines: Phaser.GameObjects.Graphics; shots: { setAlpha(alpha: number): unknown; destroy(): void }[] } | null;
   /** 打倒頭目的那一下是哪一招揮劍打的；劍氣、暴風圈這類是 null */
   private finisher: Move | null;
   private keys: Record<Button, Phaser.Input.Keyboard.Key>;
@@ -614,7 +617,8 @@ export class Stage extends Phaser.Scene {
     camera.stopFollow();
     camera.panEffect.reset();
     camera.shakeEffect.reset();
-    this.ko = { t: 0, wait: 0, from: camera.midPoint.x, shots: [...waves.map((w) => w.sprite), ...storms.map((s) => s.sprite), ...beams.map((b) => b.view), ...(sword ? [sword.sprite] : [])] };
+    const lines = this.add.graphics().setName(KO_LINES).setScrollFactor(0).setDepth(890);
+    this.ko = { t: 0, wait: 0, from: camera.midPoint.x, lines, shots: [...waves.map((w) => w.sprite), ...storms.map((s) => s.sprite), ...beams.map((b) => b.view), ...(sword ? [sword.sprite] : [])] };
     this.waves = [];
     this.storms = [];
     this.beams = [];
@@ -658,6 +662,7 @@ export class Stage extends Phaser.Scene {
     }
     this.koCamera(ko);
     if (!over) return;
+    ko.lines.destroy();
     this.ko = null;
     this.pressed = noButtons();
     this.showHud(true);
@@ -665,8 +670,8 @@ export class Stage extends Phaser.Scene {
   }
 
   /** 演出的鏡頭：拉近頭目再拉回主角。中心先夾在地圖內、上下留出這時的震幅，再加上震動；頭目貼著牆時，震動不會把牠切到畫面外 */
-  private koCamera({ t, from }: NonNullable<Stage['ko']>) {
-    const { focus, zoom, shake } = koAt(t);
+  private koCamera({ t, from, lines }: NonNullable<Stage['ko']>) {
+    const { focus, zoom, shake, lines: alpha } = koAt(t);
     const push = koShake(t);
     const { Clamp, Linear } = Phaser.Math;
     const { width, height } = this.cameras.main;
@@ -675,11 +680,16 @@ export class Stage extends Phaser.Scene {
     const half = width / 2 / zoom;
     // 慢動作結束後要拉回去的地方：鏡頭跟著主角時的中心
     const home = t > ticks(KO.slowMs) ? Clamp(this.hero.x, width / 2, WORLD_WIDTH - width / 2) : from;
-    let x = Clamp(Linear(home, boss.x, focus), half, WORLD_WIDTH - half) + push.x / zoom;
-    if (focus === 1) x = Clamp(x, box.right - half, box.left + half);
+    const cx = Clamp(Linear(home, boss.x, focus), half, WORLD_WIDTH - half);
+    const x = focus === 1 ? Clamp(cx + push.x / zoom, box.right - half, box.left + half) : cx + push.x / zoom;
     const room = Math.min(height / 2, (height / 2 + shake) / zoom);
-    const y = Clamp(Linear(height / 2, (box.top + box.bottom) / 2, focus), room, height - room) + push.y / zoom;
-    this.cameras.main.setZoom(zoom).centerOn(x, y);
+    const cy = Clamp(Linear(height / 2, (box.top + box.bottom) / 2, focus), room, height - room);
+    this.cameras.main.setZoom(zoom).centerOn(x, cy + push.y / zoom);
+
+    // 集中線畫在畫面上、不跟著鏡頭震：鏡頭以畫面中心放大，所以放在中心、用縮小抵銷，再移到頭目在畫面上的位置
+    lines.clear().setScale(1 / zoom).fillStyle(0xffffff, KO.lineAlpha * alpha);
+    lines.setPosition(width / 2 + (box.left + box.right) / 2 - cx, height / 2 + (box.top + box.bottom) / 2 - cy);
+    for (const { tip, base } of koLines(Math.floor(t / ticks(KO.lineMs)))) lines.fillTriangle(...tip, ...base[0], ...base[1]);
   }
 
   /** 這根異空柱現在能不能生怪：自己生的沒滿；頭目戰時場地外的停下來 */

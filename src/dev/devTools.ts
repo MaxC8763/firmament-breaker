@@ -1,19 +1,20 @@
 import Phaser from 'phaser';
 import type { AttackInstance, HitResult } from '../combat/attack';
+import { koAt } from '../combat/ko';
 import { beamReach } from '../combat/beam';
 import type { Area, Box } from '../combat/hitbox';
 import type { XMoveMode } from '../combat/resolveXMove';
 import hitboxes from '../data/hitboxes.json';
 import type { Line } from '../data/dialogue';
 import type { Manifest } from '../data/manifest';
-import { GROUND_Y, HERO, KO_SFX, MUSIC, TICK_HZ, X_SPACING, type EnemyKind } from '../data/tuning';
+import { GROUND_Y, HERO, KO, KO_SFX, MUSIC, TICK_HZ, X_SPACING, ticks, type EnemyKind } from '../data/tuning';
 import type { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { shadowOf } from '../entities/slimeKing';
 import { cutinProgress, heroView, HeroState, phaseOf, type Attack, type XMoveStats } from '../entities/heroLogic';
 import type { Dialogue } from '../scenes/Dialogue';
 import { CREDITS_KEY } from '../scenes/Pause';
-import { CUTIN_TEXTURE, FLASH_FRAME, HIT_EVENT, MELT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
+import { CUTIN_TEXTURE, FLASH_FRAME, HIT_EVENT, KO_LINES, MELT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
 import { installStageSelect, STAGE_SELECT_KEY } from './StageSelect';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
@@ -164,6 +165,8 @@ export interface GameState {
   koSound: 'playing' | 'paused' | null;
   /** 動畫、補間的倍率，與物理一秒走幾步：慢動作時不是 1、1、60 */
   speed: { anims: number; tweens: number; physics: number };
+  /** 打倒頭目時的集中線：第幾組、不透明度、放大幾倍；畫面上沒有是 null */
+  koLines: { set: number; alpha: number; scale: number } | null;
   /** 鏡頭放大幾倍、看得到世界座標的哪個範圍 */
   camera: { zoom: number; view: Box };
   /** HUD 有沒有顯示 */
@@ -233,6 +236,11 @@ const musicState = (scene: Phaser.Scene): GameState['music'] =>
   Object.fromEntries(MUSIC.flatMap((key) => scene.sound.getAll(key).filter((s) => !s.pendingRemove).map((s) => [key, { state: windState([s]), seek: (s as Phaser.Sound.WebAudioSound).seek }])));
 
 const cameraView = ({ zoom, worldView: v }: Phaser.Cameras.Scene2D.Camera) => ({ zoom, view: { left: v.left, right: v.right, top: v.top, bottom: v.bottom } });
+
+const lineView = ({ children, ko }: Stage) => {
+  const lines = children.getByName(KO_LINES) as Phaser.GameObjects.Graphics | null;
+  return lines && { set: Math.floor(ko!.t / ticks(KO.lineMs)), alpha: KO.lineAlpha * koAt(ko!.t).lines, scale: lines.scaleX };
+};
 
 /** 打倒頭目的音效的狀態 */
 const koSound = (scene: Phaser.Scene) => windState(KO_SFX.flatMap((key) => scene.sound.getAll(key)));
@@ -520,6 +528,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         ko: scene.ko && { t: scene.ko.t, shots: scene.ko.shots.length },
         koSound: koSound(scene),
         hud: scene.hud.visible,
+        koLines: lineView(scene),
         camera: cameraView(scene.cameras.main),
         speed: { anims: scene.anims.globalTimeScale, tweens: scene.tweens.timeScale, physics: scene.physics.world.fps },
         bounds: scene.bounds,

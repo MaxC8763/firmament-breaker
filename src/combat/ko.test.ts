@@ -47,6 +47,12 @@ describe('打倒頭目的演出', () => {
     expect(koShake(120)).toEqual({ x: 0, y: 0 });
   });
 
+  test('集中線從一開始就有，2.6 秒起淡出，結束時沒了', () => {
+    for (const t of [0, 60, 156]) expect(koAt(t).lines).toBe(1);
+    expect(koAt(168).lines).toBeCloseTo(0.5);
+    expect(koAt(180).lines).toBe(0);
+  });
+
   const SLASHES: Move[] = ['x1', 'x2', 'x3', 'c_dash', 's_throw', 's_control', 's_catch'];
   const AURAS: Move[] = ['a_slash', 'd_slash'];
 

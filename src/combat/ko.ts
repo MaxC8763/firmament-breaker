@@ -4,7 +4,7 @@ import type { Move } from '../entities/heroLogic';
 
 /**
  * 演出第 t 個 tick 的樣子：over＝演完了；shots＝場上的招式剩多少不透明度；slow＝慢動作中；
- * focus＝鏡頭對著哪裡（0＝平常的位置，1＝頭目）；zoom＝放大幾倍；shake＝震動的幅度（畫面上的 px）
+ * focus＝鏡頭對著哪裡（0＝平常的位置，1＝頭目）；zoom＝放大幾倍；shake＝震動的幅度（畫面上的 px）；lines＝集中線的濃淡（0～1）
  */
 export interface KoView {
   over: boolean;
@@ -13,6 +13,7 @@ export interface KoView {
   focus: number;
   zoom: number;
   shake: number;
+  lines: number;
 }
 
 /** 從 from 到 to（ms）走了多少：0～1 */
@@ -29,6 +30,7 @@ export function koAt(t: number): KoView {
     focus,
     zoom: 1 + (KO.zoom - 1) * focus,
     shake: KO.shake * (1 - progress(t, 0, KO.shakeMs)),
+    lines: 1 - back,
   };
 }
 
