@@ -1763,3 +1763,68 @@ describe('施放中的必殺技直接進收招', () => {
     }
   });
 });
+
+describe('出招與起跳先看按著的方向', () => {
+  test('同一個 tick 按 ←＋X：往左出招', () => {
+    const w = new World();
+    w.step([], ['left', 'attack']);
+    expect(move(w)).toBe('x1');
+    expect(w.h.facing).toBe(-1);
+  });
+
+  test('C 收招中按著 ← 並按 X：收招結束後往左出招', () => {
+    const w = new World();
+    w.h.mp = 100;
+    w.step([], ['dash']);
+    while (w.h.attack!.t < C.startup + C.active + C.recovery - 3) w.step();
+    w.step(['left'], ['attack']);
+    while (move(w) !== 'x1') w.step(['left']);
+    expect(w.h.facing).toBe(-1);
+  });
+
+  test('空中同一個 tick 按 ←＋X：先轉身再出招，跑跳的速度改成往左 300', () => {
+    const w = new World();
+    runRight(w);
+    w.step(['right', 'jump'], ['jump']);
+    for (let i = 0; i < 5; i++) w.step(['right', 'jump']);
+    const out = w.step(['jump'], ['left', 'attack']);
+    expect(w.h.attack).toMatchObject({ move: 'x1', air: true });
+    expect(w.h.facing).toBe(-1);
+    expect(out.vx).toBe(-HERO.airTurnSpeed);
+    expect(w.step(['jump']).vx).toBe(-HERO.airTurnSpeed);
+  });
+
+  /** 往右跑跳並用掉二段跳 */
+  const falling = () => {
+    const w = new World();
+    runRight(w);
+    w.step(['right', 'jump'], ['jump']);
+    for (let i = 0; i < 10; i++) w.step(['right', 'jump']);
+    w.step(['right', 'jump'], ['jump']);
+    return w;
+  };
+  test.each([0, 1, 2, 3, 4, 5, 6])('二段跳用掉後，落地前 %i tick 先按 Z：下一跳還是跑速', (early) => {
+    const probe = falling();
+    let n = 0;
+    while (probe.h.state === HeroState.Air) {
+      probe.step(['right']);
+      n++;
+    }
+    const w = falling();
+    let out = w.step(['right']);
+    for (let i = 2; i <= n; i++) out = w.step(['right'], i === n - early ? ['jump'] : []);
+    expect(out.vy).toBeLessThan(0);
+    expect(out.vx).toBe(HERO.runSpeed);
+  });
+
+  test('跑＋X 收招中先按 Z，一直按著方向：跳出去還是跑速', () => {
+    const w = new World();
+    runRight(w);
+    w.step(['right'], ['attack']);
+    while (w.h.attack!.t < X1.startup + X1.active + X1.recovery - 4) w.step(['right']);
+    let out = w.step(['right'], ['jump']);
+    while (w.h.state === HeroState.Attack) out = w.step(['right']);
+    expect(w.h.state).toBe(HeroState.Air);
+    expect(out.vx).toBe(HERO.runSpeed);
+  });
+});

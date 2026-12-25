@@ -447,6 +447,9 @@ function decide(h: HeroLogic, input: HeroInput): HeroOutput {
   }
 
   if (h.landTicks > 0) h.landTicks--;
+  // 待機、走路（含剛落地、剛收招、剛滑完）：先照按著的方向更新面向與走跑，再處理按鍵，出招與起跳才不會用到舊的
+  if (h.state === HeroState.Slide && h.slideV === 0) h.state = HeroState.Idle;
+  if (h.state === HeroState.Idle || h.state === HeroState.Walk) steer(h, dir);
   const skill = takeSkill(h);
   const skillOut = skill && startSkill(h, skill, input, dir, false);
   if (skillOut) return skillOut;
@@ -456,14 +459,16 @@ function decide(h: HeroLogic, input: HeroInput): HeroOutput {
     return startAttack(h, 'x1', false, input);
   }
   if (takeBuffered(h.buffer, 'jump', t)) {
+    // 滑行中按著同方向起跳：就是接著走、跑
+    if (h.state === HeroState.Slide && dir === h.facing) steer(h, dir);
     takeoff(h, dir);
     // 站在單向平台上 ↓＋Z：往下穿過、不起跳
     if (f.held.down && input.onPlatform) return { ...air(h, input, dir), dropThrough: true };
     return air(h, input, dir, JUMP_SPEED);
   }
   if (h.state === HeroState.Slide) {
-    // 往同方向按就不滑了，照一般的走跑；滑完了也一樣
-    if (dir === h.facing || h.slideV === 0) h.slideV = 0;
+    // 往同方向按就不滑了，照一般的走跑
+    if (dir === h.facing) h.slideV = 0;
     else return { vx: h.facing * h.slideV, vy: null, gravity: true };
   }
   // 停止奔跑：放開跑的方向（或兩個方向一起按）就滑行一小段
@@ -472,8 +477,7 @@ function decide(h: HeroLogic, input: HeroInput): HeroOutput {
     slide(h);
     return { vx: h.facing * h.slideV, vy: null, gravity: true };
   }
-  if (dir) h.facing = dir > 0 ? 1 : -1;
-  h.state = !dir ? HeroState.Idle : h.run.runDir === dir ? HeroState.Run : HeroState.Walk;
+  steer(h, dir);
   if (dir) h.landTicks = 0;
   // 不動 10 秒就打盹
   if (h.state === HeroState.Idle && ++h.idleTicks >= ticks(HERO.dozeMs)) {
@@ -482,6 +486,12 @@ function decide(h: HeroLogic, input: HeroInput): HeroOutput {
   }
   const speed = h.state === HeroState.Run ? HERO.runSpeed : HERO.walkSpeed;
   return { vx: dir * speed, vy: null, gravity: true };
+}
+
+/** 在地面照按著的方向轉身，決定待機、走或跑 */
+function steer(h: HeroLogic, dir: number) {
+  if (dir) h.facing = dir > 0 ? 1 : -1;
+  h.state = !dir ? HeroState.Idle : h.run.runDir === dir ? HeroState.Run : HeroState.Walk;
 }
 
 /** 打盹：按任何遊戲鍵就驚醒；打盹與驚醒期間按的鍵留在預先輸入裡（不過期），驚醒後照常生效 */
@@ -722,6 +732,13 @@ function land(h: HeroLogic) {
   h.landTicks = ticksPerHold(h.moves['hero/jump']);
 }
 
+/** 空中出招前轉身：帶著的水平速度改成往新方向 */
+function airTurn(h: HeroLogic) {
+  h.facing = h.facing > 0 ? -1 : 1;
+  h.airSpeed = HERO.airTurnSpeed;
+  h.carryVx = h.facing * h.airSpeed;
+}
+
 /** 空中：按著方向才移動，轉向後降速；二段跳；上升中放開 Z 減速一次 */
 function air(h: HeroLogic, input: HeroInput, dir: number, launch?: number): HeroOutput {
   const f = input.frame;
@@ -730,9 +747,10 @@ function air(h: HeroLogic, input: HeroInput, dir: number, launch?: number): Hero
     const out = skill && startSkill(h, skill, input, dir, true);
     if (out) return out;
   }
-  // 空中 X 每次離地一輪；用完後到落地前按 X 沒反應。出招時保持當下（上一個 tick）的水平速度
+  // 空中 X 每次離地一輪；用完後到落地前按 X 沒反應。出招時保持當下（上一個 tick）的水平速度；按著反方向就先轉身，速度和一般的空中轉向一樣
   if (launch === undefined && takeBuffered(h.buffer, 'attack', h.tick) && !h.airAttackUsed) {
     h.carryVx = h.lastVx;
+    if (dir === -h.facing) airTurn(h);
     return startAttack(h, 'x1', true, input);
   }
   let vy: number | null = launch === undefined ? null : -launch;
