@@ -370,7 +370,7 @@ export class Stage extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(900);
     this.drawHud();
-    // A 的 cut-in：整張畫在場景自己的畫布上，放在畫面左下、等比放大到畫面寬，蓋在 HUD 上面；面向哪邊都不翻，平常藏起來
+    // A 的 cut-in：整張畫在場景自己的畫布上，貼著畫面底部、等比放大到畫面寬，蓋在 HUD 上面；面向左時整張左右鏡射，平常藏起來
     const layers = Object.fromEntries(CUTIN_PARTS.map((part) => [part, this.unpackFrame(`cutin/cutin_${part}`)])) as CutinLayers;
     const texture = this.textures.createCanvas(CUTIN_TEXTURE, CUTIN_SIZE.width, CUTIN_SIZE.height)!;
     const image = this.add
@@ -768,11 +768,11 @@ export class Stage extends Phaser.Scene {
     this.bossName.setText(boss ? FOREST[boss.kind as ForestKind].boss! : '');
   }
 
-  /** A 的 cut-in：進度變了才整張重畫並上傳；不在 cut-in 期間藏起來。進度跟著邏輯 tick，暫停時不變、不重畫 */
+  /** A 的 cut-in：進度變了才整張重畫並上傳；不在 cut-in 期間藏起來。面向右時左進右出，面向左時右進左出。進度跟著邏輯 tick，暫停時不變、不重畫 */
   private updateCutin() {
     const c = this.cutin;
     const p = cutinProgress(this.hero.logic);
-    c.image.setVisible(p !== null);
+    c.image.setVisible(p !== null).setFlipX(this.hero.logic.facing < 0);
     if (p === null) {
       c.shown = null;
       return;
