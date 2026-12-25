@@ -2141,3 +2141,188 @@ describe('X 連段中轉向', () => {
     expect(out.vx).toBeCloseTo(-HERO.airTurnSpeed - (HERO.lunge.x2 / 15) * TICK_HZ);
   });
 });
+
+describe('用反方向取消 X 的收招', () => {
+  const SWING = X1.startup + X1.active;
+  const LENGTH = SWING + X1.recovery;
+  /** 出 X1，做到第 t 個 tick */
+  const x1At = (t: number) => {
+    const w = new World();
+    w.h.mp = 100;
+    w.step([], ['attack']);
+    while (w.h.attack!.t < t) w.step();
+    return w;
+  };
+  /** 出 X1，途中連按兩下 ← 並按住；extra 是更早按的鍵 */
+  const doubleTapped = (extra: Button[] = []) => {
+    const w = x1At(1);
+    w.step([], extra);
+    w.step([], ['left']);
+    w.step();
+    w.step([], ['left']);
+    return w;
+  };
+  /** 按著 held 做到不在 X1，回傳最後那個 tick 的輸出 */
+  const leaveX1 = (w: World, held: Button[]) => {
+    let out = w.step(held);
+    while (move(w) === 'x1') out = w.step(held);
+    return out;
+  };
+
+  test('收招的任何一個 tick 按反方向：當下轉身往回走；連按兩下就是往回跑', () => {
+    for (let t = SWING - 1; t < LENGTH - 1; t++) {
+      const w = x1At(t);
+      expect(w.step([], ['left']).vx).toBe(-HERO.walkSpeed);
+      expect(w.h).toMatchObject({ state: HeroState.Walk, facing: -1, attack: null });
+    }
+    for (let t = SWING; t < LENGTH - 1; t++) {
+      const w = x1At(t - 2);
+      w.step([], ['left']);
+      w.step();
+      expect(w.step([], ['left']).vx).toBe(-HERO.runSpeed);
+      expect(w.h).toMatchObject({ state: HeroState.Run, facing: -1 });
+    }
+  });
+
+  test('預備、判定中按著反方向：收招的第 1 個 tick 才取消', () => {
+    const w = x1At(1);
+    let n = 1;
+    while (move(w) === 'x1') {
+      expect(w.h.facing).toBe(1);
+      w.step(['left']);
+      n++;
+    }
+    expect(n).toBe(SWING);
+    expect(w.h.state).toBe(HeroState.Walk);
+  });
+
+  test('X3 的收招也能取消；空中不取消', () => {
+    const w = new World();
+    toX3(w);
+    while (w.h.attack!.t < X3.startup + X3.active) w.step();
+    expect(w.step(['left']).vx).toBe(-HERO.walkSpeed);
+
+    const v = new World();
+    v.step(['jump'], ['jump']);
+    for (let i = 0; i < 12; i++) v.step(['jump']);
+    v.step(['jump'], ['attack']);
+    while (v.h.attack!.t < SWING) v.step(['jump']);
+    v.step(['jump', 'left']);
+    expect(v.h.attack).toMatchObject({ move: 'x1', air: true });
+    expect(v.h.facing).toBe(1);
+  });
+
+  // 收招開始時同時有好幾件事可做：由上到下
+  test('優先順序 1：記下的技能先發動', () => {
+    const w = doubleTapped(['dash']);
+    leaveX1(w, ['left']);
+    expect(move(w)).toBe('c_dash');
+  });
+
+  test('優先順序 2：連按兩下反方向，就算先按了 X 也往回跑、不出 X2', () => {
+    const w = doubleTapped(['attack']);
+    expect(leaveX1(w, ['left']).vx).toBe(-HERO.runSpeed);
+    expect(w.h.state).toBe(HeroState.Run);
+    for (let i = 0; i < 30; i++) {
+      w.step(['left']);
+      expect(w.h.attack).toBeNull();
+    }
+  });
+
+  test('優先順序 2：連按兩下反方向，先按的 Z 不會不見：用跑速往回跳', () => {
+    const w = doubleTapped(['jump']);
+    expect(leaveX1(w, ['left']).vx).toBe(-HERO.runSpeed);
+    expect(w.h).toMatchObject({ state: HeroState.Air, facing: -1 });
+  });
+
+  test('優先順序 3：先按了 X、只按住反方向，就轉身出 X2（之後才輪到 Z）', () => {
+    const w = x1At(1);
+    w.step([], ['attack']);
+    w.step([], ['jump']);
+    leaveX1(w, ['left']);
+    expect(move(w)).toBe('x2');
+    expect(w.h.facing).toBe(-1);
+  });
+
+  test('優先順序 4：先按了 Z、按住反方向，就往反方向起跳', () => {
+    const w = x1At(1);
+    w.step([], ['jump']);
+    expect(leaveX1(w, ['left']).vx).toBe(-HERO.walkSpeed);
+    expect(w.h).toMatchObject({ state: HeroState.Air, facing: -1 });
+  });
+
+  test('優先順序 5：只按住反方向，就轉身往回走', () => {
+    const w = x1At(1);
+    expect(leaveX1(w, ['left']).vx).toBe(-HERO.walkSpeed);
+    expect(w.h.state).toBe(HeroState.Walk);
+  });
+
+  test('取消後連按 X：下一次 X1 不早於原本收招結束的那個 tick；Z、C 照常', () => {
+    const cancelled = () => {
+      const w = x1At(SWING - 1);
+      w.step(['left']);
+      return w;
+    };
+    const w = cancelled();
+    let n = SWING;
+    while (!w.h.attack) {
+      w.step([], ['attack']);
+      n++;
+    }
+    expect(n).toBe(LENGTH);
+    expect(w.h.attack).toMatchObject({ move: 'x1', air: false });
+    // 這段時間按一次的 X 留在預先輸入裡
+    const once = cancelled();
+    once.step([], ['attack']);
+    for (let i = SWING + 1; i < LENGTH; i++) once.step();
+    expect(move(once)).toBe('x1');
+
+    const z = cancelled();
+    z.step([], ['jump']);
+    expect(z.h.state).toBe(HeroState.Air);
+    const c = cancelled();
+    c.step([], ['dash']);
+    expect(move(c)).toBe('c_dash');
+  });
+
+  test('被打之後不用再等', () => {
+    const w = x1At(SWING - 1);
+    w.step(['left']);
+    hurtHero(w.h, 1, 1);
+    expect(w.h.xReadyAt).toBe(0);
+  });
+
+  test('還在滑行時取消：回到滑行、照反方向煞車，停下來才轉身', () => {
+    const w = new World();
+    runRight(w);
+    w.step(['right'], ['attack']);
+    while (w.h.attack!.t < SWING - 1) w.step();
+    const before = w.h.slideV;
+    const out = w.step(['left']);
+    expect(w.h).toMatchObject({ state: HeroState.Slide, facing: 1, attack: null });
+    expect(out.vx).toBeCloseTo(before - w.h.slideDecel * HERO.brakeTurnFactor);
+    while (w.h.state === HeroState.Slide) {
+      expect(w.h.facing).toBe(1);
+      w.step(['left']);
+    }
+    expect(w.h).toMatchObject({ state: HeroState.Walk, facing: -1 });
+  });
+
+  test('20 秒內，XXX 後用反方向取消、再轉回來連打，斬擊不比站著連打 XXX 多', () => {
+    /** 每個 tick 都按 X；tap(w) 為真時點一下反方向，之後點回原來的方向 */
+    const slashes = (cancel: boolean) => {
+      const w = new World();
+      let count = 0;
+      for (let i = 0; i < 20 * TICK_HZ; i++) {
+        const a = w.h.attack;
+        const back = cancel && a?.move === 'x3' && phaseOf(w.h) !== 'startup' && a.t >= X3.startup + X3.active - 1;
+        const turnBack = cancel && !a && w.h.facing < 0;
+        w.step([], back ? ['left'] : turnBack ? ['right', 'attack'] : ['attack']);
+        if (w.h.attack && w.h.attack.t === 0) count++;
+      }
+      return count;
+    };
+    expect(slashes(true)).toBeGreaterThan(20);
+    expect(slashes(true)).toBeLessThanOrEqual(slashes(false));
+  });
+});

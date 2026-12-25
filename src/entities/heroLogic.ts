@@ -153,6 +153,8 @@ export interface HeroLogic {
   airAttackUsed: boolean;
   /** 這次離地用過空中 C 了沒 */
   airDashUsed: boolean;
+  /** 用反方向取消收招後，地面的 X 從這個 tick 起才能再出：原本的收招做完的時候 */
+  xReadyAt: number;
   /** MP 不夠時按了技能：MP 條還要閃幾個 tick */
   mpFlash: number;
   /** 地面滑行（停止奔跑、跑＋X）目前的速度，沿著面向；出招中照樣滑，滑完才停 */
@@ -283,6 +285,7 @@ export const newHero = (moves: HeroMoves): HeroLogic => ({
   attack: null,
   airAttackUsed: false,
   airDashUsed: false,
+  xReadyAt: 0,
   mpFlash: 0,
   slideV: 0,
   slideDecel: 0,
@@ -379,6 +382,7 @@ export function hurtHero(h: HeroLogic, damage: number, dir: number): boolean {
   h.hp = Math.max(0, h.hp - damage);
   h.attack = null;
   h.slideV = 0;
+  h.xReadyAt = 0;
   h.stateTicks = 0;
   h.knockDir = dir;
   h.state = h.hp === 0 ? HeroState.Dead : HeroState.Hurt;
@@ -462,7 +466,7 @@ function decide(h: HeroLogic, input: HeroInput): HeroOutput {
   const skill = takeSkill(h, false);
   const skillOut = skill && startSkill(h, skill, input, dir, false);
   if (skillOut) return skillOut;
-  const press = takePress(h.buffer, 'attack', t);
+  const press = t >= h.xReadyAt ? takePress(h.buffer, 'attack', t) : null;
   if (press) {
     // 跑＋X：和停止奔跑一樣從跑速滑行；滑行中出招：剩下的滑行照原本的減速繼續
     if (h.state === HeroState.Run) slide(h);
@@ -604,6 +608,10 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
   // X 連段中按的 Z 也記下來；在空中是二段跳，用過了就留在預先輸入裡。招式剛做完的那個 tick 交給一般的處理
   if (isX(a.move) && frame && (input.onGround || !h.doubleJumped) && !a.queuedJump) a.queuedJump = takeBuffered(h.buffer, 'jump', h.tick);
 
+  // X 的收招在地面時，按著反方向就取消；連按兩下的話，先按好的下一招也放棄
+  const turnBack = isX(a.move) && frame?.phase === 'recovery' && input.onGround && dir === -h.facing;
+  if (turnBack && h.run.runDir === dir) a.queued = false;
+
   // 空中揮砍期間：垂直速度照較小的重力變化
   if (isX(a.move) && a.air && !a.landed && frame && frame.phase !== 'recovery') {
     h.airVy = Math.min(HERO.maxFallSpeed, h.airVy + (GRAVITY * HERO.airSlashGravity) / TICK_HZ);
@@ -624,6 +632,12 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
     if (!input.onGround) return air(h, input, dir, doubleJump(h));
     if (h.state === HeroState.Idle) steer(h, dir);
     return jump(h, input, dir);
+  }
+  if (turnBack) {
+    // 地面的 X 要等原本的收招時間過完，不然砍完點一下反方向就能跳過收招
+    h.xReadyAt = h.tick + lengthOf(h.moves[`hero/${a.move}`]) - a.t;
+    endAttack(h, a, input);
+    return null;
   }
   // 御劍術：擲劍做完時，飛劍已經在飛回或回到手上就接劍，否則換成操控姿勢；操控中飛劍開始飛回就接劍
   const swordBack = input.swordReturning || input.swordHome;
