@@ -450,7 +450,7 @@ function decide(h: HeroLogic, input: HeroInput): HeroOutput {
   // 待機、走路（含剛落地、剛收招、剛滑完）：先照按著的方向更新面向與走跑，再處理按鍵，出招與起跳才不會用到舊的
   if (h.state === HeroState.Slide && h.slideV === 0) h.state = HeroState.Idle;
   if (h.state === HeroState.Idle || h.state === HeroState.Walk) steer(h, dir);
-  const skill = takeSkill(h);
+  const skill = takeSkill(h, false);
   const skillOut = skill && startSkill(h, skill, input, dir, false);
   if (skillOut) return skillOut;
   if (takeBuffered(h.buffer, 'attack', t)) {
@@ -527,16 +527,16 @@ function startAttack(h: HeroLogic, move: Move, air: boolean, input: HeroInput): 
   return attackOutput(h, input);
 }
 
-/** 從預先輸入取出一個技能鍵（只看 allowed 裡的） */
-const takeSkill = (h: HeroLogic, allowed: Skill[] = SKILLS): Skill | null => allowed.find((s) => takeBuffered(h.buffer, s, h.tick)) ?? null;
+/** 從預先輸入取出一個技能鍵（只看 allowed 裡的）。空中 C 每次離地 1 次，用過了就不取，留到落地 */
+const takeSkill = (h: HeroLogic, inAir: boolean, allowed: Skill[] = SKILLS): Skill | null =>
+  allowed.find((s) => !(s === 'dash' && inAir && h.airDashUsed) && takeBuffered(h.buffer, s, h.tick)) ?? null;
 
 /**
- * 發動技能：MP 不夠就不發動、不扣 MP，MP 條閃一下；空中 C 每次離地 1 次。按著方向就轉向那邊。
+ * 發動技能：MP 不夠就不發動、不扣 MP，MP 條閃一下。按著方向就轉向那邊。
  * 必殺技發動時要求全畫面白閃。發動不了回傳 null（按鍵已經用掉）
  */
 function startSkill(h: HeroLogic, skill: Skill, input: HeroInput, dir: number, air: boolean): HeroOutput | null {
   const { move, cost } = SKILL_MOVE[skill];
-  if (skill === 'dash' && air && h.airDashUsed) return null;
   // 御劍術：畫面內沒有敵人就不發動、不扣 MP
   if (skill === 'superS' && !input.enemyInView) return null;
   if (h.mp < cost) {
@@ -569,7 +569,7 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
   const cancels = CANCEL[a.move];
   if (cancels) {
     // X、D 的預備、判定中按的技能記下來，進入收招就取消；收招中按的馬上取消。MP 不夠就照常做完
-    a.queuedSkill ??= takeSkill(h, cancels);
+    a.queuedSkill ??= takeSkill(h, inAir, cancels);
     if (recovering && a.queuedSkill) {
       const out = startSkill(h, a.queuedSkill, input, dir, inAir);
       a.queuedSkill = null;
@@ -743,12 +743,12 @@ function airTurn(h: HeroLogic) {
 function air(h: HeroLogic, input: HeroInput, dir: number, launch?: number): HeroOutput {
   const f = input.frame;
   if (launch === undefined) {
-    const skill = takeSkill(h);
+    const skill = takeSkill(h, true);
     const out = skill && startSkill(h, skill, input, dir, true);
     if (out) return out;
   }
-  // 空中 X 每次離地一輪；用完後到落地前按 X 沒反應。出招時保持當下（上一個 tick）的水平速度；按著反方向就先轉身，速度和一般的空中轉向一樣
-  if (launch === undefined && takeBuffered(h.buffer, 'attack', h.tick) && !h.airAttackUsed) {
+  // 空中 X 每次離地一輪；用完後按的 X 留在預先輸入裡，還沒過期就在落地時出招。出招時保持當下（上一個 tick）的水平速度；按著反方向就先轉身，速度和一般的空中轉向一樣
+  if (launch === undefined && !h.airAttackUsed && takeBuffered(h.buffer, 'attack', h.tick)) {
     h.carryVx = h.lastVx;
     if (dir === -h.facing) airTurn(h);
     return startAttack(h, 'x1', true, input);

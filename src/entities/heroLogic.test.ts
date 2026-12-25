@@ -1828,3 +1828,53 @@ describe('出招與起跳先看按著的方向', () => {
     expect(out.vx).toBe(HERO.runSpeed);
   });
 });
+
+describe('這次離地已經用過的空中招式，按鍵留到落地', () => {
+  /** 原地起跳、出完一次空中招式，再用二段跳把落地時間拉長；開始下落之前交出去 */
+  const used = (button: Button) => {
+    const w = new World();
+    w.h.mp = 100;
+    w.step(['jump'], ['jump']);
+    for (let i = 0; i < 8; i++) w.step(['jump']);
+    w.step(['jump'], [button]);
+    while (w.h.state === HeroState.Attack) w.step(['jump']);
+    w.step(['jump'], ['jump']);
+    expect(w.h.state).toBe(HeroState.Air);
+    return w;
+  };
+  /** 落地前 early 個 tick 按 button：回傳落地那個 tick 之前出過的招與當下的招 */
+  const pressBeforeLanding = (first: Button, button: Button, early: number) => {
+    const probe = used(first);
+    let n = 0;
+    while (probe.h.state === HeroState.Air) {
+      probe.step();
+      n++;
+    }
+    const w = used(first);
+    const before: (string | undefined)[] = [];
+    for (let i = 1; i <= n; i++) {
+      if (i > 1) before.push(move(w));
+      w.step([], i === n - early ? [button] : []);
+    }
+    return { w, before };
+  };
+
+  test.each([1, 2, 3, 4, 5, 6])('空中 X 用完後，落地前 %i tick 按 X：空中不出招，落地那個 tick 出地面的 X1', (early) => {
+    const { w, before } = pressBeforeLanding('attack', 'attack', early);
+    expect(before.every((m) => m === undefined)).toBe(true);
+    expect(w.h.attack).toMatchObject({ move: 'x1', air: false });
+  });
+
+  test.each([1, 6])('空中 C 用過後，落地前 %i tick 按 C：落地才發動', (early) => {
+    const { w, before } = pressBeforeLanding('dash', 'dash', early);
+    expect(before.every((m) => m === undefined)).toBe(true);
+    expect(w.h.attack).toMatchObject({ move: 'c_dash', air: false });
+  });
+
+  test('空中 C 用過後，留著的 C 不擋必殺技', () => {
+    const w = used('dash');
+    w.h.mp = SUPER_D.cost;
+    w.step([], ['dash', 'superD']);
+    expect(move(w)).toBe('d_slash');
+  });
+});
