@@ -31,9 +31,9 @@ for (const boss of ['rabbit_chief', 'void_rabbit', 'slime_king'] as const) {
       if (s.ko) {
         r.last = s.ko.t;
         r.music = (r.music ?? 0) + Object.keys(s.music).length;
-        r.hud = r.hud || s.hud;
+        r.hud = r.hud || s.hud || s.hints.pause !== null;
         r.open = r.open || s.doorOpen || s.fight.state !== 'on' || s.bounds.left !== 1944;
-      } else if (r.last !== undefined) r.done ??= { door: s.doorOpen, hud: s.hud, fight: s.fight, left: s.bounds.left, music: Object.keys(s.music) };
+      } else if (r.last !== undefined) r.done ??= { door: s.doorOpen, hud: s.hud && s.hints.pause !== null, fight: s.fight, left: s.bounds.left, music: Object.keys(s.music) };
     `);
     await game(page, 'setBossHp(0)');
     await untilRec(page, 'r.done');

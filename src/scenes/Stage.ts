@@ -13,7 +13,7 @@ import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, t
 import hitboxes from '../data/hitboxes.json';
 import { DIALOGUE, STAGE_TALK, type DialogueId } from '../data/dialogue';
 import type { Manifest } from '../data/manifest';
-import { DOOR, doorOpen, levelStart, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, type Entry, type MapData, type StageData } from '../data/maps';
+import { DOOR, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, type Entry, type MapData, type StageData } from '../data/maps';
 import { DASH, ENEMIES, FOREST, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, WORLD_WIDTH, ticks, type EnemyKind, type ForestKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
@@ -26,6 +26,7 @@ import { noButtons, type Button, type InputFrame } from '../input/input';
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
+import { keyHint } from './keyHint';
 
 const HITBOXES = hitboxes as unknown as HitboxData;
 const { storm } = SUPER_D;
@@ -253,6 +254,10 @@ export class Stage extends Phaser.Scene {
   private dropY: number | null;
   private door: Phaser.GameObjects.Image;
   private doorHint: Phaser.GameObjects.Text;
+  /** 第一關起點的三行操作提示；其他地圖是空的 */
+  startHints: Phaser.GameObjects.Container[];
+  /** 右上角的「ENTER 操作說明」 */
+  pauseHint: Phaser.GameObjects.Container;
   /** 門上次畫成開著還是關著；沒變就不重畫 */
   private doorShown: boolean | null;
   hud: Phaser.GameObjects.Graphics;
@@ -340,6 +345,15 @@ export class Stage extends Phaser.Scene {
     this.physics.disableUpdate();
 
     const { manifest } = this;
+    // 第一關起點的路牌上方：開頭用得到的三個操作，畫在角色後面，跟著地圖捲動。技能等有 MP 才放得出來，留給操作說明
+    this.startHints =
+      this.entry.stage === FIRST_STAGE && this.entry.map === 0
+        ? [
+            keyHint(this, 354, 483, ['←', '→'], '移動（連按兩下：跑步）'),
+            keyHint(this, 414, 552, ['Z'], '跳躍（空中再按一次：二段跳）'),
+            keyHint(this, 414, 621, ['X'], '攻擊（連按：三段斬）'),
+          ]
+        : [];
     // 門畫在角色後面
     this.door = this.add.image(DOOR.x, GROUND_Y, 'common_door', 'closed').setOrigin(0.5, 1).setDisplaySize(DOOR.w, DOOR.h);
     this.doorHint = this.add
@@ -382,6 +396,9 @@ export class Stage extends Phaser.Scene {
       .setOrigin(0.5, 0)
       .setScrollFactor(0)
       .setDepth(900);
+    // 離右邊和 HP 條離左邊一樣遠：字寬每台電腦不同，先畫再靠右
+    this.pauseHint = keyHint(this, 0, HUD.hpY, ['ENTER'], '操作說明').setScrollFactor(0).setDepth(900);
+    this.pauseHint.setX(this.scale.width - HUD.x - this.pauseHint.getBounds().right);
     this.drawHud();
     // A 的 cut-in：整張畫在場景自己的畫布上，貼著畫面底部、等比放大到畫面寬，蓋在 HUD 上面；面向左時整張左右鏡射，平常藏起來
     const layers = Object.fromEntries(CUTIN_PARTS.map((part) => [part, this.unpackFrame(`cutin/cutin_${part}`)])) as CutinLayers;
@@ -469,7 +486,7 @@ export class Stage extends Phaser.Scene {
   }
 
   private showHud(on: boolean) {
-    for (const o of [this.hud, this.mpText, this.bossName]) o.setVisible(on);
+    for (const o of [this.hud, this.mpText, this.bossName, this.pauseHint, ...this.startHints]) o.setVisible(on);
   }
 
   update(_time: number, delta: number) {
@@ -816,6 +833,8 @@ export class Stage extends Phaser.Scene {
   /** 關卡停住，畫面中央顯示完成與接下來按什麼 */
   private showComplete() {
     this.complete = true;
+    // 完成畫面不能暫停
+    this.pauseHint.setVisible(false);
     // 之後不再跑 tick，風聲連同淡出中的一起清掉
     for (const key of STAGE_SOUNDS) this.sound.removeByKey(key);
     const { width, height } = this.scale;
