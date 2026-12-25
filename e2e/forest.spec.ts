@@ -350,6 +350,7 @@ test('頭目戰：鏡頭鎖在場地、出現血條；走路、裂空刃、X、�
     r.hero = Math.min(r.hero ?? Infinity, s.hero.x);
     r.storm = Math.min(r.storm ?? Infinity, ...s.storms.map((o) => o.x));
     if (s.storms.length) r.stormed = true;
+    if (s.hero.move) r[s.hero.move] = true;
     if (/charge_0[45]$/.test(chief.frame)) r.chief = Math.min(r.chief ?? Infinity, chief.x);
     // 主角的部分做完了還沒看到牠撞左邊的牆：在場地兩端引牠長衝刺，錯過一次就等下一次
     const left = r.chief < 2400;
@@ -359,11 +360,13 @@ test('頭目戰：鏡頭鎖在場地、出現血條；走路、裂空刃、X、�
   `);
   await page.keyboard.down('ArrowLeft');
   await until(page, 's.hero.x <= 1975');
+  // 每一招都等真的出了、再等它做完才按下一招：剛按完招式還沒開始，只等「沒在出招」會馬上成立，後面的鍵就在出招途中過期
   await page.keyboard.press('c');
-  await until(page, "s.hero.state === 'Walk' || s.hero.state === 'Idle'");
+  await untilRec(page, 'r.c_dash');
+  await until(page, 's.hero.move === null');
   await page.keyboard.up('ArrowLeft');
   await page.keyboard.press('x');
-  await until(page, "s.hero.move === 'x1' || s.hero.move === null");
+  await untilRec(page, 'r.x1');
   await until(page, 's.hero.move === null');
   await page.keyboard.press('d');
   await untilRec(page, 'r.done');

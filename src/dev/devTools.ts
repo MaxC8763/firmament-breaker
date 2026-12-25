@@ -192,7 +192,7 @@ interface Tools {
   readyAttacks(): void;
   /** 每隻敵人被打中 times 段（不扣血）：用來打破霸體 */
   hitEnemies(times: number): void;
-  /** 每幀最多只跑一個 tick（on）或照常補跑（off）：逐 tick 取樣、定格在指定的 tick 用，場景重來就恢復 */
+  /** 每幀最多只跑一個 tick（on）或照常補跑（off），補間也一樣：逐 tick 取樣、定格在指定的 tick 用，場景重來就恢復 */
   oneTickPerFrame(on: boolean): void;
   /** 要不要畫面：關掉時邏輯照跑、不算繪，沒有 GPU 的瀏覽器測試才跑得到 60 fps */
   render(on: boolean): void;
@@ -252,6 +252,12 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
   const idOf = (o: object) => ids.get(o) ?? (ids.set(o, ++lastId), lastId);
   const beamHits = new WeakMap<AttackInstance, BeamHit[]>();
   const normalDelta = scene.maxDeltaMs;
+  // 補間照真實時間走，不受 maxDeltaMs 限制：一幀太久時只當成過了一個 tick。關掉時是 Phaser 的預設值（500、33）
+  const oneTickPerFrame = (on: boolean) => {
+    scene.maxDeltaMs = on ? 1000 / TICK_HZ : normalDelta;
+    scene.tweens.setLagSmooth(on ? 1000 / TICK_HZ : 500, on ? 1000 / TICK_HZ : 33);
+  };
+  oneTickPerFrame(false);
   // 判定框與腳底十字：每幀重畫。十字畫在定位點上，用來確認圖的腳底和程式的定位點重合
   const boxes = scene.add.graphics().setDepth(1000);
   const world = scene.physics.world;
@@ -509,6 +515,6 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
       e.flash();
     }),
     render: renderSwitch(scene.game),
-    oneTickPerFrame: (on) => void (scene.maxDeltaMs = on ? 1000 / TICK_HZ : normalDelta),
+    oneTickPerFrame,
   };
 }
