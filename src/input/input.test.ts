@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { bufferPresses, frameOf, newRunTracker, takeBuffered, trackRun, type Buffered } from './input';
+import { INPUT, ticks } from '../data/tuning';
+import { bufferPresses, frameOf, newRunTracker, takeBuffered, snapFrame, takePress, TICK_MS, trackRun, type Buffered } from './input';
 
 describe('雙擊跑步', () => {
   test('250 ms 內連按兩下同一個方向，按著就是跑', () => {
@@ -38,18 +39,58 @@ describe('雙擊跑步', () => {
 });
 
 describe('預先輸入', () => {
-  test('150 ms 內取得到按下的鍵，取一次就沒了', () => {
+  const last = 100 + ticks(INPUT.bufferMs);
+
+  test('保留的時間內取得到按下的鍵，取一次就沒了', () => {
     const buf: Buffered[] = [];
     bufferPresses(buf, frameOf([], ['attack']), 100);
-    expect(takeBuffered(buf, 'attack', 109)).toBe(true);
-    expect(takeBuffered(buf, 'attack', 109)).toBe(false);
+    expect(takeBuffered(buf, 'attack', last)).toBe(true);
+    expect(takeBuffered(buf, 'attack', last)).toBe(false);
   });
 
-  test('超過 150 ms 就丟掉', () => {
+  test('超過保留的時間就丟掉', () => {
     const buf: Buffered[] = [];
     bufferPresses(buf, frameOf([], ['jump']), 100);
-    bufferPresses(buf, frameOf(), 110);
+    bufferPresses(buf, frameOf(), last + 1);
     expect(buf).toEqual([]);
-    expect(takeBuffered(buf, 'jump', 110)).toBe(false);
+    expect(takeBuffered(buf, 'jump', last + 1)).toBe(false);
+  });
+
+  test('連按下時按著的方向一起記', () => {
+    const buf: Buffered[] = [];
+    bufferPresses(buf, frameOf(['left'], ['attack']), 100);
+    bufferPresses(buf, frameOf([], ['dash']), 101);
+    expect(takePress(buf, 'attack', 105)?.dir).toBe(-1);
+    expect(takePress(buf, 'dash', 105)?.dir).toBe(0);
+    expect(takePress(buf, 'dash', 105)).toBeNull();
+  });
+});
+
+describe('每幀的時間換成 tick', () => {
+  /** 螢幕每秒更新 hz 次，每幀的時間在 ±jitter 毫秒內亂跳：照 Phaser 取最近 10 幀的平均，回傳每幀跑了幾個 tick */
+  function ticksPerFrame(hz: number, jitter: number, frames: number, snap: (ms: number) => number) {
+    let seed = 1;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const history = Array<number>(10).fill(1000 / hz);
+    let elapsed = 0;
+    return Array.from({ length: frames }, (_, i) => {
+      history[i % 10] = 1000 / hz + (random() * 2 - 1) * jitter;
+      elapsed += snap(history.reduce((a, b) => a + b) / 10);
+      let n = 0;
+      for (; elapsed >= TICK_MS; n++) elapsed -= TICK_MS;
+      return n;
+    });
+  }
+
+  test('60 Hz 的螢幕：每幀的時間亂跳 0.5 ms，每幀還是剛好 1 個 tick', () => {
+    expect(ticksPerFrame(60, 0.5, 18_000, snapFrame).every((n) => n === 1)).toBe(true);
+    // 不對齊的話，同樣的輸入會有沒動的幀和動兩步的幀
+    expect(new Set(ticksPerFrame(60, 0.5, 18_000, (ms) => ms))).toEqual(new Set([0, 1, 2]));
+  });
+
+  test.each([75, 120, 144])('%i Hz 的螢幕：平均還是每秒 60 個 tick', (hz) => {
+    const seconds = 300;
+    const total = ticksPerFrame(hz, 0.5, hz * seconds, snapFrame).reduce((a, b) => a + b);
+    expect(Math.abs(total / seconds / 60 - 1)).toBeLessThan(0.001);
   });
 });

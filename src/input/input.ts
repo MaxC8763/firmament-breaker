@@ -1,5 +1,10 @@
 // 輸入的純邏輯：場景每幀讀一次鍵盤，換成每個 tick 的「按著」與「剛按下」；時間一律用 tick
-import { INPUT, ticks } from '../data/tuning';
+import { INPUT, TICK_HZ, ticks } from '../data/tuning';
+
+/** 一個 tick 是幾毫秒 */
+export const TICK_MS = 1000 / TICK_HZ;
+/** 這一幀的毫秒和一個 tick 差不到 1 ms，就當成剛好一個 tick：60 Hz 的螢幕上每幀都動一步，不會有時沒動、有時動兩步 */
+export const snapFrame = (ms: number) => (Math.abs(ms - TICK_MS) < 1 ? TICK_MS : ms);
 
 export type Button = 'left' | 'right' | 'up' | 'down' | 'jump' | 'attack' | 'dash' | 'superA' | 'superS' | 'superD';
 
@@ -58,22 +63,24 @@ export function trackRun(r: RunTracker, f: InputFrame, tick: number): void {
   if (r.runDir === -1 && !f.held.left) r.runDir = 0;
 }
 
-/** 預先輸入：還不能行動時按下的鍵存成 { 動作, tick }，超過 bufferMs 就丟掉 */
+/** 預先輸入：還不能行動時按下的鍵存成 { 動作, tick, 方向 }，超過 bufferMs 就丟掉 */
 export interface Buffered {
   button: Button;
   tick: number;
+  /** 按下的當下按著的水平方向：執行時已經放開方向，就照這個 */
+  dir: number;
 }
 
 export function bufferPresses(buf: Buffered[], f: InputFrame, tick: number): void {
-  for (const b of Object.keys(f.pressed) as Button[]) if (f.pressed[b]) buf.push({ button: b, tick });
+  for (const b of Object.keys(f.pressed) as Button[]) if (f.pressed[b]) buf.push({ button: b, tick, dir: direction(f) });
   const limit = ticks(INPUT.bufferMs);
   while (buf.length && tick - buf[0].tick > limit) buf.shift();
 }
 
-/** 取出一個還沒過期的按鍵；有就從清單移除並回傳 true */
-export function takeBuffered(buf: Buffered[], button: Button, tick: number): boolean {
+/** 取出一個還沒過期的按鍵；有就從清單移除並回傳 */
+export function takePress(buf: Buffered[], button: Button, tick: number): Buffered | null {
   const i = buf.findIndex((b) => b.button === button && tick - b.tick <= ticks(INPUT.bufferMs));
-  if (i < 0) return false;
-  buf.splice(i, 1);
-  return true;
+  return i < 0 ? null : buf.splice(i, 1)[0];
 }
+/** 只在乎有沒有按、不看方向的 takePress */
+export const takeBuffered = (buf: Buffered[], button: Button, tick: number) => takePress(buf, button, tick) !== null;

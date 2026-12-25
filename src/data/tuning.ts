@@ -18,8 +18,8 @@ export const GRAVITY = 3000;
 export const INPUT = {
   /** 同一個方向連按兩下的間隔在這之內，按著就是跑 */
   doubleTapMs: 250,
-  /** 還不能行動時按下的鍵保留多久 */
-  bufferMs: 150,
+  /** 還不能行動時按下的鍵保留多久：比 X1、X2、C、D 的收招（167 ms）長，收招中按的都算數 */
+  bufferMs: 200,
 };
 
 export const HERO = {
@@ -36,11 +36,13 @@ export const HERO = {
   doubleJumpHeight: 220,
   maxFallSpeed: 1500,
   /** 走出平台邊緣後，這段時間內按 Z 還是一般跳（coyote time） */
-  coyoteMs: 100,
+  coyoteMs: 117,
   /** 停止奔跑與跑＋X 的滑行距離：從跑速等減速到 0，約一個地板方格 */
   brakeDistance: 240,
   /** 滑行中按著反方向，減速快幾倍 */
-  brakeTurnFactor: 3,
+  brakeTurnFactor: 6.5,
+  /** 跑步、滑行中按反方向出 X：當下轉身，往原來方向的動能用這麼多倍的減速滑完 */
+  turnSlashBrakeFactor: 3.5,
   /** X 連段在揮砍期間（預備＋判定）往前的距離，X2＋X3 合計一個地板方格；抵掉小兵每次受擊的擊退，X3 才打得到 */
   lunge: { x1: 0, x2: 80, x3: 160 },
   /** 空中揮砍期間往上帶的距離：像在空中往前游 */
@@ -67,6 +69,12 @@ export const HERO = {
   /** MP 不夠時按技能：MP 條閃白兩下的時間 */
   mpFlashMs: 300,
 };
+
+/**
+ * 鏡頭水平跟著主角：每幀補上 follow 比例的距離。
+ * 跑步與跑跳時往前進方向多移 lead px，看得到比較遠的前方；等速移動，從 0 移完要 leadMs，不跑了用同樣的速度移回來
+ */
+export const CAMERA = { follow: 0.15, lead: 160, leadMs: 500 };
 
 /**
  * X 連段出招期間（預備到收招結束）和前方的敵人保持間距：往前、滑行、空中保持的水平速度只走到剩 gap 為止；

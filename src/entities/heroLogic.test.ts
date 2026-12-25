@@ -6,7 +6,7 @@ import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup } from '../data/manifest';
 import { DASH, ENEMIES, GRAVITY, HERO, SFX_MIX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, X_SPACING, ticks } from '../data/tuning';
 import { frameOf, type Button } from '../input/input';
-import { activeFrame, casting, cutinProgress, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, skipToRecovery, swingSoundDue, tickHero, type HeroLogic, type HeroMoves } from './heroLogic';
+import { activeFrame, casting, cutinProgress, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, phaseOf, runDirection, skipToRecovery, swingSoundDue, tickHero, type HeroLogic, type HeroMoves } from './heroLogic';
 
 // 和佔位圖同樣的格數；測試只依賴這份，不讀美術檔
 const group = (frames: ArtGroup['frames']): ArtGroup => ({ canvas: [768, 512], fps: 12, loop: false, frames });
@@ -365,24 +365,24 @@ describe('X 連段', () => {
     expect(move(w)).toBe('x1');
   });
 
-  test('收招中按 Z 不取消；收招結束時還在 150 ms 內就起跳', () => {
+  test('收招中按 Z：當下就起跳', () => {
     const w = new World();
     w.step([], ['attack']);
-    const left = X1.startup + X1.active + X1.recovery - 1;
-    const moves = trace(w, [], { [left - 5]: ['jump'] });
-    expect(moves.slice(0, -1).every((m) => m === 'x1')).toBe(true);
-    expect(moves.length).toBe(left + 1);
+    const at = X1.startup + X1.active + 4;
+    const moves = trace(w, [], { [at]: ['jump'] });
+    expect(moves.length).toBe(at + 1);
     expect(w.h.state).toBe(HeroState.Air);
   });
 
-  test('收招中太早按 Z，收招結束後不會起跳', () => {
+  test('判定中按 Z：記下來，進入收招就起跳', () => {
     const w = new World();
     w.step([], ['attack']);
-    trace(w, [], { [X1.startup]: ['jump'] });
-    expect(w.h.state).toBe(HeroState.Idle);
+    const moves = trace(w, [], { [X1.startup]: ['jump'] });
+    expect(moves.length).toBe(X1.startup + X1.active);
+    expect(w.h.state).toBe(HeroState.Air);
   });
 
-  test('預先輸入超過 150 ms 就丟掉：X3 預備中按 X，收招結束後不會接 X1', () => {
+  test('預先輸入超過保留的時間就丟掉：X3 預備中按 X，收招結束後不會接 X1', () => {
     const w = new World();
     toX3(w);
     w.step([], ['attack']);
@@ -390,7 +390,7 @@ describe('X 連段', () => {
     expect(w.h.state).toBe(HeroState.Idle);
   });
 
-  test('X3 收招最後 150 ms 內按 X，收招結束就接 X1', () => {
+  test('X3 收招的最後一段（預先輸入保留的時間內）按 X，收招結束就接 X1', () => {
     const w = new World();
     toX3(w);
     const left = X3.startup + X3.active + X3.recovery - 1;
@@ -641,6 +641,21 @@ describe('停止奔跑的滑行', () => {
     }
     expect(m).toBeLessThan(n);
     expect(w.step(['left']).vx).toBe(-HERO.walkSpeed);
+  });
+
+  test('跑步中按反方向：9 個 tick 內轉身，轉身前還往前滑一小段', () => {
+    const w = new World();
+    runRight(w);
+    const from = w.x;
+    let n = 1;
+    let slid = 0;
+    while (w.step(['left']).vx > 0) {
+      n++;
+      slid = w.x - from;
+    }
+    expect(w.h.facing).toBe(-1);
+    expect(n).toBeLessThanOrEqual(9);
+    expect(slid).toBeGreaterThanOrEqual(30);
   });
 
   test('滑行中往同方向按，就不滑了、照一般的走', () => {
@@ -919,7 +934,7 @@ describe('單向平台與 coyote time', () => {
     expect(w.h.state).toBe(HeroState.Walk);
   });
 
-  test('走出平台邊緣後 100 ms 內按 Z 是一般跳，之後是二段跳', () => {
+  test('走出平台邊緣後 coyoteMs 內按 Z 是一般跳，之後是二段跳', () => {
     /** 掉出邊緣後的第 k 個 tick 按 Z */
     const jumpAt = (k: number) => {
       const w = leaveEdge();
@@ -1762,4 +1777,687 @@ describe('施放中的必殺技直接進收招', () => {
       expect(x.h.attack).toMatchObject({ move, t });
     }
   });
+});
+
+describe('出招與起跳先看按著的方向', () => {
+  test('同一個 tick 按 ←＋X：往左出招', () => {
+    const w = new World();
+    w.step([], ['left', 'attack']);
+    expect(move(w)).toBe('x1');
+    expect(w.h.facing).toBe(-1);
+  });
+
+  test('C 收招中按著 ← 並按 X：收招結束後往左出招', () => {
+    const w = new World();
+    w.h.mp = 100;
+    w.step([], ['dash']);
+    while (w.h.attack!.t < C.startup + C.active + C.recovery - 3) w.step();
+    w.step(['left'], ['attack']);
+    while (move(w) !== 'x1') w.step(['left']);
+    expect(w.h.facing).toBe(-1);
+  });
+
+  test('空中同一個 tick 按 ←＋X：先轉身再出招，跑跳的速度改成往左 300', () => {
+    const w = new World();
+    runRight(w);
+    w.step(['right', 'jump'], ['jump']);
+    for (let i = 0; i < 5; i++) w.step(['right', 'jump']);
+    const out = w.step(['jump'], ['left', 'attack']);
+    expect(w.h.attack).toMatchObject({ move: 'x1', air: true });
+    expect(w.h.facing).toBe(-1);
+    expect(out.vx).toBe(-HERO.airTurnSpeed);
+    expect(w.step(['jump']).vx).toBe(-HERO.airTurnSpeed);
+  });
+
+  /** 往右跑跳並用掉二段跳 */
+  const falling = () => {
+    const w = new World();
+    runRight(w);
+    w.step(['right', 'jump'], ['jump']);
+    for (let i = 0; i < 10; i++) w.step(['right', 'jump']);
+    w.step(['right', 'jump'], ['jump']);
+    return w;
+  };
+  test.each([0, 1, 2, 3, 4, 5, 6])('二段跳用掉後，落地前 %i tick 先按 Z：下一跳還是跑速', (early) => {
+    const probe = falling();
+    let n = 0;
+    while (probe.h.state === HeroState.Air) {
+      probe.step(['right']);
+      n++;
+    }
+    const w = falling();
+    let out = w.step(['right']);
+    for (let i = 2; i <= n; i++) out = w.step(['right'], i === n - early ? ['jump'] : []);
+    expect(out.vy).toBeLessThan(0);
+    expect(out.vx).toBe(HERO.runSpeed);
+  });
+
+  test('跑＋X 收招中先按 Z，一直按著方向：跳出去還是跑速', () => {
+    const w = new World();
+    runRight(w);
+    w.step(['right'], ['attack']);
+    while (w.h.attack!.t < X1.startup + X1.active + X1.recovery - 4) w.step(['right']);
+    let out = w.step(['right'], ['jump']);
+    while (w.h.state === HeroState.Attack) out = w.step(['right']);
+    expect(w.h.state).toBe(HeroState.Air);
+    expect(out.vx).toBe(HERO.runSpeed);
+  });
+});
+
+describe('這次離地已經用過的空中招式，按鍵留到落地', () => {
+  /** 原地起跳、出完一次空中招式，再用二段跳把落地時間拉長；開始下落之前交出去 */
+  const used = (button: Button) => {
+    const w = new World();
+    w.h.mp = 100;
+    w.step(['jump'], ['jump']);
+    for (let i = 0; i < 8; i++) w.step(['jump']);
+    w.step(['jump'], [button]);
+    while (w.h.state === HeroState.Attack) w.step(['jump']);
+    w.step(['jump'], ['jump']);
+    expect(w.h.state).toBe(HeroState.Air);
+    return w;
+  };
+  /** 落地前 early 個 tick 按 button：回傳落地那個 tick 之前出過的招與當下的招 */
+  const pressBeforeLanding = (first: Button, button: Button, early: number) => {
+    const probe = used(first);
+    let n = 0;
+    while (probe.h.state === HeroState.Air) {
+      probe.step();
+      n++;
+    }
+    const w = used(first);
+    const before: (string | undefined)[] = [];
+    for (let i = 1; i <= n; i++) {
+      if (i > 1) before.push(move(w));
+      w.step([], i === n - early ? [button] : []);
+    }
+    return { w, before };
+  };
+
+  test.each([1, 2, 3, 4, 5, 6])('空中 X 用完後，落地前 %i tick 按 X：空中不出招，落地那個 tick 出地面的 X1', (early) => {
+    const { w, before } = pressBeforeLanding('attack', 'attack', early);
+    expect(before.every((m) => m === undefined)).toBe(true);
+    expect(w.h.attack).toMatchObject({ move: 'x1', air: false });
+  });
+
+  test.each([1, 6])('空中 C 用過後，落地前 %i tick 按 C：落地才發動', (early) => {
+    const { w, before } = pressBeforeLanding('dash', 'dash', early);
+    expect(before.every((m) => m === undefined)).toBe(true);
+    expect(w.h.attack).toMatchObject({ move: 'c_dash', air: false });
+  });
+
+  test('空中 C 用過後，留著的 C 不擋必殺技', () => {
+    const w = used('dash');
+    w.h.mp = SUPER_D.cost;
+    w.step([], ['dash', 'superD']);
+    expect(move(w)).toBe('d_slash');
+  });
+});
+
+describe('預先輸入連方向一起記', () => {
+  const SKILL_KEYS: [Button, string][] = [['dash', 'c_dash'], ['superA', 'a_slash'], ['superS', 's_throw'], ['superD', 'd_slash']];
+
+  test.each(SKILL_KEYS)('X1 途中快按 ←＋%s 後放開 ←：進入收招時往左發動 %s', (button, name) => {
+    const w = new World();
+    w.h.mp = HERO.mpMax;
+    w.step([], ['attack']);
+    w.step(['left'], [button]);
+    while (move(w) === 'x1') w.step();
+    expect(move(w)).toBe(name);
+    expect(w.h.facing).toBe(-1);
+  });
+
+  test.each(SKILL_KEYS)('發動 %s 時按著另一個方向，就照那個方向', (button, name) => {
+    const w = new World();
+    w.h.mp = HERO.mpMax;
+    w.step([], ['attack']);
+    w.step(['left'], [button]);
+    while (move(w) === 'x1') w.step(['right']);
+    expect(move(w)).toBe(name);
+    expect(w.h.facing).toBe(1);
+  });
+
+  /** C 收招中快按 ←＋X 後，按著 held 到出招 */
+  const attackAfterDash = (held: Button[]) => {
+    const w = new World();
+    w.h.mp = 100;
+    w.step([], ['dash']);
+    while (w.h.attack!.t < C.startup + C.active + 3) w.step();
+    w.step(['left'], ['attack']);
+    while (move(w) === 'c_dash') w.step(held);
+    expect(move(w)).toBe('x1');
+    return w.h.facing;
+  };
+  test('C 收招中快按 ←＋X 後放開：往左出 X1；按著另一個方向就照那個方向', () => {
+    expect(attackAfterDash([])).toBe(-1);
+    expect(attackAfterDash(['right'])).toBe(1);
+  });
+
+  test('空中 C 收招中快按 ←＋X 後放開：往左出空中 X1', () => {
+    const w = new World();
+    w.h.mp = 100;
+    w.step(['jump'], ['jump']);
+    for (let i = 0; i < 12; i++) w.step(['jump']);
+    w.step(['jump'], ['dash']);
+    while (w.h.attack!.t < C.startup + C.active + 3) w.step(['jump']);
+    w.step(['jump', 'left'], ['attack']);
+    while (move(w) === 'c_dash') w.step(['jump']);
+    expect(w.h.attack).toMatchObject({ move: 'x1', air: true });
+    expect(w.h.facing).toBe(-1);
+  });
+});
+
+describe('C、D 收招中先按的 Z、X', () => {
+  const CASES = (['dash', 'superD'] as Button[]).flatMap((skill) => (['jump', 'attack'] as Button[]).map((next) => [skill, next] as const));
+
+  test.each(CASES)('%s 收招的任何一個 tick 按 %s：收招結束就執行', (skill, next) => {
+    const { startup, active, recovery } = skill === 'dash' ? C : D;
+    for (let at = startup + active; at < startup + active + recovery; at++) {
+      const w = new World();
+      w.h.mp = 100;
+      w.step([], [skill]);
+      const m = move(w);
+      for (let t = 1; t <= startup + active + recovery; t++) {
+        expect(move(w)).toBe(m);
+        w.step([], t === at ? [next] : []);
+      }
+      if (next === 'jump') expect(w.h.state).toBe(HeroState.Air);
+      else expect(move(w)).toBe('x1');
+    }
+  });
+});
+
+describe('用 Z 取消 X 的收招', () => {
+  /** 做到招式 m 的第 t 個 tick 為止，沿路按著 held；連段由 X 一路接上來 */
+  const at = (w: World, m: string, t: number, held: Button[] = []) => {
+    w.step(held, ['attack']);
+    while (!(move(w) === m && w.h.attack!.t === t)) w.step(held, move(w) !== m && !w.h.attack!.queued ? ['attack'] : []);
+  };
+  /** 之後不再按鍵，回傳每個 tick 的招式，直到不在出招 */
+  const after = (w: World, held: Button[] = []) => trace(w, held);
+  const LENGTHS = { x1: X1, x2: X1, x3: X3 };
+
+  test.each(Object.entries(LENGTHS))('%s：收招的每個 tick 按 Z 都當下起跳；預備、判定中按的，收招的第 1 個 tick 起跳', (m, { startup, active, recovery }) => {
+    const swing = startup + active;
+    for (let t = 0; t < swing + recovery - 1; t++) {
+      const w = new World();
+      at(w, m, t);
+      let out = w.step([], ['jump']);
+      let n = t + 1;
+      while (w.h.state === HeroState.Attack) {
+        out = w.step();
+        n++;
+      }
+      expect(n).toBe(Math.max(t + 1, swing));
+      expect(w.h.state).toBe(HeroState.Air);
+      expect(out.vy).toBe(-launchSpeed(HERO.jumpHeight, HERO.gravity));
+    }
+  });
+
+  test('X、X、Z：第二刀砍完才起跳', () => {
+    const w = new World();
+    w.step([], ['attack']);
+    w.step([], ['attack']);
+    w.step([], ['jump']);
+    const moves = after(w);
+    expect([...new Set(moves)]).toEqual(['x1', 'x2', undefined]);
+    expect(moves.filter((m) => m === 'x2').length).toBe(X1.startup + X1.active);
+    expect(w.h.state).toBe(HeroState.Air);
+  });
+
+  test('X、Z、X：第一刀砍完就起跳，在空中出 X1', () => {
+    const w = new World();
+    w.step([], ['attack']);
+    for (let i = 0; i < 6; i++) w.step();
+    w.step([], ['jump']);
+    w.step([], ['attack']);
+    after(w);
+    expect(w.h.state).toBe(HeroState.Air);
+    w.step();
+    expect(w.h.attack).toMatchObject({ move: 'x1', air: true });
+  });
+
+  test('同一個 tick 按 X 和 Z：先出 X，這一招砍完再跳', () => {
+    const w = new World();
+    w.step([], ['attack', 'jump']);
+    expect(move(w)).toBe('x1');
+    expect(after(w).length).toBe(X1.startup + X1.active);
+    expect(w.h.state).toBe(HeroState.Air);
+    const v = new World();
+    v.step([], ['attack']);
+    v.step([], ['attack', 'jump']);
+    expect([...new Set(after(v))]).toEqual(['x1', 'x2', undefined]);
+    expect(v.h.state).toBe(HeroState.Air);
+  });
+
+  /** 起跳後隔幾個 tick 出空中 X1，做到第 t 個 tick */
+  const airAt = (t: number, doubleJumped = false) => {
+    const w = new World();
+    w.step(['jump'], ['jump']);
+    for (let i = 0; i < 12; i++) w.step(['jump'], doubleJumped && i === 4 ? ['jump'] : []);
+    w.step(['jump'], ['attack']);
+    while (w.h.attack!.t < t) w.step(['jump']);
+    return w;
+  };
+
+  test('空中 X 的收招按 Z 是二段跳；取消後在空中按 X 不會有第二輪', () => {
+    const w = airAt(X1.startup + X1.active);
+    expect(w.step(['jump'], ['jump']).vy).toBe(-launchSpeed(HERO.doubleJumpHeight, HERO.gravity));
+    expect(w.h).toMatchObject({ state: HeroState.Air, doubleJumped: true });
+    w.step(['jump'], ['attack']);
+    expect(w.h.attack).toBeNull();
+  });
+
+  test('二段跳用過就不取消，按鍵留在預先輸入裡', () => {
+    const w = airAt(X1.startup + X1.active, true);
+    w.step(['jump'], ['jump']);
+    expect(w.h.attack).toMatchObject({ move: 'x1', air: true });
+    expect(w.h.buffer.map((b) => b.button)).toContain('jump');
+  });
+
+  test('跑＋X 後在收招按 Z，還按著跑的方向：起跳就是跑速', () => {
+    const w = new World();
+    runRight(w);
+    at(w, 'x1', X1.startup + X1.active, ['right']);
+    expect(w.step(['right'], ['jump']).vx).toBe(HERO.runSpeed);
+  });
+
+  test('站在單向平台上 ↓＋Z 取消收招：往下穿過、不起跳', () => {
+    const w = new World();
+    w.y = w.floorY = -200;
+    idle(w, 2);
+    at(w, 'x1', X1.startup + X1.active);
+    expect(w.step(['down'], ['jump']).dropThrough).toBe(true);
+    expect(w.h.state).toBe(HeroState.Air);
+  });
+
+  test('X3 取消收招時，劍氣在判定開始就生成了', () => {
+    const w = new World();
+    at(w, 'x3', 0);
+    let waves = 0;
+    w.step([], ['jump']);
+    while (w.h.state === HeroState.Attack) if (w.step().spawnWave) waves++;
+    expect(waves).toBe(1);
+    expect(w.h.state).toBe(HeroState.Air);
+  });
+
+  test.each([['dash', 'c_dash'], ['superA', 'a_slash'], ['superS', 's_catch'], ['superD', 'd_slash']] as [Button, string][])('%s 的收招中按 Z 不取消', (button, last) => {
+    const w = new World();
+    w.h.mp = HERO.mpMax;
+    w.swordReturning = true;
+    w.step([], [button]);
+    while (!(move(w) === last && (last === 's_catch' || phaseOf(w.h) === 'recovery'))) w.step();
+    if (last === 's_catch') w.swordHome = true;
+    w.step();
+    w.step([], ['jump']);
+    w.step();
+    expect(move(w)).toBe(last);
+  });
+});
+
+describe('X 連段中轉向', () => {
+  /** 出 X1 並先按好 X2，從第 from 個 tick 起按著 ←，直到接出 X2 */
+  const turnInto = (w: World, from: number, jump: Button[] = []) => {
+    w.step(jump, ['attack']);
+    w.step(jump, ['attack']);
+    let out = w.step(jump);
+    while (move(w) === 'x1') {
+      const holding = w.h.attack!.t + 1 >= from;
+      out = w.step(holding ? [...jump, 'left'] : jump);
+      if (move(w) === 'x1') expect(w.h.facing).toBe(1);
+    }
+    expect(move(w)).toBe('x2');
+    return out;
+  };
+
+  test('接 X2 的那一刻按著反方向：轉過去出招、往新的方向踏；X1 的途中不轉', () => {
+    const w = new World();
+    turnInto(w, 3);
+    expect(w.h.facing).toBe(-1);
+    const from = w.x;
+    while (w.h.attack && w.h.attack.t < X1.startup + X1.active) w.step();
+    expect(w.x).toBeLessThan(from - 60);
+  });
+
+  test('接 X3 也一樣', () => {
+    const w = new World();
+    turnInto(w, 99);
+    w.step([], ['attack']);
+    while (move(w) === 'x2') w.step(['left']);
+    expect(move(w)).toBe('x3');
+    expect(w.h.facing).toBe(-1);
+  });
+
+  test('還在滑行時不轉', () => {
+    const w = new World();
+    runRight(w);
+    turnInto(w, 14);
+    expect(w.h.slideV).toBeGreaterThan(0);
+    expect(w.h.facing).toBe(1);
+  });
+
+  test('空中接 X2 時轉向：帶著的速度改成往新方向 300', () => {
+    const w = new World();
+    runRight(w);
+    w.step(['right', 'jump'], ['jump']);
+    for (let i = 0; i < 8; i++) w.step(['right', 'jump']);
+    const out = turnInto(w, 14, ['jump']);
+    expect(w.h.attack).toMatchObject({ move: 'x2', air: true });
+    expect(w.h.facing).toBe(-1);
+    expect(out.vx).toBeCloseTo(-HERO.airTurnSpeed - (HERO.lunge.x2 / 15) * TICK_HZ);
+  });
+});
+
+describe('用反方向取消 X 的收招', () => {
+  const SWING = X1.startup + X1.active;
+  const LENGTH = SWING + X1.recovery;
+  /** 出 X1，做到第 t 個 tick */
+  const x1At = (t: number) => {
+    const w = new World();
+    w.h.mp = 100;
+    w.step([], ['attack']);
+    while (w.h.attack!.t < t) w.step();
+    return w;
+  };
+  /** 出 X1，途中連按兩下 ← 並按住；extra 是更早按的鍵 */
+  const doubleTapped = (extra: Button[] = []) => {
+    const w = x1At(1);
+    w.step([], extra);
+    w.step([], ['left']);
+    w.step();
+    w.step([], ['left']);
+    return w;
+  };
+  /** 按著 held 做到不在 X1，回傳最後那個 tick 的輸出 */
+  const leaveX1 = (w: World, held: Button[]) => {
+    let out = w.step(held);
+    while (move(w) === 'x1') out = w.step(held);
+    return out;
+  };
+
+  test('收招的任何一個 tick 按反方向：當下轉身往回走；連按兩下就是往回跑', () => {
+    for (let t = SWING - 1; t < LENGTH - 1; t++) {
+      const w = x1At(t);
+      expect(w.step([], ['left']).vx).toBe(-HERO.walkSpeed);
+      expect(w.h).toMatchObject({ state: HeroState.Walk, facing: -1, attack: null });
+    }
+    for (let t = SWING; t < LENGTH - 1; t++) {
+      const w = x1At(t - 2);
+      w.step([], ['left']);
+      w.step();
+      expect(w.step([], ['left']).vx).toBe(-HERO.runSpeed);
+      expect(w.h).toMatchObject({ state: HeroState.Run, facing: -1 });
+    }
+  });
+
+  test('預備、判定中按著反方向：收招的第 1 個 tick 才取消', () => {
+    const w = x1At(1);
+    let n = 1;
+    while (move(w) === 'x1') {
+      expect(w.h.facing).toBe(1);
+      w.step(['left']);
+      n++;
+    }
+    expect(n).toBe(SWING);
+    expect(w.h.state).toBe(HeroState.Walk);
+  });
+
+  test('X3 的收招也能取消；空中不取消', () => {
+    const w = new World();
+    toX3(w);
+    while (w.h.attack!.t < X3.startup + X3.active) w.step();
+    expect(w.step(['left']).vx).toBe(-HERO.walkSpeed);
+
+    const v = new World();
+    v.step(['jump'], ['jump']);
+    for (let i = 0; i < 12; i++) v.step(['jump']);
+    v.step(['jump'], ['attack']);
+    while (v.h.attack!.t < SWING) v.step(['jump']);
+    v.step(['jump', 'left']);
+    expect(v.h.attack).toMatchObject({ move: 'x1', air: true });
+    expect(v.h.facing).toBe(1);
+  });
+
+  // 收招開始時同時有好幾件事可做：由上到下
+  test('優先順序 1：記下的技能先發動', () => {
+    const w = doubleTapped(['dash']);
+    leaveX1(w, ['left']);
+    expect(move(w)).toBe('c_dash');
+  });
+
+  test('優先順序 2：連按兩下反方向，就算先按了 X 也往回跑、不出 X2', () => {
+    const w = doubleTapped(['attack']);
+    expect(leaveX1(w, ['left']).vx).toBe(-HERO.runSpeed);
+    expect(w.h.state).toBe(HeroState.Run);
+    for (let i = 0; i < 30; i++) {
+      w.step(['left']);
+      expect(w.h.attack).toBeNull();
+    }
+  });
+
+  test('優先順序 2：連按兩下反方向，先按的 Z 不會不見：用跑速往回跳', () => {
+    const w = doubleTapped(['jump']);
+    expect(leaveX1(w, ['left']).vx).toBe(-HERO.runSpeed);
+    expect(w.h).toMatchObject({ state: HeroState.Air, facing: -1 });
+  });
+
+  test('優先順序 3：先按了 X、只按住反方向，就轉身出 X2（之後才輪到 Z）', () => {
+    const w = x1At(1);
+    w.step([], ['attack']);
+    w.step([], ['jump']);
+    leaveX1(w, ['left']);
+    expect(move(w)).toBe('x2');
+    expect(w.h.facing).toBe(-1);
+  });
+
+  test('優先順序 4：先按了 Z、按住反方向，就往反方向起跳', () => {
+    const w = x1At(1);
+    w.step([], ['jump']);
+    expect(leaveX1(w, ['left']).vx).toBe(-HERO.walkSpeed);
+    expect(w.h).toMatchObject({ state: HeroState.Air, facing: -1 });
+  });
+
+  test('優先順序 5：只按住反方向，就轉身往回走', () => {
+    const w = x1At(1);
+    expect(leaveX1(w, ['left']).vx).toBe(-HERO.walkSpeed);
+    expect(w.h.state).toBe(HeroState.Walk);
+  });
+
+  test('取消後連按 X：下一次 X1 不早於原本收招結束的那個 tick；Z、C 照常', () => {
+    const cancelled = () => {
+      const w = x1At(SWING - 1);
+      w.step(['left']);
+      return w;
+    };
+    const w = cancelled();
+    let n = SWING;
+    while (!w.h.attack) {
+      w.step([], ['attack']);
+      n++;
+    }
+    expect(n).toBe(LENGTH);
+    expect(w.h.attack).toMatchObject({ move: 'x1', air: false });
+    // 這段時間按一次的 X 留在預先輸入裡
+    const once = cancelled();
+    once.step([], ['attack']);
+    for (let i = SWING + 1; i < LENGTH; i++) once.step();
+    expect(move(once)).toBe('x1');
+
+    const z = cancelled();
+    z.step([], ['jump']);
+    expect(z.h.state).toBe(HeroState.Air);
+    const c = cancelled();
+    c.step([], ['dash']);
+    expect(move(c)).toBe('c_dash');
+  });
+
+  test('被打之後不用再等', () => {
+    const w = x1At(SWING - 1);
+    w.step(['left']);
+    hurtHero(w.h, 1, 1);
+    expect(w.h.xReadyAt).toBe(0);
+  });
+
+  test('還在滑行時取消：回到滑行、照反方向煞車，停下來才轉身', () => {
+    const w = new World();
+    runRight(w);
+    w.step(['right'], ['attack']);
+    while (w.h.attack!.t < SWING - 1) w.step();
+    const before = w.h.slideV;
+    const out = w.step(['left']);
+    expect(w.h).toMatchObject({ state: HeroState.Slide, facing: 1, attack: null });
+    expect(out.vx).toBeCloseTo(before - w.h.slideDecel * HERO.brakeTurnFactor);
+    while (w.h.state === HeroState.Slide) {
+      expect(w.h.facing).toBe(1);
+      w.step(['left']);
+    }
+    expect(w.h).toMatchObject({ state: HeroState.Walk, facing: -1 });
+  });
+
+  test('20 秒內，XXX 後用反方向取消、再轉回來連打，斬擊不比站著連打 XXX 多', () => {
+    /** 每個 tick 都按 X；tap(w) 為真時點一下反方向，之後點回原來的方向 */
+    const slashes = (cancel: boolean) => {
+      const w = new World();
+      let count = 0;
+      for (let i = 0; i < 20 * TICK_HZ; i++) {
+        const a = w.h.attack;
+        const back = cancel && a?.move === 'x3' && phaseOf(w.h) !== 'startup' && a.t >= X3.startup + X3.active - 1;
+        const turnBack = cancel && !a && w.h.facing < 0;
+        w.step([], back ? ['left'] : turnBack ? ['right', 'attack'] : ['attack']);
+        if (w.h.attack && w.h.attack.t === 0) count++;
+      }
+      return count;
+    };
+    expect(slashes(true)).toBeGreaterThan(20);
+    expect(slashes(true)).toBeLessThanOrEqual(slashes(false));
+  });
+});
+
+describe('滑行中反方向出 X：立刻轉身，動能留著', () => {
+  /** 往右跑，放開後滑 slid 個 tick（0＝跑步中直接按），按 ←＋X */
+  const turnSlash = (slid = 0, w = new World()) => {
+    runRight(w);
+    for (let i = 0; i < slid; i++) w.step();
+    const from = w.x;
+    const out = w.step([], ['left', 'attack']);
+    return { w, from, out };
+  };
+
+  test.each([0, 1])('放開後 %i tick 按 ←＋X：那個 tick 就面向左出 X1，6 tick 內到判定格；往右滑 50～70 px 停住，放不放開 ← 都一樣', (slid) => {
+    for (const held of [['left'], []] as Button[][]) {
+      const { w, from, out } = turnSlash(slid);
+      expect(move(w)).toBe('x1');
+      expect(w.h.facing).toBe(-1);
+      expect(out.vx).toBeGreaterThan(400);
+      let firstActive = 0;
+      for (let n = 1; w.h.slideV !== 0; n++) {
+        // 收招可以用反方向取消，所以只看到停住為止
+        w.step(held);
+        if (!firstActive && activeFrame(w.h)) firstActive = n;
+      }
+      expect(firstActive).toBeLessThanOrEqual(6);
+      expect(move(w)).toBe('x1');
+      expect(w.x - from).toBeGreaterThanOrEqual(50);
+      expect(w.x - from).toBeLessThanOrEqual(70);
+      const stopped = w.x;
+      w.step(held);
+      expect(w.x).toBe(stopped);
+    }
+  });
+
+  test('放開久了才出招，就滑得更短', () => {
+    const { w, from } = turnSlash(25);
+    while (w.h.slideV !== 0) w.step();
+    expect(w.x - from).toBeGreaterThan(0);
+    expect(w.x - from).toBeLessThan(40);
+  });
+
+  test('滑的方向有敵人：停在剩一段間距的地方，不會再靠近', () => {
+    const w = new World();
+    runRight(w);
+    // 主角 hurtbox 半寬 34、敵人半寬 66：近緣在前方 60 px
+    const e: XFoe = { id: 'behind', box: { left: w.x + 34 + 60, right: w.x + 34 + 60 + 132, top: -140, bottom: 0 }, vx: 0 };
+    w.enemies = [e];
+    w.step([], ['left', 'attack']);
+    while (w.h.state === HeroState.Attack) w.step();
+    expect(e.box.left - toWorld(hitboxes.hurtbox, w.x, w.y, -1).right).toBeCloseTo(X_SPACING.gap);
+    expect(w.h.slideV).toBe(0);
+  });
+
+  test('滑的方向有牆：停在牆前', () => {
+    const w = new World();
+    runRight(w);
+    w.wallRight = w.x + 20;
+    w.step([], ['left', 'attack']);
+    for (let i = 0; i < 5; i++) w.step();
+    expect(w.x).toBe(w.wallRight);
+    expect(w.h.slideV).toBe(0);
+    expect(w.step().vx).toBeCloseTo(0);
+  });
+
+  test('轉過去那一側的敵人太近：照保持間距慢慢退，動能結束', () => {
+    const w = new World();
+    runRight(w);
+    w.enemies = [{ id: 'near', box: { left: w.x - 34 - 10 - 132, right: w.x - 34 - 10, top: -140, bottom: 0 }, vx: 0 }];
+    const out = w.step([], ['left', 'attack']);
+    expect(out.vx).toBeCloseTo(X_SPACING.pushSpeed);
+    expect(w.h.slideV).toBe(0);
+  });
+
+  test('接 X2 時動能還沒滑完：往前踏和剩下的動能相加', () => {
+    const { w } = turnSlash();
+    w.step([], ['attack']);
+    let out = w.step();
+    while (move(w) !== 'x2') {
+      // 平常在 X1 揮完時剛好滑完，這裡讓它多滑一點
+      w.h.slideV = Math.min(w.h.slideV, -200);
+      out = w.step();
+    }
+    expect(w.h.facing).toBe(-1);
+    expect(w.h.slideV).toBeLessThan(0);
+    expect(out.vx).toBeCloseTo(-(HERO.lunge.x2 / 15) * TICK_HZ - w.h.slideV);
+  });
+
+  test('動能還沒滑完時按著滑的方向取消收招：不滑了，轉回去走', () => {
+    const { w } = turnSlash();
+    while (w.h.attack!.t < X1.startup + X1.active - 1) w.step();
+    expect(w.step(['right']).vx).toBe(HERO.walkSpeed);
+    expect(w.h).toMatchObject({ state: HeroState.Walk, facing: 1, slideV: 0 });
+  });
+
+  test('滑出平台邊緣就照一般重力掉下去', () => {
+    const w = new World();
+    w.y = w.floorY = -200;
+    runRight(w);
+    w.step([], ['left', 'attack']);
+    w.floorY = 0;
+    for (let i = 0; i < 4; i++) w.step();
+    expect(move(w)).toBe('x1');
+    expect(w.y).toBeGreaterThan(-200);
+  });
+});
+
+test('鏡頭往前移只看跑步與跑跳：走路、滑行、出招、受擊都不算', () => {
+  const w = new World();
+  w.step([], ['right']);
+  expect(runDirection(w.h)).toBe(0);
+  runRight(w);
+  expect(runDirection(w.h)).toBe(1);
+  w.step(['right', 'jump'], ['jump']);
+  w.step(['right', 'jump']);
+  expect(runDirection(w.h)).toBe(1);
+  w.step(['left', 'jump']);
+  expect(runDirection(w.h)).toBe(0);
+
+  const v = new World();
+  runRight(v);
+  v.step();
+  expect(v.h.state).toBe(HeroState.Slide);
+  expect(runDirection(v.h)).toBe(0);
+  runRight(v);
+  v.step(['right'], ['attack']);
+  expect(runDirection(v.h)).toBe(0);
+  hurtHero(v.h, 1, -1);
+  v.step();
+  expect(runDirection(v.h)).toBe(0);
 });
