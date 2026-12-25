@@ -1,7 +1,7 @@
 // 主角的決策：不 import phaser。每個 tick 收輸入與著地狀態，決定狀態、要交給物理的速度、要顯示哪一格
 import { addMp } from '../combat/attack';
 import type { Box } from '../combat/hitbox';
-import { resolveXMove, type XFoe, type XMoveMode } from '../combat/resolveXMove';
+import { resolveXMove, type XFoe, type XMoveMode, type XMoveQuery } from '../combat/resolveXMove';
 import type { ArtFrame, ArtGroup } from '../data/manifest';
 import { DASH, GRAVITY, HERO, ITEM, SFX_MIX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, X_SPACING, ticks } from '../data/tuning';
 import {
@@ -157,7 +157,7 @@ export interface HeroLogic {
   xReadyAt: number;
   /** MP 不夠時按了技能：MP 條還要閃幾個 tick */
   mpFlash: number;
-  /** 地面滑行（停止奔跑、跑＋X）目前的速度，沿著面向；出招中照樣滑，滑完才停 */
+  /** 地面滑行（停止奔跑、跑＋X）目前的速度，沿著面向；出招中照樣滑，滑完才停。滑行中轉身出招後是負的：往背後滑 */
   slideV: number;
   /** 滑行每個 tick 減掉多少速度（按著反方向時再乘 brakeTurnFactor） */
   slideDecel: number;
@@ -420,9 +420,10 @@ function decide(h: HeroLogic, input: HeroInput): HeroOutput {
   // MP 自然回復：邏輯有前進才回（暫停、命中停頓不跑 tick），死亡時不回
   if (h.state !== HeroState.Dead && t % (TICK_HZ / HERO.mpPerSecond) === 0) h.mp = addMp(h.mp, 1);
   // 往滑行的方向被擋住（撞牆、到了地圖兩端），滑行就結束
-  if (h.slideV > 0 && (h.facing > 0 ? input.blocked.right : input.blocked.left)) h.slideV = 0;
-  // 地面滑行每個 tick 減速；按著反方向減速更快
+  if (h.slideV && (h.facing * h.slideV > 0 ? input.blocked.right : input.blocked.left)) h.slideV = 0;
+  // 地面滑行每個 tick 減速；按著反方向減速更快，轉身出招後往背後滑的另有倍率
   if (h.slideV > 0) h.slideV = Math.max(0, h.slideV - h.slideDecel * (dir === -h.facing ? HERO.brakeTurnFactor : 1));
+  else if (h.slideV < 0) h.slideV = Math.min(0, h.slideV + h.slideDecel * HERO.turnSlashBrakeFactor);
 
   switch (h.state) {
     case HeroState.Dead:
@@ -469,8 +470,12 @@ function decide(h: HeroLogic, input: HeroInput): HeroOutput {
   const press = t >= h.xReadyAt ? takePress(h.buffer, 'attack', t) : null;
   if (press) {
     // 跑＋X：和停止奔跑一樣從跑速滑行；滑行中出招：剩下的滑行照原本的減速繼續
-    if (h.state === HeroState.Run) slide(h);
-    else if (h.state !== HeroState.Slide) face(h, dir || press.dir);
+    const aim = dir || press.dir;
+    const running = h.state === HeroState.Run;
+    if (running) slide(h);
+    // 按反方向：當下轉身，動能留著、往背後滑。跑步中直接按的，這個 tick 就開始減速，和滑行中按的一樣
+    if (aim === -h.facing && h.slideV) h.slideV = (running ? h.slideDecel * HERO.turnSlashBrakeFactor : 0) - h.slideV;
+    face(h, aim);
     return startAttack(h, 'x1', false, input);
   }
   if (takeBuffered(h.buffer, 'jump', t)) return jump(h, input, dir);
@@ -660,7 +665,11 @@ function endAttack(h: HeroLogic, a: Attack, input: HeroInput) {
     // 地面招式被帶出平台邊緣：照一般重力掉下來，做完時在空中就照走出邊緣進入空中（沒有 coyote time）
     if (!a.air || a.landed) takeoff(h, 0);
     h.state = HeroState.Air;
-  } else h.state = h.slideV > 0 ? HeroState.Slide : HeroState.Idle; // 招式結束時還在滑，就回到滑行
+  } else {
+    // 招式結束時還在滑，就回到滑行；往背後滑的到此為止
+    h.slideV = Math.max(0, h.slideV);
+    h.state = h.slideV > 0 ? HeroState.Slide : HeroState.Idle;
+  }
 }
 
 /** 同一次施放換到下一個動作（御劍術的擲劍 → 操控 → 接劍） */
@@ -710,7 +719,7 @@ function attackOutput(h: HeroLogic, input: HeroInput): HeroOutput {
 function xMove(h: HeroLogic, input: HeroInput, lunge: number, carry: number, inAir: boolean): number {
   const s = h.attack!.xm!;
   const space = input.xSpace();
-  const r = resolveXMove({
+  const q: XMoveQuery = {
     hero: space.hero,
     facing: h.facing,
     enemies: space.enemies,
@@ -721,7 +730,13 @@ function xMove(h: HeroLogic, input: HeroInput, lunge: number, carry: number, inA
     spacing: X_SPACING.gap,
     lookaheadMs: X_SPACING.lookaheadMs,
     maxPushPerTick: X_SPACING.pushSpeed / TICK_HZ,
-  });
+  };
+  let r = resolveXMove(q);
+  // 在地面往背後滑：那一側的敵人也只滑到剩一段間距為止，但不會被牠往前推
+  if (!inAir && r.mode === 'free' && h.facing * r.dx < 0) {
+    const behind = resolveXMove({ ...q, facing: h.facing > 0 ? -1 : 1, step: 0, extraStep: Math.abs(r.dx), remaining: 0, backRoom: 0 });
+    if (behind.mode !== 'free') r = { ...behind, remaining: r.remaining };
+  }
   if (r.mode !== 'free' && !inAir) h.slideV = 0;
   s.remaining = r.remaining;
   const along = h.facing * r.dx;

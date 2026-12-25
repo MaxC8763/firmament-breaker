@@ -2326,3 +2326,105 @@ describe('用反方向取消 X 的收招', () => {
     expect(slashes(true)).toBeLessThanOrEqual(slashes(false));
   });
 });
+
+describe('滑行中反方向出 X：立刻轉身，動能留著', () => {
+  /** 往右跑，放開後滑 slid 個 tick（0＝跑步中直接按），按 ←＋X */
+  const turnSlash = (slid = 0, w = new World()) => {
+    runRight(w);
+    for (let i = 0; i < slid; i++) w.step();
+    const from = w.x;
+    const out = w.step([], ['left', 'attack']);
+    return { w, from, out };
+  };
+
+  test.each([0, 1])('放開後 %i tick 按 ←＋X：那個 tick 就面向左出 X1，6 tick 內到判定格；往右滑 60～80 px 停住，放不放開 ← 都一樣', (slid) => {
+    for (const held of [['left'], []] as Button[][]) {
+      const { w, from, out } = turnSlash(slid);
+      expect(move(w)).toBe('x1');
+      expect(w.h.facing).toBe(-1);
+      expect(out.vx).toBeGreaterThan(400);
+      let firstActive = 0;
+      for (let n = 1; w.h.slideV !== 0; n++) {
+        // 收招可以用反方向取消，所以只看到停住為止
+        w.step(held);
+        if (!firstActive && activeFrame(w.h)) firstActive = n;
+      }
+      expect(firstActive).toBeLessThanOrEqual(6);
+      expect(move(w)).toBe('x1');
+      expect(w.x - from).toBeGreaterThanOrEqual(60);
+      expect(w.x - from).toBeLessThanOrEqual(80);
+      const stopped = w.x;
+      w.step(held);
+      expect(w.x).toBe(stopped);
+    }
+  });
+
+  test('放開久了才出招，就滑得更短', () => {
+    const { w, from } = turnSlash(25);
+    while (w.h.slideV !== 0) w.step();
+    expect(w.x - from).toBeGreaterThan(0);
+    expect(w.x - from).toBeLessThan(40);
+  });
+
+  test('滑的方向有敵人：停在剩一段間距的地方，不會再靠近', () => {
+    const w = new World();
+    runRight(w);
+    // 主角 hurtbox 半寬 34、敵人半寬 66：近緣在前方 60 px
+    const e: XFoe = { id: 'behind', box: { left: w.x + 34 + 60, right: w.x + 34 + 60 + 132, top: -140, bottom: 0 }, vx: 0 };
+    w.enemies = [e];
+    w.step([], ['left', 'attack']);
+    while (w.h.state === HeroState.Attack) w.step();
+    expect(e.box.left - toWorld(hitboxes.hurtbox, w.x, w.y, -1).right).toBeCloseTo(X_SPACING.gap);
+    expect(w.h.slideV).toBe(0);
+  });
+
+  test('滑的方向有牆：停在牆前', () => {
+    const w = new World();
+    runRight(w);
+    w.wallRight = w.x + 20;
+    w.step([], ['left', 'attack']);
+    for (let i = 0; i < 5; i++) w.step();
+    expect(w.x).toBe(w.wallRight);
+    expect(w.h.slideV).toBe(0);
+    expect(w.step().vx).toBeCloseTo(0);
+  });
+
+  test('轉過去那一側的敵人太近：照保持間距慢慢退，動能結束', () => {
+    const w = new World();
+    runRight(w);
+    w.enemies = [{ id: 'near', box: { left: w.x - 34 - 10 - 132, right: w.x - 34 - 10, top: -140, bottom: 0 }, vx: 0 }];
+    const out = w.step([], ['left', 'attack']);
+    expect(out.vx).toBeCloseTo(X_SPACING.pushSpeed);
+    expect(w.h.slideV).toBe(0);
+  });
+
+  test('接 X2：往前踏和剩下的動能相加', () => {
+    const w = new World();
+    runRight(w);
+    w.step([], ['left', 'attack']);
+    w.step([], ['attack']);
+    let out = w.step();
+    while (move(w) !== 'x2') out = w.step();
+    expect(w.h.facing).toBe(-1);
+    expect(w.h.slideV).toBeLessThan(0);
+    expect(out.vx).toBeCloseTo(-(HERO.lunge.x2 / 15) * TICK_HZ - w.h.slideV);
+  });
+
+  test('動能還沒滑完時按著滑的方向取消收招：不滑了，轉回去走', () => {
+    const { w } = turnSlash();
+    while (w.h.attack!.t < X1.startup + X1.active - 1) w.step();
+    expect(w.step(['right']).vx).toBe(HERO.walkSpeed);
+    expect(w.h).toMatchObject({ state: HeroState.Walk, facing: 1, slideV: 0 });
+  });
+
+  test('滑出平台邊緣就照一般重力掉下去', () => {
+    const w = new World();
+    w.y = w.floorY = -200;
+    runRight(w);
+    w.step([], ['left', 'attack']);
+    w.floorY = 0;
+    for (let i = 0; i < 4; i++) w.step();
+    expect(move(w)).toBe('x1');
+    expect(w.y).toBeGreaterThan(-200);
+  });
+});

@@ -17,7 +17,7 @@ export interface XMoveQuery {
   enemies: XFoe[];
   /** 這個 tick 往前要走的 px；往前結束後是 0 */
   step: number;
-  /** 往前以外、原本就會往前走的 px：滑行、空中保持的水平速度 */
+  /** 往前以外、原本就會往前走的 px：滑行、空中保持的水平速度；轉身出招後往後滑是負的 */
   extraStep: number;
   /** 這次往前還剩多少 px */
   remaining: number;
@@ -72,7 +72,7 @@ export function resolveXMove(q: XMoveQuery): XMoveResult {
   let move = desired;
   let mode: XMoveMode = 'free';
   if (room < desired && room >= 0) [move, mode] = [room, 'clamp'];
-  else if (room < desired) {
+  else if (room < 0) {
     const back = Math.min(-room, q.maxPushPerTick, q.backRoom);
     [move, mode] = back > 0 ? [-back, 'push'] : [0, 'stuck'];
   }

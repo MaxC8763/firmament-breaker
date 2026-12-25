@@ -35,6 +35,38 @@ test('連按兩下 → 跑，鏡頭跟著主角捲動；放開後滑行一小段
   expect(to).toBeGreaterThan(from);
 });
 
+test('跑步中按 ←＋X：當下轉身出招，往原來的方向滑一小段才停', async ({ page }) => {
+  await pressOnce(page, '3', 's.hero.invincible');
+  await doubleTap(page, 'ArrowRight');
+  // 換方向和出招在網頁裡同一幀按下；每幀只跑一個 tick，轉身後第 6 個 tick 定格拍照
+  await watch(page, `
+    const key = (type, key, code, keyCode) => window.dispatchEvent(new KeyboardEvent(type, { key, code, keyCode }));
+    if (!r.from && s.hero.x > 500) {
+      window.__game.oneTickPerFrame(true);
+      key('keyup', 'ArrowRight', 'ArrowRight', 39);
+      key('keydown', 'ArrowLeft', 'ArrowLeft', 37);
+      key('keydown', 'x', 'KeyX', 88);
+      key('keyup', 'ArrowLeft', 'ArrowLeft', 37);
+      key('keyup', 'x', 'KeyX', 88);
+      r.from = { x: s.hero.x, tick: s.tick };
+    }
+    if (r.from && s.hero.move === 'x1') {
+      r.facing ??= s.hero.facing;
+      r.to = s.hero.x;
+      if (!r.frozen && s.tick >= r.from.tick + 7) { r.frozen = true; window.__game.pause(); }
+    }
+    if (r.to && s.hero.move === null) r.done = true;
+  `);
+  await shootFrozen(page, 'play-turn-slash');
+  await untilRec(page, 'r.done');
+  await page.keyboard.up('ArrowRight');
+  const { from, to, facing } = await rec(page);
+  console.log(`轉身出招後往右滑了 ${Math.round(to - from.x)} px`);
+  expect(facing).toBe(-1);
+  expect(to - from.x).toBeGreaterThan(40);
+  expect(to - from.x).toBeLessThan(100);
+});
+
 test('按住 Z 起跳，腳底最高離地 300 px（±10）', async ({ page }) => {
   await watch(page, `
     r.top = Math.min(r.top ?? Infinity, s.hero.y);
