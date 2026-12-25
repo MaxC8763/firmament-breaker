@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { pressOnce, ready, rec, shootFailure, state, until, untilRec, watch } from './helpers';
+import { shotPath } from './env';
+import { pressOnce, ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
@@ -313,5 +314,76 @@ test('慢動作的途中從暫停選單重來：下一場是正常速度', async
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('z');
   await until(page, 's.map === 0 && !s.paused && s.ko === null');
-  expect((await state(page)).speed).toEqual({ anims: 1, tweens: 1, physics: 60 });
+  expect(await state(page)).toMatchObject({ speed: { anims: 1, tweens: 1, physics: 60 }, camera: { zoom: 1 } });
+});
+
+/** 頭目的半寬與高（被打的範圍，相對腳底中間；兔子前後不對稱，取背後那一側：貼著牆的是背） */
+const SIZE = { rabbit_chief: [112, 238], void_rabbit: [112, 238], slime_king: [250, 340] } as const;
+
+for (const [boss, where, x] of [
+  ['rabbit_chief', '中間', 2900],
+  ['void_rabbit', '左端', 2040],
+  ['rabbit_chief', '右端', 3720],
+  ['slime_king', '左端', 2180],
+  ['slime_king', '右端', 3580],
+] as const) {
+  test(`鏡頭拉近 ${boss}（在場地${where}）：整隻都在畫面內、不超出地圖；拉回來時接得上，主角站著沒有跳一下`, async ({ page }) => {
+    await startFight(page, boss);
+    await game(page, 'placeHero(2700)');
+    await until(page, "s.hero.x === 2700 && s.hero.state === 'Idle'");
+    await game(page, 'oneTickPerFrame(true)');
+    const [w, h] = SIZE[boss];
+    // 頭目會自己走動：放到定點的同一刻打倒
+    await watch(page, `
+      if (!r.set) { r.set = true; window.__game.placeBoss(${x}); window.__game.setBossHp(0); return; }
+      const { zoom, view } = s.camera;
+      if (s.ko) {
+        r.out ||= view.left < -0.01 || view.right > 3840.01 || view.top < -0.01 || view.bottom > 1080.01;
+        if (s.ko.t >= 12 && s.ko.t <= 156) {
+          r.cut ||= view.left > ${x - w} || view.right < ${x + w} || view.top > s.groundY - ${h} || view.bottom < s.groundY;
+          r.zoom = [...new Set([...(r.zoom ?? []), zoom])];
+        }
+        if (s.ko.t >= 121 && s.ko.t <= 156) r.still = Math.max(r.still ?? 0, r.still === undefined ? 0 : Math.abs(view.left - r.left));
+        if (s.ko.t < 60 && r.left !== undefined) r.moved = Math.max(r.moved ?? 0, Math.abs(view.top - r.top));
+      }
+      if (r.beaten) r.jump = s.ko ? 0 : Math.max(r.jump, Math.abs(view.left - r.left));
+      if (r.beaten && !s.ko) { r.after = (r.after ?? 0) + 1; r.end = { zoom, left: view.left }; }
+      if (s.ko) { r.beaten = true; r.step = Math.abs(view.left - r.left); }
+      r.left = view.left; r.top = view.top;
+    `);
+    await untilRec(page, 'r.after > 30');
+    const r = await rec(page);
+    expect(r.out).toBe(false);
+    expect(r.cut).toBe(false);
+    expect(r.zoom).toEqual([1.6]);
+    expect(r.moved).toBeGreaterThan(5);
+    expect(r.still).toBeLessThan(1);
+    // 一路減速到停：回到主角身上的那一步不比前一步大
+    expect(r.jump).toBeLessThan(r.step);
+    expect(r.end).toEqual({ zoom: 1, left: 1740 });
+  });
+}
+
+test('演出中暫停：鏡頭定住、不震', async ({ page }) => {
+  await startFight(page, 'rabbit_chief');
+  await game(page, 'setBossHp(0)');
+  await until(page, 's.ko?.t > 20 && s.ko.t < 100');
+  await pressOnce(page, 'Escape', 's.paused');
+  await watch(page, 'r.views = [...new Set([...(r.views ?? []), JSON.stringify(s.camera)])]; r.n = (r.n ?? 0) + 1;');
+  await untilRec(page, 'r.n > 20');
+  expect((await rec(page)).views).toHaveLength(1);
+});
+
+test('三隻頭目擊破演出的樣子', async ({ page }) => {
+  for (const [boss, x] of [['rabbit_chief', 2900], ['void_rabbit', 2900], ['slime_king', 2900], ['slime_king', 3580]] as const) {
+    await startFight(page, boss);
+    await page.keyboard.press('`');
+    await game(page, `placeHero(${x - 330})`);
+    for (const t of [6, 40, 125, 168]) {
+      await watch(page, `if (!r.set) { r.set = true; if (!s.ko) { window.__game.placeBoss(${x}); window.__game.setBossHp(0); } } if (!r.frozen && s.ko?.t >= ${t}) { r.frozen = true; window.__game.pause(); }`);
+      await untilRec(page, 'r.frozen');
+      await shoot(page, { path: shotPath(`ko-${boss}-${x}-${t}`) });
+      await resumeGame(page);
+    }
+  }
 });

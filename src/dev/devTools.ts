@@ -164,6 +164,8 @@ export interface GameState {
   koSound: 'playing' | 'paused' | null;
   /** 動畫、補間的倍率，與物理一秒走幾步：慢動作時不是 1、1、60 */
   speed: { anims: number; tweens: number; physics: number };
+  /** 鏡頭放大幾倍、看得到世界座標的哪個範圍 */
+  camera: { zoom: number; view: Box };
   /** HUD 有沒有顯示 */
   hud: boolean;
   bounds: { left: number; right: number };
@@ -193,6 +195,8 @@ interface Tools {
   setHp(hp: number): void;
   /** 設定頭目的 HP：用指定的招式收尾，或直接打倒（0） */
   setBossHp(hp: number): void;
+  /** 把頭目放到 x（地面） */
+  placeBoss(x: number): void;
   /** 直接進這一關第 map 張地圖（0 起算）的入口，HP／MP 沒給就照目前的 */
   enter(map: number, hp?: number, mp?: number): void;
   /** 把主角放到 (x, y)（腳底；y 沒給就是地面） */
@@ -227,6 +231,8 @@ const windState = (all: Phaser.Sound.BaseSound[]) => (all.some((s) => s.isPlayin
 /** 開著的音樂：檔名 → 狀態、播到第幾秒 */
 const musicState = (scene: Phaser.Scene): GameState['music'] =>
   Object.fromEntries(MUSIC.flatMap((key) => scene.sound.getAll(key).filter((s) => !s.pendingRemove).map((s) => [key, { state: windState([s]), seek: (s as Phaser.Sound.WebAudioSound).seek }])));
+
+const cameraView = ({ zoom, worldView: v }: Phaser.Cameras.Scene2D.Camera) => ({ zoom, view: { left: v.left, right: v.right, top: v.top, bottom: v.bottom } });
 
 /** 打倒頭目的音效的狀態 */
 const koSound = (scene: Phaser.Scene) => windState(KO_SFX.flatMap((key) => scene.sound.getAll(key)));
@@ -514,6 +520,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         ko: scene.ko && { t: scene.ko.t, shots: scene.ko.shots.length },
         koSound: koSound(scene),
         hud: scene.hud.visible,
+        camera: cameraView(scene.cameras.main),
         speed: { anims: scene.anims.globalTimeScale, tweens: scene.tweens.timeScale, physics: scene.physics.world.fps },
         bounds: scene.bounds,
         dialogue: scene.scene.isActive('Dialogue') ? { ...(scene.scene.get('Dialogue') as Dialogue).line } : null,
@@ -530,6 +537,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
       if (hp === 0) beat(boss);
       else boss.logic.hp = hp;
     },
+    placeBoss: (x) => scene.fight!.boss.body.reset(x, GROUND_Y),
     enter: (map, hp = hero.logic.hp, mp = hero.logic.mp) => void scene.scene.restart({ ...scene.entry, map, hp, mp }),
     placeHero: (x, y = GROUND_Y) => hero.body.reset(x, y),
     spawn: (kind, x, mimic) => void scene.addEnemy(kind, x, mimic),

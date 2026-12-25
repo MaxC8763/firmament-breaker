@@ -250,8 +250,11 @@ export const WALL_SHAKE = { ms: 250, intensity: 0.006 };
 /** 打倒頭目的音效（assets/sfx/ 的檔名） */
 export const KO_SFX = ['ko_creature', 'ko_blade', 'ko_void', 'ko_crystal'] as const;
 export type KoSfx = (typeof KO_SFX)[number];
-/** 打倒頭目的演出：全長 ms；gain＝音效的音量；場上的招式在 fadeMs 內淡出；整個關卡放慢到 1/slow，到 slowMs 為止 */
-export const KO = { ms: 3000, gain: 0.8, fadeMs: 300, slow: 6, slowMs: 2600 };
+/**
+ * 打倒頭目的演出：全長 ms；gain＝音效的音量；場上的招式在 fadeMs 內淡出；整個關卡放慢到 1/slow，到 slowMs 為止。
+ * 鏡頭在 zoomInMs 內拉近到 zoom 倍，慢動作結束後拉回來；畫面只震一次，從 shake（畫面上的 px）慢慢減弱，到 shakeMs 停
+ */
+export const KO = { ms: 3000, gain: 0.8, fadeMs: 300, slow: 6, slowMs: 2600, zoom: 1.6, zoomInMs: 200, shake: 24, shakeMs: 2000 };
 
 /**
  * 森林怪物的一招：主角在水平 range 內（有 minRange 的還要比它遠）、距上次出招的開始滿 everyMs 才出；預備 windupMs → 攻擊 → 收招 recoverMs。

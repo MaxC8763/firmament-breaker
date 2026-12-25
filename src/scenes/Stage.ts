@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { addMp, hitSoundDue, multiHit, newAttack, strike, type AttackInstance, type HitResult } from '../combat/attack';
 import { BEAM, BEAM_EMITTER, BEAM_LIFE, BEAM_PRE, BEAM_SCALE, beamBox as beamBoxAt, beamTexture, keyAt, type BeamKey } from '../combat/beam';
 import { resolveDash } from '../combat/dash';
-import { koAt, koSfx } from '../combat/ko';
+import { koAt, koSfx, koShake } from '../combat/ko';
 import { MOVE_HIT } from '../combat/moves';
 import { stepProjectile, type Projectile } from '../combat/projectile';
 import { backRoom } from '../combat/resolveXMove';
@@ -266,8 +266,8 @@ export class Stage extends Phaser.Scene {
   /** 這張地圖的頭目戰：waiting＝主角還沒走進場地，頭目不行動也打不到；沒有頭目的地圖是 null */
   fight: { boss: Enemy; state: 'waiting' | 'on' | 'over' } | null;
   bossName: Phaser.GameObjects.Text;
-  /** 打倒頭目的演出：t＝過了幾個 tick（1/60 秒），shots＝淡出中的招式，wait＝慢動作中還要幾個 1/60 秒才跑下一個邏輯 tick；沒有在演是 null。演完才解除場地、開門 */
-  ko: { t: number; wait: number; shots: { setAlpha(alpha: number): unknown; destroy(): void }[] } | null;
+  /** 打倒頭目的演出：t＝過了幾個 tick（1/60 秒），shots＝淡出中的招式，wait＝慢動作中還要幾個 1/60 秒才跑下一個邏輯 tick，from＝開始時鏡頭的中心；沒有在演是 null。演完才解除場地、開門 */
+  ko: { t: number; wait: number; from: number; shots: { setAlpha(alpha: number): unknown; destroy(): void }[] } | null;
   /** 打倒頭目的那一下是哪一招揮劍打的；劍氣、暴風圈這類是 null */
   private finisher: Move | null;
   private keys: Record<Button, Phaser.Input.Keyboard.Key>;
@@ -610,7 +610,11 @@ export class Stage extends Phaser.Scene {
   private startKo() {
     const { waves, storms, beams, sword, slash } = this;
     for (const a of [...waves, ...storms, ...beams, sword, slash]) if (a) a.attack.ended = true;
-    this.ko = { t: 0, wait: 0, shots: [...waves.map((w) => w.sprite), ...storms.map((s) => s.sprite), ...beams.map((b) => b.view), ...(sword ? [sword.sprite] : [])] };
+    const camera = this.cameras.main;
+    camera.stopFollow();
+    camera.panEffect.reset();
+    camera.shakeEffect.reset();
+    this.ko = { t: 0, wait: 0, from: camera.midPoint.x, shots: [...waves.map((w) => w.sprite), ...storms.map((s) => s.sprite), ...beams.map((b) => b.view), ...(sword ? [sword.sprite] : [])] };
     this.waves = [];
     this.storms = [];
     this.beams = [];
@@ -652,11 +656,30 @@ export class Stage extends Phaser.Scene {
       ko.wait = slowed ? KO.slow - 1 : 0;
       this.tick({ held: noButtons(), pressed: noButtons() });
     }
+    this.koCamera(ko);
     if (!over) return;
     this.ko = null;
     this.pressed = noButtons();
     this.showHud(true);
     this.endFight();
+  }
+
+  /** 演出的鏡頭：拉近頭目再拉回主角。中心先夾在地圖內、上下留出這時的震幅，再加上震動；頭目貼著牆時，震動不會把牠切到畫面外 */
+  private koCamera({ t, from }: NonNullable<Stage['ko']>) {
+    const { focus, zoom, shake } = koAt(t);
+    const push = koShake(t);
+    const { Clamp, Linear } = Phaser.Math;
+    const { width, height } = this.cameras.main;
+    const { boss } = this.fight!;
+    const box = boss.hurtbox();
+    const half = width / 2 / zoom;
+    // 慢動作結束後要拉回去的地方：鏡頭跟著主角時的中心
+    const home = t > ticks(KO.slowMs) ? Clamp(this.hero.x, width / 2, WORLD_WIDTH - width / 2) : from;
+    let x = Clamp(Linear(home, boss.x, focus), half, WORLD_WIDTH - half) + push.x / zoom;
+    if (focus === 1) x = Clamp(x, box.right - half, box.left + half);
+    const room = Math.min(height / 2, (height / 2 + shake) / zoom);
+    const y = Clamp(Linear(height / 2, (box.top + box.bottom) / 2, focus), room, height - room) + push.y / zoom;
+    this.cameras.main.setZoom(zoom).centerOn(x, y);
   }
 
   /** 這根異空柱現在能不能生怪：自己生的沒滿；頭目戰時場地外的停下來 */

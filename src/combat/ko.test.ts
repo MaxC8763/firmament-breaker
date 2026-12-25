@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { FOREST, KO, ticks } from '../data/tuning';
 import type { Move } from '../entities/heroLogic';
-import { koAt, koSfx } from './ko';
+import { koAt, koSfx, koShake } from './ko';
 
 describe('打倒頭目的演出', () => {
   test('演出長 3 秒：第 179 個 tick 還在演，第 180 個結束', () => {
@@ -26,6 +26,25 @@ describe('打倒頭目的演出', () => {
     expect(koAt(1).slow).toBe(true);
     expect(koAt(156).slow).toBe(true);
     expect(koAt(157).slow).toBe(false);
+  });
+
+  test('鏡頭 0.2 秒拉近到 1.6 倍、對準頭目，2.6 秒起拉回，結束時剛好回到 1', () => {
+    expect(koAt(0)).toMatchObject({ zoom: 1, focus: 0 });
+    for (const t of [12, 60, 156]) expect(koAt(t), `${t}`).toMatchObject({ zoom: 1.6, focus: 1 });
+    expect(koAt(180)).toMatchObject({ zoom: 1, focus: 0 });
+    for (let t = 1; t <= 12; t++) expect(koAt(t).zoom).toBeGreaterThan(koAt(t - 1).zoom);
+    for (let t = 157; t <= 180; t++) expect(koAt(t).zoom).toBeLessThan(koAt(t - 1).zoom);
+  });
+
+  test('只震一次：一開始最強，之後只減不增，2 秒時停下來', () => {
+    expect(koAt(0).shake).toBe(KO.shake);
+    for (let t = 1; t <= 120; t++) expect(koAt(t).shake).toBeLessThan(koAt(t - 1).shake);
+    for (const t of [120, 150, 180]) expect(koAt(t).shake).toBe(0);
+    // 真的在晃：前 1 秒左右都超過一半的幅度
+    const xs = Array.from({ length: 60 }, (_, t) => koShake(t).x);
+    expect(Math.max(...xs)).toBeGreaterThan(KO.shake / 2);
+    expect(Math.min(...xs)).toBeLessThan(-KO.shake / 2);
+    expect(koShake(120)).toEqual({ x: 0, y: 0 });
   });
 
   const SLASHES: Move[] = ['x1', 'x2', 'x3', 'c_dash', 's_throw', 's_control', 's_catch'];
