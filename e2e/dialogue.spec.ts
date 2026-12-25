@@ -27,6 +27,15 @@ async function read(page: Page, id: keyof typeof DIALOGUE, each = async (_face: 
   }
   await until(page, 's.dialogue === null');
 }
+/** 逐句截圖，檔名帶表情 */
+const shot = (page: Page, name: string) => async (face: string) => void (await shoot(page, { path: shotPath(`dialogue-${name}-${face}`) }));
+/** 清光、走進門 */
+async function door(page: Page) {
+  await pressOnce(page, '4', 's.doorOpen');
+  await game(page, 'placeHero(3680)');
+  await until(page, "s.hero.x === 3680 && s.hero.state === 'Idle'");
+  await page.keyboard.press('ArrowUp');
+}
 
 test('進第一關先對話：關卡停住、音樂照播；Z 一句一句看完，最後那一下不會變成跳躍', async ({ page }) => {
   await enter(page, 'forest-1');
@@ -34,7 +43,7 @@ test('進第一關先對話：關卡停住、音樂照播；Z 一句一句看完
   const { tick, music } = await state(page);
   await until(page, `s.music.sunbeam_dash.seek > ${music.sunbeam_dash.seek + 0.5}`);
   expect((await state(page)).tick).toBe(tick);
-  await read(page, 'forest1');
+  await read(page, 'forest1', shot(page, 'forest1'));
   await until(page, `s.tick > ${tick + 20}`);
   expect(await state(page)).toMatchObject({ paused: false, hero: { state: 'Idle', y: 900 } });
 });
@@ -86,31 +95,21 @@ test('從網址進關卡、打過的關都不播', async ({ page }) => {
 
 const music = (key: string) => `Object.keys(s.music).join() === '${key}' && s.music.${key}.state === 'playing'`;
 
-test('三關從頭走到尾：四段對話都播，史萊姆王在對話之後才開戰，打完先說完話才回大地圖；進度與音樂都對', async ({ page }) => {
-  const shot = (name: string) => async (face: string) => void (await shoot(page, { path: shotPath(`dialogue-${name}-${face}`) }));
-  /** 清光、走進門 */
-  const door = async () => {
-    await pressOnce(page, '4', 's.doorOpen');
-    await game(page, 'placeHero(3680)');
-    await until(page, "s.hero.x === 3680 && s.hero.state === 'Idle'");
-    await page.keyboard.press('ArrowUp');
-  };
-  await ready(page, '?stage=map');
+test('打完第二關：開場的對話一句一句看完；過關回大地圖，第三關解鎖、游標停在那裡', async ({ page }) => {
+  await enter(page, 'forest-2', ['forest-1']);
+  await read(page, 'forest2');
+  await until(page, `s.hero.state === 'Idle' && ${music('sunbeam_dash')}`);
+  await game(page, 'enter(2)');
+  await until(page, "s.stage === 'forest-2' && s.map === 2 && s.hero.state === 'Idle' && s.dialogue === null");
+  await door(page);
+  await until(page, 's.complete && s.dialogue === null');
   await page.keyboard.press('z');
-  await until(page, "s.stage === 'forest-1'");
-  await read(page, 'forest1', shot('forest1'));
-  for (const [stage, next] of [['forest-1', 1], ['forest-2', 2]] as const) {
-    if (stage === 'forest-2') await read(page, 'forest2');
-    for (const map of [0, 1, 2]) {
-      await until(page, `s.stage === '${stage}' && s.map === ${map} && s.hero.state === 'Idle' && s.dialogue === null && ${music('sunbeam_dash')}`);
-      await door();
-    }
-    await until(page, 's.complete && s.dialogue === null');
-    await page.keyboard.press('z');
-    await until(page, `s.worldMap?.selected === ${next} && s.worldMap.nodes[${next}] === 'open' && ${music('berry_trail')}`);
-    await page.keyboard.press('z');
-  }
-  await until(page, `s.stage === 'forest-3' && s.hero.state === 'Idle' && ${music('obsidian_pulse')}`);
+  await until(page, `s.worldMap?.selected === 2 && s.worldMap.nodes.join() === 'cleared,cleared,open' && ${music('berry_trail')}`);
+});
+
+test('第三關：史萊姆王在對話之後才開戰，打完先說完話才算完成；進度與音樂都對，再打一次不播', async ({ page }) => {
+  await enter(page, 'forest-3', ['forest-1', 'forest-2']);
+  await until(page, `s.hero.state === 'Idle' && ${music('obsidian_pulse')}`);
   expect((await state(page)).dialogue).toBeNull();
   await pressOnce(page, '3', 's.hero.invincible');
   await game(page, 'placeHero(2250)');
@@ -118,14 +117,14 @@ test('三關從頭走到尾：四段對話都播，史萊姆王在對話之後�
   expect(await state(page)).toMatchObject({ fight: { state: 'waiting' }, enemies: [{ kind: 'slime_king', state: 'Idle', x: 3200 }] });
   // 鏡頭先移到場地，看得到史萊姆王
   await until(page, 's.cameraX === 1920');
-  await read(page, 'king', shot('king'));
+  await read(page, 'king', shot(page, 'king'));
   await until(page, `s.fight.state === 'on' && ${music('distorted_life')}`);
-  await door();
+  await door(page);
   await until(page, `s.dialogue !== null && s.fight.state === 'over' && ${music('obsidian_pulse')}`);
   // 說完才算完成，但過關的當下已經存檔
   expect((await state(page)).complete).toBe(false);
   expect(await page.evaluate(() => localStorage.getItem('firmament-breaker:cleared'))).toBe('["forest-1","forest-2","forest-3"]');
-  await read(page, 'forestEnd', shot('end'));
+  await read(page, 'forestEnd', shot(page, 'end'));
   await until(page, 's.complete');
   await page.keyboard.press('z');
   await until(page, `s.worldMap?.nodes.join() === 'cleared,cleared,cleared' && ${music('berry_trail')}`);

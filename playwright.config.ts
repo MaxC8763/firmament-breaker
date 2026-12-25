@@ -2,6 +2,14 @@ import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import { ALIGN_HITBOXES, ALIGN_PORT, ALIGN_TMP, ALIGN_URL } from './e2e/env';
 
+// CI 的機器沒有顯示卡，用軟體算繪的 WebGL。Windows 本機用真的顯示卡：
+// 平常兩種一樣快，但筆電降頻時，軟體算繪會慢到整批等待逾時。
+// 要在本機照 CI 的方式跑，加環境變數 CI=1
+const webgl =
+  process.platform === 'win32' && !process.env.CI
+    ? ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist']
+    : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+
 export default defineConfig({
   testDir: 'e2e',
   // 每支測試各自分給 worker：以檔案為單位時，skills 一個檔就占一半的時間，後段只剩一個 worker 在跑
@@ -20,8 +28,7 @@ export default defineConfig({
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
-        // headless Chromium 沒有 GPU，用軟體算繪的 WebGL
-        launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
+        launchOptions: { args: webgl },
       },
     },
   ],
