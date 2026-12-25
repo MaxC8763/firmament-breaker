@@ -40,7 +40,7 @@ export const HERO = {
   /** 停止奔跑與跑＋X 的滑行距離：從跑速等減速到 0，約一個地板方格 */
   brakeDistance: 240,
   /** 滑行中按著反方向，減速快幾倍 */
-  brakeTurnFactor: 5,
+  brakeTurnFactor: 6.5,
   /** 跑步、滑行中按反方向出 X：當下轉身，往原來方向的動能用這麼多倍的減速滑完 */
   turnSlashBrakeFactor: 3,
   /** X 連段在揮砍期間（預備＋判定）往前的距離，X2＋X3 合計一個地板方格；抵掉小兵每次受擊的擊退，X3 才打得到 */

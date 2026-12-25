@@ -643,13 +643,19 @@ describe('停止奔跑的滑行', () => {
     expect(w.step(['left']).vx).toBe(-HERO.walkSpeed);
   });
 
-  test('跑步中按反方向：11 個 tick 內轉身', () => {
+  test('跑步中按反方向：9 個 tick 內轉身，轉身前還往前滑一小段', () => {
     const w = new World();
     runRight(w);
+    const from = w.x;
     let n = 1;
-    while (w.step(['left']).vx > 0) n++;
+    let slid = 0;
+    while (w.step(['left']).vx > 0) {
+      n++;
+      slid = w.x - from;
+    }
     expect(w.h.facing).toBe(-1);
-    expect(n).toBeLessThanOrEqual(11);
+    expect(n).toBeLessThanOrEqual(9);
+    expect(slid).toBeGreaterThanOrEqual(30);
   });
 
   test('滑行中往同方向按，就不滑了、照一般的走', () => {
