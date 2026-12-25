@@ -158,6 +158,10 @@ export interface GameState {
   frozen: boolean;
   /** 頭目戰：狀態、血條上的名字（沒有血條是空字串）、目前左右能走到哪 */
   fight: { state: string; name: string } | null;
+  /** 打倒頭目的演出：過了幾個 tick（1/60 秒）；沒有在演是 null */
+  ko: { t: number } | null;
+  /** HUD 有沒有顯示 */
+  hud: boolean;
   bounds: { left: number; right: number };
   /** 開著的音樂：檔名 → 播放中或暫停、播到第幾秒 */
   music: Record<string, { state: 'playing' | 'paused' | null; seek: number }>;
@@ -182,6 +186,8 @@ interface Tools {
   resume(): void;
   /** 設定主角的 HP：不用等被打很久 */
   setHp(hp: number): void;
+  /** 設定頭目的 HP：用指定的招式收尾，或直接打倒（0） */
+  setBossHp(hp: number): void;
   /** 直接進這一關第 map 張地圖（0 起算）的入口，HP／MP 沒給就照目前的 */
   enter(map: number, hp?: number, mp?: number): void;
   /** 把主角放到 (x, y)（腳底；y 沒給就是地面） */
@@ -375,13 +381,12 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
   cheat(KEY.ONE, () => (hero.logic.mp = HERO.mpMax));
   cheat(KEY.TWO, () => (hero.logic.hp = HERO.hpMax));
   cheat(KEY.THREE, () => (hero.logic.invincible = !hero.logic.invincible));
-  cheat(KEY.FOUR, () => {
-    for (const e of scene.enemies) {
-      e.logic.hp = 0;
-      e.logic.dying = true;
-      hurtEnemy(e.logic, 0);
-    }
-  });
+  const beat = (e: Enemy) => {
+    e.logic.hp = 0;
+    e.logic.dying = true;
+    hurtEnemy(e.logic, 0);
+  };
+  cheat(KEY.FOUR, () => scene.enemies.forEach(beat));
   cheat(KEY.BACKTICK, () => (shown = !shown));
 
   /** 正在播某個動畫的特效 */
@@ -498,6 +503,8 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         contactHits: scene.contactHits,
         frozen: scene.frozen,
         fight: scene.fight && { state: scene.fight.state, name: scene.bossName.text },
+        ko: scene.ko && { t: scene.ko.t },
+        hud: scene.hud.visible,
         bounds: scene.bounds,
         dialogue: scene.scene.isActive('Dialogue') ? { ...(scene.scene.get('Dialogue') as Dialogue).line } : null,
         shaking: scene.cameras.main.shakeEffect.isRunning,
@@ -508,6 +515,11 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     pause: () => void scene.scene.pause(),
     resume: () => void scene.scene.resume(),
     setHp: (hp) => void (hero.logic.hp = hp),
+    setBossHp: (hp) => {
+      const { boss } = scene.fight!;
+      if (hp === 0) beat(boss);
+      else boss.logic.hp = hp;
+    },
     enter: (map, hp = hero.logic.hp, mp = hero.logic.mp) => void scene.scene.restart({ ...scene.entry, map, hp, mp }),
     placeHero: (x, y = GROUND_Y) => hero.body.reset(x, y),
     spawn: (kind, x, mimic) => void scene.addEnemy(kind, x, mimic),

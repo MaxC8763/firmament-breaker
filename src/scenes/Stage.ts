@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { addMp, hitSoundDue, multiHit, newAttack, strike, type AttackInstance, type HitResult } from '../combat/attack';
 import { BEAM, BEAM_EMITTER, BEAM_LIFE, BEAM_PRE, BEAM_SCALE, beamBox as beamBoxAt, beamTexture, keyAt, type BeamKey } from '../combat/beam';
 import { resolveDash } from '../combat/dash';
+import { koAt } from '../combat/ko';
 import { MOVE_HIT } from '../combat/moves';
 import { stepProjectile, type Projectile } from '../combat/projectile';
 import { backRoom } from '../combat/resolveXMove';
@@ -19,7 +20,7 @@ import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/
 import { isForest, openingCool, spitBall } from '../entities/forestLogic';
 import { isPillar, maySpawn, spawnKinds } from '../entities/pillarLogic';
 import { Hero } from '../entities/Hero';
-import { activeFrame, casting, cutinProgress, eatItem, HeroState, hurtHero, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
+import { activeFrame, casting, cutinProgress, dropInputs, eatItem, HeroState, hurtHero, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
 import { noButtons, type Button, type InputFrame } from '../input/input';
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
@@ -249,7 +250,7 @@ export class Stage extends Phaser.Scene {
   private doorHint: Phaser.GameObjects.Text;
   /** 門上次畫成開著還是關著；沒變就不重畫 */
   private doorShown: boolean | null;
-  private hud: Phaser.GameObjects.Graphics;
+  hud: Phaser.GameObjects.Graphics;
   /**
    * A 的 cut-in：場景自己的畫布貼圖、放它的 Image（畫面座標）、還原成原尺寸的 5 層。
    * shown＝上次畫的進度；draws、totalMs、maxMs＝這個場景重畫＋上傳了幾次、花了多少毫秒（開發模式看）
@@ -263,6 +264,8 @@ export class Stage extends Phaser.Scene {
   /** 這張地圖的頭目戰：waiting＝主角還沒走進場地，頭目不行動也打不到；沒有頭目的地圖是 null */
   fight: { boss: Enemy; state: 'waiting' | 'on' | 'over' } | null;
   bossName: Phaser.GameObjects.Text;
+  /** 打倒頭目的演出：t＝過了幾個 tick（1/60 秒）；沒有在演是 null。演完才解除場地、開門 */
+  ko: { t: number } | null;
   private keys: Record<Button, Phaser.Input.Keyboard.Key>;
   /** 還沒累積滿一個 tick 的時間 */
   private elapsed: number;
@@ -317,6 +320,7 @@ export class Stage extends Phaser.Scene {
     this.hudShown = '';
     this.bounds = { left: WALL, right: WORLD_WIDTH - WALL };
     this.fight = null;
+    this.ko = null;
   }
 
   create() {
@@ -434,20 +438,23 @@ export class Stage extends Phaser.Scene {
     if (!id || this.registry.get(PRACTICE_KEY) || played.has(id) || cleared().includes(this.entry.stage)) return false;
     played.add(id);
     const winds = STAGE_SOUNDS.flatMap((key) => this.sound.getAll(key)).filter((s) => !s.pendingRemove);
-    const hud = [this.hud, this.mpText, this.bossName];
     winds.forEach((s) => s.pause());
-    hud.forEach((o) => o.setVisible(false));
+    this.showHud(false);
     const talking = {
       over: false,
       then: () => {
         winds.forEach((s) => s.pendingRemove || s.resume());
-        hud.forEach((o) => o.setVisible(true));
+        this.showHud(true);
         then();
       },
     };
     this.talking = talking;
     this.scene.launch('Dialogue', { lines: DIALOGUE[id], done: () => void (talking.over = true) } satisfies DialogueData);
     return true;
+  }
+
+  private showHud(on: boolean) {
+    for (const o of [this.hud, this.mpText, this.bossName]) o.setVisible(on);
   }
 
   update(_time: number, delta: number) {
@@ -479,6 +486,10 @@ export class Stage extends Phaser.Scene {
     this.elapsed += Math.min(delta, this.maxDeltaMs);
     while (this.elapsed >= TICK_MS && !this.restarting && !this.complete && !this.talking) {
       this.elapsed -= TICK_MS;
+      if (this.ko) {
+        this.tickKo(this.ko);
+        continue;
+      }
       if (this.hitstop > 0) {
         this.hitstop--;
         continue;
@@ -573,6 +584,32 @@ export class Stage extends Phaser.Scene {
     }
     // 死亡動畫播完：從這張的入口重來，HP、MP 回到進入這張時的值，敵人也重置
     if (hero.logic.wantsRestart) this.leave(nextEntry('death', this.entry, hero.logic)!);
+    if (!this.ko && this.bossBeaten()) this.startKo();
+  }
+
+  /** 頭目戰中打倒了頭目，主角還站著：要播演出 */
+  private bossBeaten() {
+    return this.fight?.state === 'on' && this.fight.boss.logic.hp === 0 && this.hero.logic.hp > 0;
+  }
+
+  /** 打倒頭目的那個 tick 結尾：音樂停、HUD 收起來。演出中主角不會受傷、不接受操作 */
+  private startKo() {
+    this.ko = { t: 0 };
+    this.hitstop = 0;
+    dropInputs(this.hero.logic);
+    playMusic(this, undefined);
+    this.showHud(false);
+  }
+
+  /** 演出的一個 tick；演完才解除場地、換回關卡的音樂，把操作還給玩家（演出中按的鍵不算） */
+  private tickKo(ko: NonNullable<Stage['ko']>) {
+    ko.t++;
+    this.tick({ held: noButtons(), pressed: noButtons() });
+    if (!koAt(ko.t).over) return;
+    this.ko = null;
+    this.pressed = noButtons();
+    this.showHud(true);
+    this.endFight();
   }
 
   /** 這根異空柱現在能不能生怪：自己生的沒滿；頭目戰時場地外的停下來 */
@@ -600,22 +637,16 @@ export class Stage extends Phaser.Scene {
   private waitingBoss = (e: Enemy) => this.fight?.state === 'waiting' && this.fight.boss === e;
 
   /**
-   * 頭目戰：主角走到 start 就開戰，鏡頭滑到場地鎖住、左邊封起來；頭目 HP 歸零就全部解除。
+   * 頭目戰：主角走到 start 就開戰，鏡頭滑到場地鎖住、左邊封起來；打倒頭目、演出播完就全部解除。
    * 還在場地外的敵人留在外面，不會被邊界拉進來
    */
   private tickFight() {
     const { fight } = this;
     const { arena } = this.map;
-    if (!fight || !arena || fight.state === 'over') return;
+    if (!fight || !arena || fight.state === 'over' || this.ko) return;
     const camera = this.cameras.main;
     if (fight.boss.logic.hp === 0) {
-      if (fight.state === 'on') {
-        this.bounds = { left: WALL, right: WORLD_WIDTH - WALL };
-        for (const { body } of [this.hero, ...this.enemies]) body.setBoundsRectangle();
-        camera.startFollow(this.hero, false, 0.15, 0);
-        playMusic(this, this.stageMusic);
-      }
-      fight.state = 'over';
+      if (!this.bossBeaten()) this.endFight();
     } else if (fight.state === 'waiting' && this.hero.x >= arena.start) {
       camera.stopFollow();
       camera.pan(arena.left + camera.width / 2, camera.midPoint.y, ARENA_PAN_MS, 'Sine.easeInOut', true);
@@ -631,6 +662,18 @@ export class Stage extends Phaser.Scene {
       const outside = rect(WALL, arena.left);
       for (const { body, x } of [this.hero, ...this.enemies]) body.setBoundsRectangle(x > this.bounds.left ? inside : outside);
     }
+  }
+
+  /** 頭目戰結束：開過戰的話，解除場地、鏡頭跟回主角、換回關卡的音樂 */
+  private endFight() {
+    const fight = this.fight!;
+    if (fight.state === 'on') {
+      this.bounds = { left: WALL, right: WORLD_WIDTH - WALL };
+      for (const { body } of [this.hero, ...this.enemies]) body.setBoundsRectangle();
+      this.cameras.main.startFollow(this.hero, false, 0.15, 0);
+      playMusic(this, this.stageMusic);
+    }
+    fight.state = 'over';
   }
 
   /** 裂空刃從目前的位置往 dir 能突進多遠：不能穿牆、可以穿過敵人，終點不壓在敵人的 body 上（異空柱不擋路，不算） */
@@ -661,9 +704,9 @@ export class Stage extends Phaser.Scene {
     this.scene.restart(entry);
   }
 
-  /** 這張地圖的敵人全部 HP 歸零就開門 */
+  /** 這張地圖的敵人全部 HP 歸零就開門；打倒頭目的演出播完才開 */
   isDoorOpen() {
-    return doorOpen(this.enemies.map((e) => e.logic.hp));
+    return !this.ko && !this.bossBeaten() && doorOpen(this.enemies.map((e) => e.logic.hp));
   }
 
   /** 門：關著是木門，開著是黑色的門洞，上面顯示「↑」 */
@@ -942,8 +985,9 @@ export class Stage extends Phaser.Scene {
     this.events.emit(SOUND_EVENT, key);
   }
 
-  /** 主角受到攻擊：真的受傷（不是無敵中、施放中）才播受傷音效。回傳有沒有受傷 */
+  /** 主角受到攻擊：真的受傷（不是無敵中、施放中、打倒頭目的演出中）才播受傷音效。回傳有沒有受傷 */
   private hurt(damage: number, dir: number): boolean {
+    if (this.ko) return false;
     const hurt = hurtHero(this.hero.logic, damage, dir);
     if (hurt) this.playEvent('hero_hurt');
     return hurt;

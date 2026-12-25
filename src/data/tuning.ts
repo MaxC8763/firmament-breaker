@@ -245,6 +245,9 @@ export const ARMOR_FX = { color: 0xffe45c, outlinePx: 3, flashMs: 150 };
 /** 長衝刺撞牆：畫面震動多久、幅度（畫面大小的幾倍） */
 export const WALL_SHAKE = { ms: 250, intensity: 0.006 };
 
+/** 打倒頭目的演出：全長 ms */
+export const KO = { ms: 3000 };
+
 /**
  * 森林怪物的一招：主角在水平 range 內（有 minRange 的還要比它遠）、距上次出招的開始滿 everyMs 才出；預備 windupMs → 攻擊 → 收招 recoverMs。
  * 有 firstMs 的，開戰後先等這麼久才會用。攻擊期間碰到主角造成 damage（取代一般的碰撞傷害），一次攻擊只打中一次。預備結束、攻擊開始的那一刻播 sfx

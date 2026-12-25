@@ -345,6 +345,12 @@ const dashing = (h: HeroLogic) => h.attack?.move === 'c_dash' && phaseOf(h) === 
 /** 必殺技施放中：主角無敵，敵人與敵方發射物靜止 */
 export const casting = (h: HeroLogic) => h.attack !== null && SUPERS.has(h.attack.move);
 
+/** 忘掉還沒用到的按鍵：預先輸入，和出招中記下來的下一招 */
+export function dropInputs(h: HeroLogic): void {
+  h.buffer.length = 0;
+  if (h.attack) Object.assign(h.attack, { queued: false, queuedSkill: null });
+}
+
 /** 被打：無敵中不受傷；否則扣血、打斷出招、硬直並往 dir 擊退，之後無敵；HP 歸零就死亡。回傳有沒有受傷 */
 export function hurtHero(h: HeroLogic, damage: number, dir: number): boolean {
   if (h.invincible || h.invulnTicks > 0 || h.state === HeroState.Dead || dashing(h) || casting(h)) return false;
