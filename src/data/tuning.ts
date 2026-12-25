@@ -42,7 +42,7 @@ export const HERO = {
   /** 滑行中按著反方向，減速快幾倍 */
   brakeTurnFactor: 6.5,
   /** 跑步、滑行中按反方向出 X：當下轉身，往原來方向的動能用這麼多倍的減速滑完 */
-  turnSlashBrakeFactor: 3,
+  turnSlashBrakeFactor: 3.5,
   /** X 連段在揮砍期間（預備＋判定）往前的距離，X2＋X3 合計一個地板方格；抵掉小兵每次受擊的擊退，X3 才打得到 */
   lunge: { x1: 0, x2: 80, x3: 160 },
   /** 空中揮砍期間往上帶的距離：像在空中往前游 */

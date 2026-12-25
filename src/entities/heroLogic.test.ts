@@ -2343,7 +2343,7 @@ describe('滑行中反方向出 X：立刻轉身，動能留著', () => {
     return { w, from, out };
   };
 
-  test.each([0, 1])('放開後 %i tick 按 ←＋X：那個 tick 就面向左出 X1，6 tick 內到判定格；往右滑 60～80 px 停住，放不放開 ← 都一樣', (slid) => {
+  test.each([0, 1])('放開後 %i tick 按 ←＋X：那個 tick 就面向左出 X1，6 tick 內到判定格；往右滑 50～70 px 停住，放不放開 ← 都一樣', (slid) => {
     for (const held of [['left'], []] as Button[][]) {
       const { w, from, out } = turnSlash(slid);
       expect(move(w)).toBe('x1');
@@ -2357,8 +2357,8 @@ describe('滑行中反方向出 X：立刻轉身，動能留著', () => {
       }
       expect(firstActive).toBeLessThanOrEqual(6);
       expect(move(w)).toBe('x1');
-      expect(w.x - from).toBeGreaterThanOrEqual(60);
-      expect(w.x - from).toBeLessThanOrEqual(80);
+      expect(w.x - from).toBeGreaterThanOrEqual(50);
+      expect(w.x - from).toBeLessThanOrEqual(70);
       const stopped = w.x;
       w.step(held);
       expect(w.x).toBe(stopped);
@@ -2404,13 +2404,15 @@ describe('滑行中反方向出 X：立刻轉身，動能留著', () => {
     expect(w.h.slideV).toBe(0);
   });
 
-  test('接 X2：往前踏和剩下的動能相加', () => {
-    const w = new World();
-    runRight(w);
-    w.step([], ['left', 'attack']);
+  test('接 X2 時動能還沒滑完：往前踏和剩下的動能相加', () => {
+    const { w } = turnSlash();
     w.step([], ['attack']);
     let out = w.step();
-    while (move(w) !== 'x2') out = w.step();
+    while (move(w) !== 'x2') {
+      // 平常在 X1 揮完時剛好滑完，這裡讓它多滑一點
+      w.h.slideV = Math.min(w.h.slideV, -200);
+      out = w.step();
+    }
     expect(w.h.facing).toBe(-1);
     expect(w.h.slideV).toBeLessThan(0);
     expect(out.vx).toBeCloseTo(-(HERO.lunge.x2 / 15) * TICK_HZ - w.h.slideV);
