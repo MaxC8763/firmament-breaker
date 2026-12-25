@@ -10,10 +10,10 @@ test.afterEach(shootFailure);
 const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
 /** 從大地圖進目前選到的那一關 */
 async function enter(page: Page, stage: string, done: string[] = []) {
-  await ready(page, '');
+  await ready(page, '?stage=map');
   if (done.length) {
     await page.evaluate((v) => localStorage.setItem('firmament-breaker:cleared', v), JSON.stringify(done));
-    await ready(page, '');
+    await ready(page, '?stage=map');
   }
   await page.keyboard.press('z');
   await until(page, `s.stage === '${stage}'`);
@@ -69,7 +69,7 @@ test('從網址進關卡、打過的關都不播', async ({ page }) => {
   expect((await state(page)).dialogue).toBeNull();
   await enter(page, 'forest-2', ['forest-1']);
   await page.keyboard.press('Escape');
-  await ready(page, '');
+  await ready(page, '?stage=map');
   await pressOnce(page, 'ArrowLeft', 's.worldMap.selected === 0');
   await page.keyboard.press('z');
   await until(page, "s.stage === 'forest-1' && s.tick > 10");
@@ -87,7 +87,7 @@ test('三關從頭走到尾：四段對話都播，史萊姆王在對話之後�
     await until(page, "s.hero.x === 3680 && s.hero.state === 'Idle'");
     await page.keyboard.press('ArrowUp');
   };
-  await ready(page, '');
+  await ready(page, '?stage=map');
   await page.keyboard.press('z');
   await until(page, "s.stage === 'forest-1'");
   await read(page, 'forest1', shot('forest1'));
