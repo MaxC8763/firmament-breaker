@@ -19,11 +19,11 @@ async function enter(page: Page, stage: string, done: string[] = []) {
   await until(page, `s.stage === '${stage}'`);
 }
 /** 一句一句看完：文字與表情照資料的順序。each＝每一句做的事 */
-async function read(page: Page, id: keyof typeof DIALOGUE, each = async (_face: string) => {}) {
+async function read(page: Page, id: keyof typeof DIALOGUE, each = async (_face: string) => {}, key = 'z') {
   for (const { text, face } of DIALOGUE[id]) {
     await until(page, `s.dialogue?.text === '${text}' && s.dialogue.face === '${face}'`);
     await each(face);
-    await page.keyboard.press('z');
+    await page.keyboard.press(key);
   }
   await until(page, 's.dialogue === null');
 }
@@ -39,7 +39,15 @@ test('進第一關先對話：關卡停住、音樂照播；Z 一句一句看完
   expect(await state(page)).toMatchObject({ paused: false, hero: { state: 'Idle', y: 900 } });
 });
 
-test('Esc 跳過整段：不會打開暫停選單，之後能正常操作；同一次開遊戲不重播', async ({ page }) => {
+test('對話中按 Enter 是下一句，按完最後一句不會打開暫停', async ({ page }) => {
+  await enter(page, 'forest-1');
+  await read(page, 'forest1', undefined, 'Enter');
+  await until(page, 's.tick > 20');
+  expect(await state(page)).toMatchObject({ paused: false, pauseMenu: null });
+  await pressOnce(page, 'Enter', 's.pauseMenu !== null');
+});
+
+test('Esc 跳過整段：不會打開暫停，之後能正常操作；同一次開遊戲不重播', async ({ page }) => {
   await enter(page, 'forest-1');
   await until(page, 's.dialogue !== null');
   // 對話中按的方向鍵與跳躍都不算
@@ -55,11 +63,11 @@ test('Esc 跳過整段：不會打開暫停選單，之後能正常操作；同�
   await game(page, 'placeHero(window.__game.getState().enemies[0].x)');
   await until(page, "s.hero.hp === 1000 && s.hero.x === 240 && s.tick > 5");
   expect((await state(page)).dialogue).toBeNull();
-  // 從關卡開頭重來
+  // 回到大地圖再進來
   await pressOnce(page, 'Escape', 's.paused');
   await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('z');
-  await until(page, '!s.paused && s.tick > 5');
+  await pressOnce(page, 'z', 's.worldMap');
+  await pressOnce(page, 'z', "s.stage === 'forest-1' && s.tick > 5");
   expect((await state(page)).dialogue).toBeNull();
 });
 

@@ -1,63 +1,91 @@
 import Phaser from 'phaser';
-import { levelStart } from '../data/maps';
+import { pausePages, type PausePage } from '../data/pausePages';
+import './pause.css';
 import { onKey, type Stage } from './Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
-const OPTIONS = ['繼續', '從關卡開頭重來', '回大地圖'];
+const OPTIONS = ['繼續遊戲', '回到大地圖'];
+/** 樣式用 1280×720 的座標，放大到遊戲的 1920×1080 */
+const SCALE = 1.5;
 
-// 暫停選單：疊在關卡場景上面；關卡場景停住，邏輯、物理、動畫都不前進
+const key = (k: string) => `<kbd${'←→↑↓'.includes(k) ? ' class="arrow"' : ''}>${k}</kbd>`;
+/** 空白隔開的一串按鍵；「或」「+」照字顯示 */
+const keys = (list: string) => list.split(' ').map((k) => (k === '或' || k === '+' ? `<em>${k}</em>` : key(k))).join('');
+const divs = (list: readonly string[], tag = 'div') => list.map((s) => `<${tag}>${s}</${tag}>`).join('');
+
+function content(page: PausePage) {
+  return page.controls
+    .map((c) => `<div class="row"><div>${keys(c.keys)}</div><b>${c.name}</b><span>${c.text}</span>${c.cost ? `<small>消耗 <bdi>${c.cost} MP</bdi></small>` : ''}</div>`)
+    .join('');
+}
+
+// 暫停畫面：疊在關卡場景上面的視窗，用 HTML 排版；關卡場景停住，邏輯、物理、動畫都不前進
 export class Pause extends Phaser.Scene {
-  private selected: number;
-  private options: Phaser.GameObjects.Text[];
+  private pages: PausePage[];
+  private page: number;
+  private option: number;
+  private box: HTMLElement;
 
   constructor() {
     super('Pause');
   }
 
   init() {
-    this.selected = 0;
+    this.pages = pausePages((this.scene.get('Stage') as Stage).entry);
+    this.page = this.option = 0;
   }
 
   create() {
-    const { width, height } = this.scale;
-    const text = (y: number, s: string, size: number) =>
-      this.add
-        .text(width / 2, y, s, { fontFamily: 'sans-serif', fontSize: `${size}px`, color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 8 })
-        .setOrigin(0.5);
-    this.add.graphics().fillStyle(0x000000, 0.55).fillRect(0, 0, width, height);
-    text(height / 2 - 220, '暫停', 96);
-    this.options = OPTIONS.map((s, i) => text(height / 2 - 60 + i * 90, s, 48));
-    this.highlight();
+    this.box = document.createElement('div');
+    this.box.className = 'pause';
+    this.box.innerHTML = `<article><h1>遊戲暫停</h1>
+      <nav>${key('←')}${divs(this.pages.map((p) => p.tab), 'span')}${key('→')}</nav>
+      <div class="content"></div>
+      <footer><span>${keys('← →')} 換頁</span><span>${keys('↑ ↓')} 選擇</span><span>${key('Z')} 確認</span><span>${key('X')} 或 ${key('ENTER')} 解除暫停</span></footer>
+      <div class="options">${divs(OPTIONS)}</div></article>`;
+    // 場景關閉時連同裡面的 HTML 一起拿掉
+    this.add.dom(0, 0, this.box).setOrigin(0).setScale(SCALE);
+    this.turn(0);
+    this.choose(0);
 
-    onKey(this, KEY.UP, () => this.move(-1));
-    onKey(this, KEY.DOWN, () => this.move(1));
-    onKey(this, KEY.Z, () => this.choose());
-    onKey(this, KEY.ENTER, () => this.choose());
-    onKey(this, KEY.ESC, () => this.resumeStage());
+    onKey(this, KEY.LEFT, () => this.turn(-1));
+    onKey(this, KEY.RIGHT, () => this.turn(1));
+    onKey(this, KEY.UP, () => this.choose(-1));
+    onKey(this, KEY.DOWN, () => this.choose(1));
+    onKey(this, KEY.Z, () => (this.option === 0 ? this.resumeStage() : this.toMap()));
+    for (const code of [KEY.X, KEY.ENTER, KEY.ESC]) onKey(this, code, () => this.resumeStage());
   }
 
-  private move(d: number) {
-    this.selected = (this.selected + d + OPTIONS.length) % OPTIONS.length;
-    this.highlight();
+  /** 往前或往後翻 d 頁，到底繞回另一頭 */
+  private turn(d: number) {
+    this.page = Phaser.Math.Wrap(this.page + d, 0, this.pages.length);
+    this.mark('nav span', this.page);
+    this.box.querySelector('.content')!.innerHTML = content(this.pages[this.page]);
   }
 
-  private highlight() {
-    this.options.forEach((t, i) => t.setColor(i === this.selected ? '#ffe14d' : '#ffffff').setText(i === this.selected ? `▶ ${OPTIONS[i]}` : OPTIONS[i]));
+  private choose(d: number) {
+    this.option = Phaser.Math.Wrap(this.option + d, 0, OPTIONS.length);
+    this.mark('.options div', this.option);
   }
 
-  private choose() {
-    if (this.selected === 0) this.resumeStage();
-    // 回大地圖：沒打完的不記進度
-    else if (this.selected === 2) {
-      this.scene.stop('Stage');
-      this.scene.start('WorldMap');
-    }
-    // 從關卡開頭重來：關掉選單、重開關卡場景（目前這一關的第 1 張、HP 全滿、MP 0）
-    else this.scene.start('Stage', levelStart((this.scene.get('Stage') as Stage).entry.stage));
+  /** 這一組裡只有第 at 個是選到的樣子 */
+  private mark(selector: string, at: number) {
+    this.box.querySelectorAll(selector).forEach((e, i) => e.classList.toggle('on', i === at));
+  }
+
+  /** 沒打完的不記進度 */
+  private toMap() {
+    this.scene.stop('Stage');
+    this.scene.start('WorldMap');
   }
 
   private resumeStage() {
     this.scene.resume('Stage');
     this.scene.stop();
+  }
+
+  /** 給開發模式讀：有哪些分頁、目前這一頁的文字、選到哪個選項 */
+  view() {
+    return { tabs: this.pages.map((p) => p.tab), tab: this.pages[this.page].tab, text: this.box.querySelector('.content')!.textContent!, option: OPTIONS[this.option] };
   }
 }

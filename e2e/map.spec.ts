@@ -77,13 +77,16 @@ test('打完第一關：過關的當下存檔，按 Z 回大地圖，第二關�
   await finish(page, 'forest-1');
   expect(await saved(page)).toBe('["forest-1"]');
   await shoot(page, { path: shotPath('stage-complete') });
+  // 關卡完成畫面不能暫停
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
   await page.keyboard.press('z');
   await until(page, `${nodes('cleared,open,locked')} && s.worldMap.selected === 1 && ${music('berry_trail')}`);
   await ready(page, '?stage=map');
   await until(page, `${nodes('cleared,open,locked')} && s.worldMap.selected === 1`);
 });
 
-test('暫停選單的「回大地圖」：不記進度，只剩大地圖的音樂；再進關卡，音樂與風聲正常', async ({ page }) => {
+test('暫停畫面的「回到大地圖」：不記進度，只剩大地圖的音樂；再進關卡，音樂與風聲正常', async ({ page }) => {
   await ready(page, '?stage=map');
   await enterForest(page);
   // 風聲還在吹的時候離開
@@ -91,8 +94,7 @@ test('暫停選單的「回大地圖」：不記進度，只剩大地圖的音�
   await page.keyboard.press('d');
   await until(page, "s.wind === 'playing'");
   await pressOnce(page, 'Escape', 's.paused');
-  for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowDown');
-  await shoot(page, { path: shotPath('pause-menu') });
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('z');
   await until(page, `${nodes('open,locked,locked')} && ${music('berry_trail')}`);
   expect(await saved(page)).toBeNull();

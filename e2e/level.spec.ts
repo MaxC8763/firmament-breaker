@@ -136,29 +136,6 @@ test('平台上的道具：站在底下碰不到，從底下跳起來、上半�
   expect((await state(page)).hero.hp).toBe(500 + ITEM.hp);
 });
 
-test('暫停選單：Esc 停住關卡、再按 Esc 繼續；選「從關卡開頭重來」回到第 1 張、HP 1000、MP 0', async ({ page }) => {
-  await page.keyboard.press('Escape');
-  await until(page, 's.paused');
-  const { tick } = await state(page);
-  await frames(page, 10);
-  expect((await state(page)).tick).toBe(tick);
-  await shoot(page, { path: shotPath('level-pause') });
-  await page.keyboard.press('Escape');
-  await until(page, `!s.paused && s.tick > ${tick}`);
-
-  // 到第 2 張、HP／MP 都不是關卡開頭的值，再從暫停選單回到關卡開頭
-  await game(page, 'enter(1, 400, 250)');
-  await until(page, 's.map === 1');
-  await page.keyboard.press('Escape');
-  await until(page, 's.paused');
-  await page.keyboard.press('ArrowDown');
-  await watchRestart(page);
-  await page.keyboard.press('z');
-  await untilRec(page, 'r.first');
-  expect((await rec(page)).first).toMatchObject({ map: 0, hp: 1000, mp: 0 });
-  expect((await state(page)).paused).toBe(false);
-});
-
 test('不動 10 秒進入打盹（頭上冒 Zzz），按 → 驚醒後往右走', async ({ page }) => {
   await until(page, "s.hero.anim === 'hero/doze'", 90_000);
   await shoot(page, { path: shotPath('level-doze') });

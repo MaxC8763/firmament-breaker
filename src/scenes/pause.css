@@ -1,0 +1,47 @@
+/* 暫停畫面：1280×720 的座標，由場景放大到整個遊戲畫面 */
+.pause { width: 1280px; height: 720px; background: #080f24a1; }
+.pause * { box-sizing: border-box; margin: 0; }
+.pause article {
+  --ink: #eff6ff; --gold: #ffde98; --line: #acccf32e;
+  position: absolute; left: 220px; top: 50%; width: 840px; transform: translateY(-50%); padding: 0 36px 10px;
+  color: var(--ink); background: radial-gradient(ellipse at top, #243f68, #101b35 77%);
+  border: 2px solid #ffe5a0; border-radius: 18px; outline: 1px solid #ba985b; outline-offset: -8px; box-shadow: 0 16px 30px #030a1b70;
+  font: bold 21px "Noto Sans CJK TC", "Microsoft JhengHei", sans-serif;
+}
+.pause h1, .pause h2 { font-family: "Noto Serif CJK TC", "Noto Serif TC", serif; font-weight: 900; }
+.pause h1 { display: flex; align-items: center; justify-content: center; gap: 19px; height: 68px; font-size: 31px; letter-spacing: 6px; color: var(--gold); }
+.pause h1::before, .pause h1::after {
+  content: '✦'; width: 157px; font-size: 25px; text-align: center; color: #aff7ff;
+  background: linear-gradient(90deg, transparent, #ffdc92 42%, transparent 44% 56%, #ffdc92 58%, transparent) center / 100% 1px no-repeat;
+}
+
+.pause nav { display: flex; align-items: center; justify-content: space-between; height: 52px; margin-bottom: 8px; border-bottom: 2px solid var(--line); }
+.pause nav span { width: 175px; font-size: 20px; line-height: 48px; letter-spacing: 2px; text-align: center; border-bottom: 3px solid transparent; opacity: .76; }
+.pause nav .on { color: var(--gold); border-color: #ffdb95; opacity: 1; }
+
+.pause kbd {
+  display: inline-grid; place-items: center; min-width: 31px; height: 26px; margin: 0 2px 3px; padding: 0 5px; vertical-align: middle;
+  font: bold 17px Arial; color: #123561; background: #daefff; border-radius: 6px; box-shadow: 0 2px #629bc9;
+}
+.pause kbd.arrow { font: 900 21px/1 "Noto Sans CJK TC", "Microsoft JhengHei", sans-serif; }
+.pause em { padding: 0 3px; font: 15px sans-serif; vertical-align: middle; }
+
+.pause .content { display: grid; align-content: center; height: 400px; }
+.pause .row { display: grid; align-items: center; grid-template-columns: 183px 146px 1fr auto; height: 40px; border-bottom: 1px solid var(--line); }
+.pause .row:nth-child(odd) { background: #8bb6ff09; }
+/* 移動、普通攻擊、必殺技三組之間的分隔線 */
+.pause .row:nth-child(5), .pause .row:nth-child(7) { border-bottom: 2px solid #83bae378; }
+.pause .row:last-child { border: none; }
+.pause .row div { text-align: center; }
+.pause .row b { padding-left: 14px; font-size: 19px; color: #b7e2ff; }
+.pause .row span { font-size: 18px; font-weight: 500; }
+.pause .row small { width: 110px; margin-right: 4px; font-size: 14px; font-weight: 500; line-height: 26px; text-align: center; color: #a7eaff; background: #559fe52b; border-radius: 6px; }
+.pause .row bdi { font: bold 16px Arial; }
+
+.pause footer { display: flex; align-items: center; gap: 13px; height: 95px; margin-top: 8px; font-size: 15px; white-space: nowrap; border-top: 1px solid var(--line); }
+.pause footer kbd { min-width: 25px; height: 23px; font-size: 14px; }
+.pause footer kbd.arrow { font-size: 18px; }
+.pause .options { position: absolute; right: 30px; bottom: 20px; width: 204px; padding-left: 13px; border-left: 1px solid var(--line); }
+.pause .options div { position: relative; font-size: 19px; line-height: 37px; letter-spacing: 2px; text-align: center; border-radius: 5px; }
+.pause .options .on { color: #102749; background: linear-gradient(110deg, #aff7ff, #72c6ff); }
+.pause .options .on::before { content: '✦'; position: absolute; left: 16px; }

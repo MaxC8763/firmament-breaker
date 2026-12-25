@@ -198,7 +198,7 @@ test('御劍術的劍還沒丟出去、暴風圈還在打時頭目倒下：劍�
   await canPlay(page);
 });
 
-test('演出中按 Esc：擊破的音效一起停、接著播；從暫停選單重來、回大地圖都不殘留', async ({ page }) => {
+test('演出中按 Esc：擊破的音效一起停、接著播；回到大地圖、再進關卡都不殘留', async ({ page }) => {
   const beat = async () => {
     await startFight(page, 'rabbit_chief');
     await game(page, 'setBossHp(0)');
@@ -211,14 +211,9 @@ test('演出中按 Esc：擊破的音效一起停、接著播；從暫停選單�
   expect((await state(page)).ko.t).toBeLessThan(t + 60);
   await pressOnce(page, 'Escape', "s.paused && s.koSound === 'paused'");
   await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('z');
-  await until(page, 's.map === 0 && !s.paused && s.ko === null && s.koSound === null && s.hud');
-
-  await beat();
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('z');
-  await until(page, 's.worldMap !== null && s.koSound === null');
+  await pressOnce(page, 'z', 's.worldMap && s.koSound === null');
+  await pressOnce(page, 'z', "s.stage === 'forest-1' && s.dialogue");
+  await pressOnce(page, 'Escape', 's.map === 0 && !s.paused && s.ko === null && s.koSound === null && s.hud');
 });
 
 /** 倒下的最後一張（融化是第 5 張）：擊破音效的第二次重擊對著它 */
@@ -307,15 +302,15 @@ test('慢動作中主角在空中：每一幀都往下一點，不會停住再�
   expect(speed).toEqual({ anims: 1, tweens: 1, physics: 60 });
 });
 
-test('慢動作的途中從暫停選單重來：下一場是正常速度', async ({ page }) => {
+test('慢動作的途中回到大地圖：再進關卡是正常速度', async ({ page }) => {
   await startFight(page, 'rabbit_chief');
   await game(page, 'setBossHp(0)');
   await until(page, 's.ko?.t > 30');
   expect((await state(page)).speed).toEqual({ anims: 1 / 6, tweens: 1 / 6, physics: 360 });
   await pressOnce(page, 'Escape', 's.paused');
   await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('z');
-  await until(page, 's.map === 0 && !s.paused && s.ko === null');
+  await pressOnce(page, 'z', 's.worldMap');
+  await pressOnce(page, 'z', "s.stage === 'forest-1' && s.map === 0 && !s.paused && s.ko === null");
   expect(await state(page)).toMatchObject({ speed: { anims: 1, tweens: 1, physics: 60 }, camera: { zoom: 1 }, koLines: null });
 });
 

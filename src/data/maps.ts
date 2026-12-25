@@ -342,7 +342,7 @@ export const ROUTE: readonly StageId[] = ['forest-1', 'forest-2', 'forest-3'];
 /** 開發模式的網址寫了不存在的關卡時進哪一關 */
 export const FIRST_STAGE: StageId = 'forest-1';
 
-/** 進入一張地圖時帶進來的值：換地圖、死亡重來、從關卡開頭重來都用它重開關卡場景 */
+/** 進入一張地圖時帶進來的值：換地圖、死亡重來、從頭玩一關都用它重開關卡場景 */
 export interface Entry {
   stage: StageId;
   map: number;
