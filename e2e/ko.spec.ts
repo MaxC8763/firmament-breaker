@@ -119,38 +119,81 @@ async function faceBoss(page: Page, boss: keyof typeof BOSSES) {
   await until(page, "s.hero.state === 'Idle'");
 }
 
+/** 一直按 key，出到 move 的那一刻把頭目的 HP 改成 hp：之後打到歸零，就是這一招（或它的劍氣）收尾的 */
+const until1st = (key: string, move: string, hp: number) => `if (s.hero.move === '${move}') hit(${hp}); else tap('${key}');`;
+
 /**
- * 一直按 key，出到 move 的那一刻把頭目的 HP 改成 hp，之後打到歸零就是這一招（或它的劍氣）收尾的。
- * 演到第 30 個 tick 時讀播過哪些擊破的音效：檔名 → 次數
+ * 每幀跑 play（tap＝按一下鍵、hit＝改頭目的 HP）到改了頭目的 HP 為止，再等演出播完。回傳：
+ * sounds＝播過的擊破音效與次數、fell＝第幾個 tick 開始倒下、left＝第 18 個 tick 之後畫面上還有幾個招式、cutin＝演出中有沒有 cut-in
  */
-async function finishWith(page: Page, key: string, move: string, hp: number) {
+async function finishWith(page: Page, play: string) {
   await game(page, 'oneTickPerFrame(true)');
   await watch(page, `
-    if (s.hero.move === '${move}' && !r.set) { r.set = true; window.__game.setBossHp(${hp}); }
-    const init = { key: '${key}', code: 'Key${key.toUpperCase()}', keyCode: ${key.toUpperCase().charCodeAt(0)} };
-    if (!r.set) for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, init));
-    if (s.ko?.t >= 30) r.sounds ??= Object.fromEntries(Object.entries(s.sounds).filter(([k]) => /^ko_|void_melt/.test(k)).map(([k, v]) => [k, v.length]));
+    const tap = (key) => {
+      for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { key, code: 'Key' + key.toUpperCase(), keyCode: key.toUpperCase().charCodeAt(0) }));
+    };
+    const hit = (hp) => { r.set = true; window.__game.setBossHp(hp); };
+    if (!r.set) { ${play} }
+    if (s.ko) {
+      const boss = s.enemies.find((e) => ['rabbit_chief', 'void_rabbit', 'slime_king'].includes(e.kind));
+      if (!boss || boss.frame.includes('/death')) r.fell ??= s.ko.t;
+      if (s.ko.t > 18) r.left = Math.max(r.left ?? 0, s.ko.shots + s.waves.length + s.storms.length + s.beams.length + (s.sword ? 1 : 0));
+      r.cutin = r.cutin || s.cutinView.visible;
+      r.sounds = Object.fromEntries(Object.entries(s.sounds).filter(([k]) => /^ko_|void_melt/.test(k)).map(([k, v]) => [k, v.length]));
+    } else if (r.sounds) r.done = true;
   `);
-  await untilRec(page, 'r.sounds');
-  return (await rec(page)).sounds;
+  await untilRec(page, 'r.done');
+  const { sounds, fell, left, cutin } = await rec(page);
+  await game(page, 'oneTickPerFrame(false)');
+  return { sounds, fell, left, cutin };
 }
 
-/** 收尾的招式：名稱、頭目、按哪個鍵、哪一招、那時頭目剩多少 HP（斬擊 40、劍氣一段 10）、音效 */
+/** 演出之後照常操作：走、出招、跳 */
+async function canPlay(page: Page) {
+  await until(page, "s.hero.state === 'Idle' && s.hero.move === null");
+  await page.keyboard.down('ArrowLeft');
+  await until(page, "s.hero.state === 'Walk'");
+  await page.keyboard.up('ArrowLeft');
+  await pressOnce(page, 'x', "s.hero.move === 'x1'");
+  await until(page, 's.hero.move === null');
+  await pressOnce(page, 'z', "s.hero.state === 'Air'");
+}
+
+/** 收尾的招式：名稱、頭目、怎麼打、音效 */
 const FINISHERS = [
-  ['X1', 'rabbit_chief', 'x', 'x1', 1, 'ko_blade'],
-  ['X2', 'rabbit_chief', 'x', 'x2', 1, 'ko_blade'],
-  ['X3 的劍擊', 'rabbit_chief', 'x', 'x3', 1, 'ko_blade'],
-  ['X3 的劍氣', 'rabbit_chief', 'x', 'x3', 45, 'ko_creature'],
-  ['裂空刃', 'rabbit_chief', 'c', 'c_dash', 1, 'ko_blade'],
-  ['X1', 'void_rabbit', 'x', 'x1', 1, 'ko_void'],
-  ['X1', 'slime_king', 'x', 'x1', 1, 'ko_void'],
+  ['X1', 'rabbit_chief', until1st('x', 'x1', 1), 'ko_blade'],
+  ['X2', 'rabbit_chief', until1st('x', 'x2', 1), 'ko_blade'],
+  ['X3 的劍擊', 'rabbit_chief', until1st('x', 'x3', 1), 'ko_blade'],
+  ['X3 的劍氣', 'rabbit_chief', until1st('x', 'x3', 45), 'ko_creature'],
+  ['裂空刃', 'rabbit_chief', until1st('c', 'c_dash', 1), 'ko_blade'],
+  ['爆破疾風斬的斬擊', 'rabbit_chief', until1st('a', 'a_slash', 1), 'ko_creature'],
+  ['爆破疾風斬的劍氣', 'rabbit_chief', until1st('a', 'a_slash', 100), 'ko_creature'],
+  ['旋風刀的斬擊', 'rabbit_chief', until1st('d', 'd_slash', 1), 'ko_creature'],
+  ['暴風圈', 'rabbit_chief', until1st('d', 'd_slash', 45), 'ko_creature'],
+  ['御劍術', 'rabbit_chief', until1st('s', 's_throw', 1), 'ko_blade'],
+  ['空中的爆破疾風斬', 'rabbit_chief', "if (s.hero.move === 'a_slash') hit(1); else tap(s.hero.state === 'Air' && s.hero.y < s.groundY - 60 ? 'a' : 'z');", 'ko_creature'],
+  ['爆破疾風斬 cut-in 途中的暴風圈', 'rabbit_chief', "if (s.cutinView.visible) hit(1); else tap(!s.storms.length ? 'd' : s.hero.mp < 300 ? '1' : 'a');", 'ko_creature'],
+  ['X1', 'void_rabbit', until1st('x', 'x1', 1), 'ko_void'],
+  ['X1', 'slime_king', until1st('x', 'x1', 1), 'ko_void'],
 ] as const;
-for (const [name, boss, key, move, hp, sound] of FINISHERS) {
-  test(`用 ${name} 打倒 ${boss}：播一次 ${sound}`, async ({ page }) => {
+for (const [name, boss, play, sound] of FINISHERS) {
+  test(`用${name}打倒 ${boss}：播一次 ${sound}，馬上倒下、招式收掉，之後照常操作`, async ({ page }) => {
     await faceBoss(page, boss);
-    expect(await finishWith(page, key, move, hp)).toEqual({ [sound]: 1 });
+    const r = await finishWith(page, play);
+    expect(r).toMatchObject({ sounds: { [sound]: 1 }, left: 0, cutin: false });
+    expect(Object.keys(r.sounds)).toEqual([sound]);
+    expect(r.fell).toBeLessThanOrEqual(6);
+    await canPlay(page);
   });
 }
+
+test('御劍術的劍還沒丟出去、暴風圈還在打時頭目倒下：劍不會再丟，之後照常操作', async ({ page }) => {
+  await faceBoss(page, 'rabbit_chief');
+  const r = await finishWith(page, "if (s.hero.move === 's_throw' && !s.sword) hit(0); else tap(s.storms.length ? 's' : 'd');");
+  expect(r).toMatchObject({ sounds: { ko_creature: 1 }, left: 0 });
+  expect(r.fell).toBeLessThanOrEqual(6);
+  await canPlay(page);
+});
 
 test('演出中按 Esc：擊破的音效一起停、接著播；從暫停選單重來、回大地圖都不殘留', async ({ page }) => {
   const beat = async () => {

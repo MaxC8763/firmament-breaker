@@ -6,7 +6,7 @@ import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup } from '../data/manifest';
 import { DASH, ENEMIES, GRAVITY, HERO, SFX_MIX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, X_SPACING, ticks } from '../data/tuning';
 import { frameOf, type Button } from '../input/input';
-import { activeFrame, casting, cutinProgress, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, swingSoundDue, tickHero, type HeroLogic, type HeroMoves } from './heroLogic';
+import { activeFrame, casting, cutinProgress, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, skipToRecovery, swingSoundDue, tickHero, type HeroLogic, type HeroMoves } from './heroLogic';
 
 // 和佔位圖同樣的格數；測試只依賴這份，不讀美術檔
 const group = (frames: ArtGroup['frames']): ArtGroup => ({ canvas: [768, 512], fps: 12, loop: false, frames });
@@ -1691,6 +1691,75 @@ describe('揮劍音效的時機', () => {
     for (let i = 0; i < 60; i++) {
       expect(swingSoundDue(w.h)).toBe(false);
       w.step();
+    }
+  });
+});
+
+describe('施放中的必殺技直接進收招', () => {
+  /** 發動必殺技、跑 n 個 tick 之後跳到收招：回傳跳過去那一刻的格，和之後放出去的攻擊、還要幾個 tick 才做完 */
+  function skipAt(key: 'superA' | 'superS' | 'superD', n: number, air = false) {
+    const w = new World();
+    w.h.mp = 300;
+    if (air) {
+      w.step(['jump'], ['jump']);
+      for (let i = 0; i < 10; i++) w.step(['jump']);
+    }
+    w.step([], [key]);
+    for (let i = 0; i < n; i++) w.step();
+    expect(casting(w.h)).toBe(true);
+    skipToRecovery(w.h);
+    w.swordHome = true;
+    const { frame } = heroView(w.h);
+    const cutin = cutinProgress(w.h);
+    let left = 0;
+    let spawned = false;
+    for (; casting(w.h) && left < 200; left++) {
+      const out = w.step();
+      spawned ||= !!(out.spawnBeam || out.throwSword || out.spawnStorm || out.spawnWave);
+    }
+    return { w, frame, cutin, left, spawned };
+  }
+
+  test('爆破疾風斬：cut-in 收掉，不論做到哪都剩收招的長度，不再放長條劍氣', () => {
+    for (const n of [2, 30, 65, 75, 100]) {
+      expect(skipAt('superA', n), `${n}`).toMatchObject({ frame: 'a_slash_04', cutin: null, left: A.recovery, spawned: false });
+    }
+  });
+
+  test('御劍術：擲劍前、操控中都直接顯示接住格，不再丟飛劍', () => {
+    for (const n of [2, S.throw + 20]) expect(skipAt('superS', n), `${n}`).toMatchObject({ frame: 's_catch_02', left: S.catch, spawned: false });
+  });
+
+  test('旋風刀：預備、判定中都不再生成暴風圈', () => {
+    for (const n of [2, 8]) expect(skipAt('superD', n), `${n}`).toMatchObject({ frame: 'd_slash_03', left: D.recovery, spawned: false });
+  });
+
+  test('空中施放：收招做完就下落、落地後能再出招', () => {
+    const { w } = skipAt('superA', 30, true);
+    expect(w.h.state).toBe(HeroState.Air);
+    for (let i = 0; i < 60; i++) w.step();
+    expect(w.h.state).toBe(HeroState.Idle);
+    w.step([], ['attack']);
+    expect(w.h.attack?.move).toBe('x1');
+  });
+
+  test('已經在收招就照原本的做完；X、C 不受影響', () => {
+    const w = new World();
+    w.h.mp = 300;
+    w.step([], ['superD']);
+    for (let i = 0; i < D.startup + D.active + 4; i++) w.step();
+    const before = w.h.attack!.t;
+    skipToRecovery(w.h);
+    expect(w.h.attack!.t).toBe(before);
+
+    for (const key of ['attack', 'dash'] as const) {
+      const x = new World();
+      x.h.mp = 300;
+      x.step([], [key]);
+      x.step();
+      const { move, t } = x.h.attack!;
+      skipToRecovery(x.h);
+      expect(x.h.attack).toMatchObject({ move, t });
     }
   });
 });

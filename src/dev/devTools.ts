@@ -158,8 +158,8 @@ export interface GameState {
   frozen: boolean;
   /** 頭目戰：狀態、血條上的名字（沒有血條是空字串）、目前左右能走到哪 */
   fight: { state: string; name: string } | null;
-  /** 打倒頭目的演出：過了幾個 tick（1/60 秒）；沒有在演是 null */
-  ko: { t: number } | null;
+  /** 打倒頭目的演出：過了幾個 tick（1/60 秒）、還有幾個淡出中的招式；沒有在演是 null */
+  ko: { t: number; shots: number } | null;
   /** 打倒頭目的音效，看法同暴風圈的風聲 */
   koSound: 'playing' | 'paused' | null;
   /** HUD 有沒有顯示 */
@@ -509,7 +509,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         contactHits: scene.contactHits,
         frozen: scene.frozen,
         fight: scene.fight && { state: scene.fight.state, name: scene.bossName.text },
-        ko: scene.ko && { t: scene.ko.t },
+        ko: scene.ko && { t: scene.ko.t, shots: scene.ko.shots.length },
         koSound: koSound(scene),
         hud: scene.hud.visible,
         bounds: scene.bounds,

@@ -11,6 +11,15 @@ describe('打倒頭目的演出', () => {
     expect(koAt(180).over).toBe(true);
   });
 
+  test('場上的招式 0.3 秒淡出', () => {
+    expect(ticks(KO.fadeMs)).toBe(18);
+    expect(koAt(0).shots).toBe(1);
+    expect(koAt(9).shots).toBeCloseTo(0.5);
+    expect(koAt(17).shots).toBeGreaterThan(0);
+    expect(koAt(18).shots).toBe(0);
+    expect(koAt(100).shots).toBe(0);
+  });
+
   const SLASHES: Move[] = ['x1', 'x2', 'x3', 'c_dash', 's_throw', 's_control', 's_catch'];
   const AURAS: Move[] = ['a_slash', 'd_slash'];
 

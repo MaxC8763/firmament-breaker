@@ -20,7 +20,7 @@ import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/
 import { isForest, openingCool, spitBall } from '../entities/forestLogic';
 import { isPillar, maySpawn, spawnKinds } from '../entities/pillarLogic';
 import { Hero } from '../entities/Hero';
-import { activeFrame, casting, cutinProgress, dropInputs, eatItem, HeroState, hurtHero, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
+import { activeFrame, casting, cutinProgress, dropInputs, eatItem, HeroState, hurtHero, skipToRecovery, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
 import { noButtons, type Button, type InputFrame } from '../input/input';
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
@@ -264,8 +264,8 @@ export class Stage extends Phaser.Scene {
   /** 這張地圖的頭目戰：waiting＝主角還沒走進場地，頭目不行動也打不到；沒有頭目的地圖是 null */
   fight: { boss: Enemy; state: 'waiting' | 'on' | 'over' } | null;
   bossName: Phaser.GameObjects.Text;
-  /** 打倒頭目的演出：t＝過了幾個 tick（1/60 秒）；沒有在演是 null。演完才解除場地、開門 */
-  ko: { t: number } | null;
+  /** 打倒頭目的演出：t＝過了幾個 tick（1/60 秒），shots＝淡出中的招式；沒有在演是 null。演完才解除場地、開門 */
+  ko: { t: number; shots: { setAlpha(alpha: number): unknown; destroy(): void }[] } | null;
   /** 打倒頭目的那一下是哪一招揮劍打的；劍氣、暴風圈這類是 null */
   private finisher: Move | null;
   private keys: Record<Button, Phaser.Input.Keyboard.Key>;
@@ -535,8 +535,8 @@ export class Stage extends Phaser.Scene {
     }
     if (this.hero.logic.attack?.move === 'c_dash' && this.hero.logic.attack.t === 0) this.sfx('dash');
     if (swingSoundDue(this.hero.logic)) this.playEvent('swing');
-    // 必殺技施放中：敵人的邏輯、動畫與敵方發射物都停住
-    this.frozen = casting(this.hero.logic);
+    // 必殺技施放中：敵人的邏輯、動畫與敵方發射物都停住（打倒頭目的演出中不停，頭目才倒得下去）
+    this.frozen = !this.ko && casting(this.hero.logic);
     this.tickFight();
     const heroBox = this.heroHurtbox();
     const spawns: [Enemy, number][] = [];
@@ -555,13 +555,16 @@ export class Stage extends Phaser.Scene {
     this.physics.world.singleStep();
     // 腳底掉過平台的下緣，那個平台的上緣已經離得夠遠，物理不會再把主角推回上面
     if (this.dropY !== null && this.hero.body.bottom > this.dropY + PLATFORM_THICKNESS) this.dropY = null;
-    if (out.spawnWave) this.spawnWave();
-    if (out.spawnStorm) this.spawnStorm();
-    if (out.spawnBeam) this.spawnBeam();
-    if (out.throwSword) this.throwSword();
+    // 打倒頭目的演出中：做到一半的招式只剩動作，不再打人、不再生成劍氣
+    if (!this.ko) {
+      if (out.spawnWave) this.spawnWave();
+      if (out.spawnStorm) this.spawnStorm();
+      if (out.spawnBeam) this.spawnBeam();
+      if (out.throwSword) this.throwSword();
+    }
     for (const e of shooters) this.spawnBullet(e);
     this.moveWaves();
-    this.resolveHits();
+    if (!this.ko) this.resolveHits();
     this.tickStorms();
     this.tickWind();
     this.tickBeams();
@@ -595,10 +598,24 @@ export class Stage extends Phaser.Scene {
     return this.fight?.state === 'on' && this.fight.boss.logic.hp === 0 && this.hero.logic.hp > 0;
   }
 
-  /** 打倒頭目的那個 tick 結尾：音樂停、播擊破的音效、HUD 收起來。演出中主角不會受傷、不接受操作 */
+  /**
+   * 打倒頭目的那個 tick 結尾：音樂停、播擊破的音效、HUD 收起來。演出中主角不會受傷、不接受操作。
+   * 打過頭目的攻擊全部在這裡結束（圖留著淡出），頭目不用等它們，下一個 tick 就倒下
+   */
   private startKo() {
-    this.ko = { t: 0 };
+    const { waves, storms, beams, sword, slash } = this;
+    for (const a of [...waves, ...storms, ...beams, sword, slash]) if (a) a.attack.ended = true;
+    this.ko = { t: 0, shots: [...waves.map((w) => w.sprite), ...storms.map((s) => s.sprite), ...beams.map((b) => b.view), ...(sword ? [sword.sprite] : [])] };
+    this.waves = [];
+    this.storms = [];
+    this.beams = [];
+    this.sword = null;
+    this.slash = null;
+    for (const key of STAGE_SOUNDS) this.sound.removeByKey(key);
+    this.wind = null;
+    this.fadingWinds = [];
     this.hitstop = 0;
+    skipToRecovery(this.hero.logic);
     dropInputs(this.hero.logic);
     playMusic(this, undefined);
     this.playKey(koSfx(FOREST[this.fight!.boss.logic.kind as ForestKind].nature, this.finisher), KO.gain);
@@ -607,9 +624,11 @@ export class Stage extends Phaser.Scene {
 
   /** 演出的一個 tick；演完才解除場地、換回關卡的音樂，把操作還給玩家（演出中按的鍵不算） */
   private tickKo(ko: NonNullable<Stage['ko']>) {
-    ko.t++;
+    const { over, shots } = koAt(++ko.t);
+    for (const s of ko.shots) shots > 0 ? s.setAlpha(shots) : s.destroy();
+    if (shots === 0) ko.shots = [];
     this.tick({ held: noButtons(), pressed: noButtons() });
-    if (!koAt(ko.t).over) return;
+    if (!over) return;
     this.ko = null;
     this.pressed = noButtons();
     this.showHud(true);
