@@ -787,7 +787,8 @@ export class Stage extends Phaser.Scene {
   }
 
   /**
-   * X 出招期間的周遭：主角的 hurtbox；會擋主角的敵人（待死亡的不會再造成碰撞傷害、融化成一灘的與異空柱不擋路，都不算；硬直中的照算），速度是上一個 tick 交給物理的；
+   * X 出招期間的周遭：主角的 hurtbox；會擋主角的敵人（待死亡的不會再造成碰撞傷害、融化成一灘的不擋路，都不算；硬直中的照算。
+   * 異空柱碰到不受傷，但也算：不然往前的位移會穿過柱子，後面幾下全部揮空），速度是上一個 tick 交給物理的；
    * 往後最多能退多少（世界邊界，站著時再看腳下的平台）
    */
   private xSpace(): XSpace {
@@ -795,7 +796,7 @@ export class Stage extends Phaser.Scene {
     const footY = hero.body.blocked.down ? hero.body.bottom : null;
     return {
       hero: this.heroHurtbox(),
-      enemies: this.enemies.filter((e) => !e.logic.dying && e.hittable && !isPillar(e.logic)).map((e) => ({ id: e.id, box: e.hurtbox(), vx: e.body.velocity.x })),
+      enemies: this.enemies.filter((e) => !e.logic.dying && e.hittable).map((e) => ({ id: e.id, box: e.hurtbox(), vx: e.body.velocity.x })),
       backRoom: backRoom({ x: hero.x, facing: hero.logic.facing, footY, body: hitboxes.body }, this.bounds, this.map.platforms),
     };
   }
