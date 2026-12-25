@@ -13,7 +13,6 @@ import { cutinProgress, heroView, HeroState, phaseOf, type Attack, type XMoveSta
 import type { Dialogue } from '../scenes/Dialogue';
 import { CREDITS_KEY } from '../scenes/Pause';
 import { CUTIN_TEXTURE, FLASH_FRAME, HIT_EVENT, MELT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
-import type { WorldMap } from '../scenes/WorldMap';
 import { installStageSelect, STAGE_SELECT_KEY } from './StageSelect';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
@@ -167,14 +166,14 @@ export interface GameState {
   worldMap: null;
 }
 
-/** 在大地圖時的 getState()：每個點的狀態、游標在第幾個、下面那一行字 */
-export interface MapState {
-  worldMap: { nodes: string[]; selected: number; label: string };
-  music: GameState['music'];
+/** 關卡以外的場景自己的狀態：大地圖每個點的狀態、游標在第幾個、下面那一行字；標題是不是正在淡出 */
+export interface SceneView {
+  worldMap?: { nodes: string[]; selected: number; label: string };
+  title?: { leaving: boolean };
 }
 
 interface Tools {
-  getState(): GameState | MapState;
+  getState(): GameState | (SceneView & Pick<GameState, 'music'>);
   /** 暫停與繼續關卡場景（畫面照樣算繪）：瀏覽器測試用來定格截圖 */
   pause(): void;
   resume(): void;
@@ -200,7 +199,7 @@ interface Tools {
 
 declare global {
   interface Window {
-    /** 大地圖只有這兩個 */
+    /** 關卡以外的場景只有這兩個 */
     __game?: Tools | Pick<Tools, 'getState' | 'render'>;
   }
 }
@@ -225,9 +224,10 @@ const renderSwitch = (game: Phaser.Game) => (on: boolean) => {
   game.loop.callback = on ? game.step.bind(game) : skip;
 };
 
-export function installMapTools(scene: WorldMap) {
+/** 關卡以外的場景：view 是這個場景自己的狀態 */
+export function installSceneTools(scene: Phaser.Scene, view: () => SceneView) {
   window.__game = {
-    getState: () => ({ worldMap: { nodes: [...scene.nodes], selected: scene.selected, label: scene.label.text }, music: musicState(scene) }),
+    getState: () => ({ ...view(), music: musicState(scene) }),
     render: renderSwitch(scene.game),
   };
 }

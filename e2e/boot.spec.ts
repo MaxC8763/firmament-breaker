@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { shotPath } from './env';
 
-test('遊戲開機先到大地圖，沒有 console error', async ({ page }) => {
+test('遊戲開機先到標題，沒有 console error', async ({ page }) => {
   const errors: string[] = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.message));
@@ -9,7 +9,7 @@ test('遊戲開機先到大地圖，沒有 console error', async ({ page }) => {
   await page.goto('/');
   await page.waitForFunction(() => document.body.dataset.game === 'ready');
   const state = await page.evaluate(() => (window as any).__game.getState());
-  expect(state.worldMap.nodes).toHaveLength(3);
+  expect(state.title).toEqual({ leaving: false });
   expect(errors).toEqual([]);
 });
 
