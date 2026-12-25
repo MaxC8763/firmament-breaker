@@ -51,7 +51,8 @@ const forest = `s.stage === 'forest-1' && s.map === 0 && s.dialogue?.text === '$
 
 test('全新開始：標題之後播開場，音樂不斷；看完直接進第一關，從第一句對話開始', async ({ page }) => {
   await open(page);
-  await page.keyboard.press('z');
+  // 連按兩下也不會跳掉開場的第一句
+  for (let i = 0; i < 2; i++) await page.keyboard.press('z');
   await readOpening(page, async (image, n) => {
     expect(Object.keys((await state(page)).music)).toEqual(['gemlight']);
     if (n !== 1) return;
