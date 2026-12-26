@@ -84,8 +84,8 @@ describe('地圖資料', () => {
         items: [['mp', 1080, 200], ['hp', 2640, 200]],
       },
       {
-        platforms: [[600, 200, 240], [1200, 200, 480], [1680, 400, 480], [2640, 200, 240], [2880, 400, 240]],
-        enemies: ['poison_slime 1400', 'void_pillar 1900', 'horned_rabbit 2300 擬體', 'big_slime 2800', 'void_pillar 3200'],
+        platforms: [[1200, 200, 480], [1680, 400, 480], [2640, 200, 240], [2880, 400, 240]],
+        enemies: ['poison_slime 2300', 'void_pillar 1900', 'horned_rabbit 1400 擬體', 'big_slime 2800', 'void_pillar 3200'],
         items: [['hp', 1800, 400], ['mp', 3000, 400]],
       },
       {

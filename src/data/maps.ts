@@ -245,16 +245,16 @@ const FOREST_2: MapData[] = [
   // 第 2 張：柱子前面有遠程和霸體擋著
   {
     platforms: [
-      { x: 600, top: LOW, w: 240 },
       { x: 1200, top: LOW, w: 480 },
       { x: 1680, top: HIGH, w: 480 },
       { x: 2640, top: LOW, w: 240 },
       { x: 2880, top: HIGH, w: 240 },
     ],
     enemies: [
-      { kind: 'poison_slime', x: 1400 },
+      // 柱子生怪的種類照這裡的先後：先毒液史萊姆、再角兔
+      { kind: 'poison_slime', x: 2300 },
       { kind: 'void_pillar', x: 1900 },
-      { kind: 'horned_rabbit', x: 2300, mimic: true },
+      { kind: 'horned_rabbit', x: 1400, mimic: true },
       { kind: 'big_slime', x: 2800 },
       { kind: 'void_pillar', x: 3200 },
     ],
