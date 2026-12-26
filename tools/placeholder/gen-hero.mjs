@@ -376,6 +376,8 @@ const ACTIONS = {
     F(6, { eyes: 'ko', mouth: 'o', fall: -90, armF: 150, armB: 170, sword: 160, legF: 10, legB: 0 }),
   ]),
 };
+// 滑行中出的 X1：時間照 x1，只有腿跨開
+ACTIONS.run_x1 = { ...ACTIONS.x1, frames: ACTIONS.x1.frames.map((f) => ({ ...f, pose: { ...f.pose, legF: 28, legB: -28, smear: null } })) };
 
 // ---------------- 雜兵 A 小兵（側面、面向右；座標原點＝腳底 pivot，+x 前方、+y 向下） ----------------
 const GRUNT = { w: 256, h: 256, px: 128, py: 236 };

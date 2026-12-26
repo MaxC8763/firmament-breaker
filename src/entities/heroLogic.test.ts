@@ -2058,6 +2058,90 @@ const WITH_AIR: HeroMoves = {
   ),
 };
 
+/** 滑步版的 X1：照 x1 的格，檔名前面加 run_ */
+const WITH_RUN: HeroMoves = {
+  ...WITH_AIR,
+  'hero/run_x1': { ...MOVES['hero/x1'], frames: MOVES['hero/x1'].frames?.map((f) => ({ ...f, file: `run_${f.file}` })) },
+};
+
+/** 往右跑起來 */
+function running(moves: HeroMoves) {
+  const w = new World(moves);
+  w.step(['right'], ['right']);
+  w.step();
+  w.step(['right'], ['right']);
+  for (let i = 0; i < 20; i++) w.step(['right']);
+  expect(w.h.state).toBe(HeroState.Run);
+  return w;
+}
+
+/** 照著做到招式結束，回傳顯示過的圖 */
+function shownFrames(w: World, held: Button[] = []) {
+  const seen = new Set<string>();
+  for (; w.h.state === HeroState.Attack; w.step(held)) {
+    const v = heroView(w.h);
+    seen.add(`${v.anim}/${v.frame}`);
+  }
+  return [...seen];
+}
+
+describe('滑行中的 X1 用滑步的圖', () => {
+  const RUN_X1 = [0, 1, 2, 3].map((i) => `hero/run_x1/run_x1_0${i}`);
+  const STAND_X1 = [0, 1, 2, 3].map((i) => `hero/x1/x1_0${i}`);
+
+  test('跑步中直接按、放開後滑行中按、按反方向轉身砍，都用滑步的圖', () => {
+    for (const [slid, held] of [[0, ['right']], [0, []], [10, []], [0, ['left']], [10, ['left']]] as [number, Button[]][]) {
+      const w = running(WITH_RUN);
+      for (let i = 0; i < slid; i++) w.step();
+      w.step(held, ['attack']);
+      expect(shownFrames(w, held)).toEqual(RUN_X1);
+    }
+  });
+
+  test('滑到一半被敵人擋住停下，這一招還是用同一組圖', () => {
+    const w = running(WITH_RUN);
+    const left = w.x + 150;
+    w.enemies = [{ id: 'e', box: { left, right: left + 100, top: -100, bottom: 0 }, vx: 0 }];
+    w.step(['right'], ['attack']);
+    expect(shownFrames(w)).toEqual(RUN_X1);
+    expect(w.h.slideV).toBe(0);
+  });
+
+  test('站著、走路出的 X1 用站姿的圖；沒有滑步的圖也用站姿的', () => {
+    const stand = new World(WITH_RUN);
+    stand.step([], ['attack']);
+    expect(shownFrames(stand)).toEqual(STAND_X1);
+    const walk = new World(WITH_RUN);
+    for (let i = 0; i < 20; i++) walk.step(['right'], i ? [] : ['right']);
+    walk.step(['right'], ['attack']);
+    expect(shownFrames(walk)).toEqual(STAND_X1);
+    const noArt = running(WITH_AIR);
+    noArt.step([], ['attack']);
+    expect(shownFrames(noArt)).toEqual(STAND_X1);
+  });
+
+  test('跑跳後在空中出的 X1 用空中的圖', () => {
+    const w = running(WITH_RUN);
+    w.step(['right', 'jump'], ['jump']);
+    for (let i = 0; i < 5; i++) w.step(['right', 'jump']);
+    w.step(['right', 'jump'], ['attack']);
+    expect(heroView(w.h)).toEqual({ anim: 'hero/x1_air', frame: 'x1_air_00' });
+  });
+
+  test('有沒有滑步的圖，每個 tick 的動作、判定格、速度與位置都一樣', () => {
+    const run = (moves: HeroMoves, held: Button[]) => {
+      const w = running(moves);
+      const log: unknown[] = [];
+      for (let i = 0; i < 90; i++) {
+        w.step(held, i === 0 || i === 12 ? ['attack'] : []);
+        log.push([w.h.state, w.h.attack?.move, activeFrame(w.h), w.h.slideV, w.x, w.y]);
+      }
+      return log;
+    };
+    for (const held of [['right'], [], ['left']] as Button[][]) expect(run(WITH_RUN, held)).toEqual(run(WITH_AIR, held));
+  });
+});
+
 /** 跳起來、上升中出 X1 */
 function jumpAndSlash(moves: HeroMoves) {
   const w = new World(moves);

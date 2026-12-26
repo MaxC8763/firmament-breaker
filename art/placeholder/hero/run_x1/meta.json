@@ -1,0 +1,39 @@
+{
+  "canvas": [
+    768,
+    512
+  ],
+  "pivot": [
+    384,
+    492
+  ],
+  "scale": 2,
+  "fps": 60,
+  "loop": false,
+  "frames": [
+    {
+      "file": "run_x1_00",
+      "hold": 5,
+      "grounded": true,
+      "phase": "startup"
+    },
+    {
+      "file": "run_x1_01",
+      "hold": 3,
+      "grounded": true,
+      "phase": "active"
+    },
+    {
+      "file": "run_x1_02",
+      "hold": 7,
+      "grounded": true,
+      "phase": "active"
+    },
+    {
+      "file": "run_x1_03",
+      "hold": 10,
+      "grounded": true,
+      "phase": "recovery"
+    }
+  ]
+}

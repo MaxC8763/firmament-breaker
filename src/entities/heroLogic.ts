@@ -73,6 +73,8 @@ export interface Attack {
   move: Move;
   /** 在空中出的招：揮砍期間飄浮往前、收招期間下落 */
   air: boolean;
+  /** 出招時身上帶著滑行的速度：整招用滑步的圖 */
+  sliding: boolean;
   /** 出招後經過的 tick；照 meta 的 hold 換算成第幾格 */
   t: number;
   /** 已經按了 X，判定結束就接下一招 */
@@ -564,7 +566,7 @@ function slide(h: HeroLogic) {
 function startAttack(h: HeroLogic, move: Move, air: boolean, input: HeroInput): HeroOutput {
   h.state = HeroState.Attack;
   h.landTicks = 0;
-  h.attack = { move, air, t: 0, queued: false, queuedSkill: null, queuedJump: false, landed: false };
+  h.attack = { move, air, sliding: !air && h.slideV !== 0, t: 0, queued: false, queuedSkill: null, queuedJump: false, landed: false };
   if (isX(move)) {
     const planned = HERO.lunge[move];
     h.attack.xm = { planned, remaining: planned, moved: 0, pushed: 0, mode: 'free', gap: Infinity, targetId: null, modes: [], minGap: Infinity };
@@ -918,12 +920,12 @@ export interface HeroView {
   frame?: string;
 }
 
-/** 出招的格：空中出招、還沒落地、而且有空中版時，顯示空中版的同一格；時間照舊由地面版推進 */
+/** 出招的格：空中（還沒落地）有空中版、滑行中出招有滑步版時，顯示那一版的同一格；時間照舊由原本的動作推進 */
 function attackView(h: HeroLogic, a: Attack, frame: ArtFrame | undefined): HeroView {
   const anim = `hero/${a.move}`;
-  const air = a.air && !a.landed ? h.moves[`${anim}_air`] : undefined;
-  const same = frame && air?.frames?.[h.moves[anim].frames?.indexOf(frame) ?? -1];
-  return same ? { anim: `${anim}_air`, frame: same.file } : { anim, frame: frame?.file };
+  const version = a.air && !a.landed ? `${anim}_air` : a.sliding ? `hero/run_${a.move}` : anim;
+  const same = frame && h.moves[version]?.frames?.[h.moves[anim].frames?.indexOf(frame) ?? -1];
+  return same ? { anim: version, frame: same.file } : { anim, frame: frame?.file };
 }
 
 /** 上升、下落速度在這之內顯示頂點那一格；固定門檻，手繪的跳躍格多了再改成照速度分段 */
