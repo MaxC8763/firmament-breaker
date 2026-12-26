@@ -1,4 +1,4 @@
-// 裂空刃的落點：不 import phaser。只看水平方向，主角與敵人的 body 都當成 x 的區間
+// 裂空刃的落點：不 import phaser。只看水平方向，主角與敵人都當成 x 的區間
 
 /** 水平的區間（世界座標） */
 export interface Span {
@@ -16,10 +16,19 @@ export interface DashHero {
   body: { x: number; w: number };
 }
 
+/**
+ * 敵人擋住落點的範圍：牠的 hurtbox，兩側再加主角的 hurtbox 比 body 多出來的寬。
+ * 落點用主角的 body 算，body 不壓到這個範圍，兩邊的 hurtbox 就不會碰到
+ */
+export function dashSpan(foe: Span, body: { x: number; w: number }, hurtbox: { x: number; w: number }): Span {
+  const extra = Math.max(body.x - hurtbox.x, hurtbox.x + hurtbox.w - body.x - body.w);
+  return { left: foe.left - extra, right: foe.right + extra };
+}
+
 const crosses = (a: Span, b: Span) => a.left < b.right && b.left < a.right;
 
 /**
- * 突進的終點（腳底的 x）：不能穿牆、可以穿過敵人。終點和敵人的 body 重疊，就移到它後方最近能站的位置、再留 gap；
+ * 突進的終點（腳底的 x）：不能穿牆、可以穿過敵人。終點壓到敵人的範圍，就移到它後方最近能站的位置、再留 gap；
  * 後方沒有空間（例如敵人貼牆）就停在它前方最近能站的位置、再留 gap，但不會比出發點更往後。
  * walls 是兩端牆的內側：body 只能在這之間
  */

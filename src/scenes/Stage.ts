@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { addMp, hitSoundDue, multiHit, newAttack, strike, type AttackInstance, type HitResult } from '../combat/attack';
 import { BEAM, BEAM_EMITTER, BEAM_LIFE, BEAM_PRE, BEAM_SCALE, beamBox as beamBoxAt, beamTexture, keyAt, type BeamKey } from '../combat/beam';
-import { resolveDash } from '../combat/dash';
+import { dashSpan, resolveDash } from '../combat/dash';
 import { koAt, koSfx, koShake } from '../combat/ko';
 import { koLines } from './koLines';
 import { MOVE_HIT } from '../combat/moves';
@@ -553,6 +553,7 @@ export class Stage extends Phaser.Scene {
   private tick(frame: InputFrame) {
     const out = this.hero.step(frame, {
       dashReach: (dir) => this.dashReach(dir),
+      touching: () => this.dashFoes().some((e) => overlaps(this.heroHurtbox(), e.hurtbox())),
       enemyInView: this.enemiesInView().length > 0,
       swordHome: this.sword === null,
       swordReturning: this.sword?.s.returning === true,
@@ -782,11 +783,16 @@ export class Stage extends Phaser.Scene {
     fight.state = 'over';
   }
 
-  /** 裂空刃從目前的位置往 dir 能突進多遠：不能穿牆、可以穿過敵人，終點不壓在敵人的 body 上（異空柱不擋路，不算） */
+  /** 裂空刃不能停在牠身上的敵人：倒下的、融化成一灘的、異空柱都不算 */
+  private dashFoes() {
+    return this.enemies.filter((e) => e.logic.state !== EnemyState.Death && e.hittable && !isPillar(e.logic));
+  }
+
+  /** 裂空刃從目前的位置往 dir 能突進多遠：不能穿牆、可以穿過敵人，衝完不碰到敵人 */
   private dashReach(dir: 1 | -1) {
     const x = this.hero.x;
-    const bodies = this.enemies.filter((e) => e.logic.state !== EnemyState.Death && e.hittable && !isPillar(e.logic)).map((e) => ({ left: e.body.left, right: e.body.right }));
-    const end = resolveDash({ x, dir, distance: DASH.distance, body: hitboxes.body }, bodies, this.bounds, DASH.gap);
+    const spans = this.dashFoes().map((e) => dashSpan(e.hurtbox(), hitboxes.body, hitboxes.hurtbox));
+    const end = resolveDash({ x, dir, distance: DASH.distance, body: hitboxes.body }, spans, this.bounds, DASH.gap);
     return Math.abs(end - x);
   }
 

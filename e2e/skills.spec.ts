@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import beamData from '../art/a_beam/a_beam.json' with { type: 'json' };
 import { overlaps, toWorld, type Box } from '../src/combat/hitbox';
 import sharp from 'sharp';
-import { DASH, ENEMIES, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, ticks, WORLD_WIDTH } from '../src/data/tuning';
+import { DASH, ENEMIES, SLASH, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, ticks, WORLD_WIDTH } from '../src/data/tuning';
 import { CUTIN_SIZE } from '../src/scenes/cutin';
 import type { GameState } from '../src/dev/devTools';
 import { shotPath } from './env';
@@ -44,6 +44,37 @@ test('C 穿過重甲兵，停在它後方；路上打中它 1 段', async ({ pag
   const heavyRight = after.heavyX + hitboxes.enemies.heavy.body.x + hitboxes.enemies.heavy.body.w;
   expect(after.heroX + hitboxes.body.x).toBeGreaterThanOrEqual(heavyRight);
   expect(before.hp - after.hp).toBe(DASH.damage);
+});
+
+test('C 衝進重甲兵途中按反方向＋X：穿過去停在牠背後，回頭砍中牠，沒有受傷', async ({ page }) => {
+  await game(page, `enter(2, 1000, ${ENEMIES.heavy.hp})`);
+  await until(page, 's.map === 2');
+  await page.evaluate(() => void (window as any).__game.oneTickPerFrame(true));
+  // 主角站在重甲兵前方 300 px 出 C，hurtbox 碰到牠的那一幀按 ←＋X
+  await watch(page, `
+    const press = ${PRESS};
+    const h = s.enemies.find((e) => e.kind === 'heavy');
+    if (!r.placed) return void (window.__game.placeHero(h.x - 300), (r.placed = true));
+    if (!r.pressed && s.hero.state === 'Idle') {
+      r.pressed = true;
+      r.before = { heroHp: s.hero.hp, hp: h.hp };
+      return press('c', 'KeyC', 67);
+    }
+    if (s.hero.move === 'c_dash' && !r.turned && s.hero.x > h.x - 100) {
+      r.turned = true;
+      press('ArrowLeft', 'ArrowLeft', 37);
+      return press('x', 'KeyX', 88);
+    }
+    if (s.hero.move === 'x1') r.slash ??= { heroX: s.hero.x, heavyX: h.x, facing: s.hero.facing };
+    if (r.slash && !r.after && s.hero.move === null) r.after = { heroHp: s.hero.hp, hp: h.hp };
+  `);
+  await untilRec(page, 'r.after');
+  const { before, slash, after } = await rec(page);
+  console.log(`主角停在 ${Math.round(slash.heroX)}，重甲兵在 ${Math.round(slash.heavyX)}`);
+  expect(slash.heroX).toBeGreaterThan(slash.heavyX);
+  expect(slash.facing).toBe(-1);
+  expect(before.hp - after.hp).toBe(DASH.damage + SLASH.damage);
+  expect(after.heroHp).toBe(before.heroHp);
 });
 
 test('D 施放中敵人與飛行中的彈丸都停住，施放完才繼續動', async ({ page }) => {

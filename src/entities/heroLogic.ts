@@ -83,6 +83,8 @@ export interface Attack {
   queuedJump: boolean;
   /** 裂空刃判定期間的速度（沿著面向，px/s）：判定開始時照落點算 */
   dashV?: number;
+  /** 突刺中按了 C 或 X（slash，和按下時按著的方向）：不碰到敵人的那個 tick 就停下 */
+  stop?: { slash: boolean; dir: number } | null;
   /** 空中出招、收招中落地：剩下的收招在地面繼續，顯示落地格 */
   landed: boolean;
   /** X 連段：和前方的敵人保持間距的位移紀錄 */
@@ -157,7 +159,7 @@ export interface HeroLogic {
   xReadyAt: number;
   /** MP 不夠時按了技能：MP 條還要閃幾個 tick */
   mpFlash: number;
-  /** 地面滑行（停止奔跑、跑＋X）目前的速度，沿著面向；出招中照樣滑，滑完才停。滑行中轉身出招後是負的：往背後滑 */
+  /** 滑行（停止奔跑、跑＋X）目前的速度，沿著面向；出招中照樣滑，滑完才停。滑行中轉身出招後是負的：往背後滑。滑行中起跳會帶到空中，在空中不減速 */
   slideV: number;
   /** 滑行每個 tick 減掉多少速度（按著反方向時再乘 brakeTurnFactor） */
   slideDecel: number;
@@ -194,6 +196,8 @@ export interface HeroInput {
   blocked: { left: boolean; right: boolean };
   /** 從目前的位置往 dir 出裂空刃，實際能突進多遠（場景照牆與敵人算） */
   dashReach: (dir: 1 | -1) => number;
+  /** 主角的 hurtbox 碰著裂空刃不能停在牠身上的敵人 */
+  touching: () => boolean;
   /** 畫面內（鏡頭看得到）有不是待死亡的敵人：御劍術才能發動 */
   enemyInView: boolean;
   /** 御劍術的飛劍不在場上（飛回手上、或中止瞬間回到手上）：接劍顯示接住格 */
@@ -380,7 +384,7 @@ export function skipToRecovery(h: HeroLogic): void {
 /** 忘掉還沒用到的按鍵：預先輸入，和出招中記下來的下一招 */
 export function dropInputs(h: HeroLogic): void {
   h.buffer.length = 0;
-  if (h.attack) Object.assign(h.attack, { queued: false, queuedSkill: null, queuedJump: false });
+  if (h.attack) Object.assign(h.attack, { queued: false, queuedSkill: null, queuedJump: false, stop: null });
 }
 
 /** 被打：無敵中不受傷；否則扣血、打斷出招、硬直並往 dir 擊退，之後無敵；HP 歸零就死亡。回傳有沒有受傷 */
@@ -428,8 +432,9 @@ function decide(h: HeroLogic, input: HeroInput): HeroOutput {
   if (h.state !== HeroState.Dead && t % (TICK_HZ / HERO.mpPerSecond) === 0) h.mp = addMp(h.mp, 1);
   // 往滑行的方向被擋住（撞牆、到了地圖兩端），滑行就結束
   if (h.slideV && (h.facing * h.slideV > 0 ? input.blocked.right : input.blocked.left)) h.slideV = 0;
-  // 地面滑行每個 tick 減速；按著反方向減速更快，轉身出招後往背後滑的另有倍率
-  if (h.slideV > 0) h.slideV = Math.max(0, h.slideV - h.slideDecel * (dir === -h.facing ? HERO.brakeTurnFactor : 1));
+  // 地面滑行每個 tick 減速；按著反方向減速更快，轉身出招後往背後滑的另有倍率。帶到空中的不減速
+  const inAir = h.state === HeroState.Air || (h.attack?.air && !h.attack.landed);
+  if (h.slideV > 0 && !inAir) h.slideV = Math.max(0, h.slideV - h.slideDecel * (dir === -h.facing ? HERO.brakeTurnFactor : 1));
   else if (h.slideV < 0) h.slideV = Math.min(0, h.slideV + h.slideDecel * HERO.turnSlashBrakeFactor);
 
   switch (h.state) {
@@ -455,7 +460,7 @@ function decide(h: HeroLogic, input: HeroInput): HeroOutput {
 
   // 走、跑、滑行出平台邊緣：進入空中往下掉，coyoteMs 內按 Z 還是一般跳。往下的速度擋掉剛開場、物理還沒跑過的那個 tick
   if (GROUNDED.has(h.state) && !input.onGround && input.vy > 0) {
-    takeoff(h, dir);
+    leaveGround(h, dir);
     h.coyoteTicks = ticks(HERO.coyoteMs);
   }
 
@@ -519,10 +524,21 @@ function steer(h: HeroLogic, dir: number) {
   h.state = !dir ? HeroState.Idle : h.run.runDir === dir ? HeroState.Run : HeroState.Walk;
 }
 
-/** 從地面起跳；滑行中按著同方向，就是接著走、跑。站在單向平台上 ↓＋Z：往下穿過、不起跳 */
-function jump(h: HeroLogic, input: HeroInput, dir: number): HeroOutput {
+/** 滑行中（或跑步中剛放開方向）離地：帶著滑行的速度，按著反方向就不帶。按著同方向時照這個速度走，但不會比走跑慢 */
+function leaveGround(h: HeroLogic, dir: number) {
+  if (h.state === HeroState.Run && !dir) slide(h);
+  const v = dir === -h.facing ? 0 : h.slideV;
   if (h.state === HeroState.Slide && dir === h.facing) steer(h, dir);
   takeoff(h, dir);
+  if (!v) return;
+  h.slideV = v;
+  h.airDir = h.facing;
+  h.airSpeed = Math.max(h.airSpeed, v);
+}
+
+/** 從地面起跳；滑行中按著同方向，就是接著走、跑。站在單向平台上 ↓＋Z：往下穿過、不起跳 */
+function jump(h: HeroLogic, input: HeroInput, dir: number): HeroOutput {
+  leaveGround(h, dir);
   if (input.frame.held.down && input.onPlatform) return { ...air(h, input, dir), dropThrough: true };
   return air(h, input, dir, JUMP_SPEED);
 }
@@ -601,6 +617,10 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
   }
   // 接劍：第一次看到飛劍回到手上，從這個 tick 起顯示接住格
   if (a.move === 's_catch' && input.swordHome) a.homeAt ??= a.t;
+  if (a.move === 'c_dash') {
+    const out = stopDash(h, a, input, dir);
+    if (out) return out;
+  }
   const frame = moveFrame(h, a.move, a.t);
   const recovering = !frame || frame.phase === 'recovery';
   const inAir = a.air && !a.landed && !input.onGround;
@@ -663,6 +683,35 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
   if (frame) return attackOutput(h, input);
   endAttack(h, a, input);
   return null;
+}
+
+/**
+ * 突刺中按 C：跳到收招停下；按 X：停下出 X1，方向照按著的，沒按就照按下 X 時的。至少突刺 1 個 tick。
+ * 碰著敵人就照樣突刺，穿過去才停。預備中按的 C 不算，連點兩下才不會一出招就停；空中 X 用過就不能用 X 停。
+ * 出 X1 時回傳它的結果，其他時候回傳 null，照常做 C
+ */
+function stopDash(h: HeroLogic, a: Attack, input: HeroInput, dir: number): HeroOutput | null {
+  const g = h.moves['hero/c_dash'];
+  const start = phaseTicks(g, ['startup']);
+  const end = swingTicks(g);
+  if (a.t > end) return null;
+  if (a.t < end) {
+    const again = takeBuffered(h.buffer, 'dash', h.tick);
+    if (a.t <= start) return null;
+    const slash = !input.onGround && h.airAttackUsed ? null : takePress(h.buffer, 'attack', h.tick);
+    if (slash) a.stop = { slash: true, dir: slash.dir };
+    else if (again) a.stop ??= { slash: false, dir: 0 };
+    if (!a.stop || input.touching()) return null;
+  }
+  if (!a.stop?.slash) {
+    a.t = end;
+    return null;
+  }
+  const aim = dir || a.stop.dir;
+  endAttack(h, a, input);
+  face(h, aim);
+  h.carryVx = 0;
+  return startAttack(h, 'x1', !input.onGround, input);
 }
 
 /** 招式結束或收招被取消：回到空中、滑行或待機 */
@@ -746,7 +795,7 @@ function xMove(h: HeroLogic, input: HeroInput, lunge: number, carry: number, inA
     const behind = resolveXMove({ ...q, facing: h.facing > 0 ? -1 : 1, step: 0, extraStep: Math.abs(r.dx), remaining: 0, backRoom: 0 });
     if (behind.mode !== 'free') r = { ...behind, remaining: r.remaining };
   }
-  if (r.mode !== 'free' && !inAir) h.slideV = 0;
+  if (r.mode !== 'free') h.slideV = 0;
   s.remaining = r.remaining;
   const along = h.facing * r.dx;
   if (along > 0) s.moved += along;
@@ -809,7 +858,7 @@ function touchDown(h: HeroLogic) {
 }
 
 function land(h: HeroLogic) {
-  h.state = HeroState.Idle;
+  h.state = h.slideV > 0 ? HeroState.Slide : HeroState.Idle;
   touchDown(h);
   h.landTicks = ticksPerHold(h.moves['hero/jump']);
 }
@@ -826,6 +875,7 @@ function doubleJump(h: HeroLogic): number {
 function airTurn(h: HeroLogic) {
   h.facing = h.facing > 0 ? -1 : 1;
   h.airSpeed = HERO.airTurnSpeed;
+  h.slideV = 0;
   h.carryVx = h.facing * h.airSpeed;
 }
 
@@ -857,8 +907,9 @@ function air(h: HeroLogic, input: HeroInput, dir: number, launch?: number): Hero
   if (dir) {
     if (h.airDir && dir !== h.airDir) h.airSpeed = HERO.airTurnSpeed;
     face(h, dir);
+    h.slideV = 0;
   }
-  return { vx: dir * h.airSpeed, vy, gravity: true };
+  return { vx: dir ? dir * h.airSpeed : h.facing * h.slideV, vy, gravity: true };
 }
 
 /** 要顯示的動作；frame 有值時由邏輯指定格，沒有時由薄殼循環播放 */
