@@ -83,8 +83,8 @@ export interface Attack {
   queuedJump: boolean;
   /** 裂空刃判定期間的速度（沿著面向，px/s）：判定開始時照落點算 */
   dashV?: number;
-  /** 突刺中按了 C：不碰到敵人的那個 tick 就停下 */
-  stop?: boolean;
+  /** 突刺中按了 C 或 X（slash，和按下時按著的方向）：不碰到敵人的那個 tick 就停下 */
+  stop?: { slash: boolean; dir: number } | null;
   /** 空中出招、收招中落地：剩下的收招在地面繼續，顯示落地格 */
   landed: boolean;
   /** X 連段：和前方的敵人保持間距的位移紀錄 */
@@ -384,7 +384,7 @@ export function skipToRecovery(h: HeroLogic): void {
 /** 忘掉還沒用到的按鍵：預先輸入，和出招中記下來的下一招 */
 export function dropInputs(h: HeroLogic): void {
   h.buffer.length = 0;
-  if (h.attack) Object.assign(h.attack, { queued: false, queuedSkill: null, queuedJump: false, stop: false });
+  if (h.attack) Object.assign(h.attack, { queued: false, queuedSkill: null, queuedJump: false, stop: null });
 }
 
 /** 被打：無敵中不受傷；否則扣血、打斷出招、硬直並往 dir 擊退，之後無敵；HP 歸零就死亡。回傳有沒有受傷 */
@@ -605,7 +605,10 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
   }
   // 接劍：第一次看到飛劍回到手上，從這個 tick 起顯示接住格
   if (a.move === 's_catch' && input.swordHome) a.homeAt ??= a.t;
-  if (a.move === 'c_dash') stopDash(h, a, input);
+  if (a.move === 'c_dash') {
+    const out = stopDash(h, a, input, dir);
+    if (out) return out;
+  }
   const frame = moveFrame(h, a.move, a.t);
   const recovering = !frame || frame.phase === 'recovery';
   const inAir = a.air && !a.landed && !input.onGround;
@@ -671,18 +674,32 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
 }
 
 /**
- * 突刺中按 C：跳到收招停下；碰著敵人就照樣突刺，穿過去才停。至少突刺 1 個 tick。
- * 預備中按的不算，連點兩下才不會一出招就停
+ * 突刺中按 C：跳到收招停下；按 X：停下出 X1，方向照按著的，沒按就照按下 X 時的。至少突刺 1 個 tick。
+ * 碰著敵人就照樣突刺，穿過去才停。預備中按的 C 不算，連點兩下才不會一出招就停；空中 X 用過就不能用 X 停。
+ * 出 X1 時回傳它的結果，其他時候回傳 null，照常做 C
  */
-function stopDash(h: HeroLogic, a: Attack, input: HeroInput) {
+function stopDash(h: HeroLogic, a: Attack, input: HeroInput, dir: number): HeroOutput | null {
   const g = h.moves['hero/c_dash'];
   const start = phaseTicks(g, ['startup']);
   const end = swingTicks(g);
-  if (a.t >= end) return;
-  const pressed = takeBuffered(h.buffer, 'dash', h.tick);
-  if (a.t <= start) return;
-  a.stop ||= pressed;
-  if (a.stop && !input.touching()) a.t = end;
+  if (a.t > end) return null;
+  if (a.t < end) {
+    const again = takeBuffered(h.buffer, 'dash', h.tick);
+    if (a.t <= start) return null;
+    const slash = !input.onGround && h.airAttackUsed ? null : takePress(h.buffer, 'attack', h.tick);
+    if (slash) a.stop = { slash: true, dir: slash.dir };
+    else if (again) a.stop ??= { slash: false, dir: 0 };
+    if (!a.stop || input.touching()) return null;
+  }
+  if (!a.stop?.slash) {
+    a.t = end;
+    return null;
+  }
+  const aim = dir || a.stop.dir;
+  endAttack(h, a, input);
+  face(h, aim);
+  h.carryVx = 0;
+  return startAttack(h, 'x1', !input.onGround, input);
 }
 
 /** 招式結束或收招被取消：回到空中、滑行或待機 */

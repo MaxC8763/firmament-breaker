@@ -1293,16 +1293,138 @@ describe('C 裂空刃', () => {
   });
 });
 
-describe('突刺中按 C 停下', () => {
-  const PER_TICK = DASH.distance / C.active;
-  /** 出 C，做到突刺已經往前 n 個 tick */
-  const dashed = (n: number, w = new World()) => {
-    w.h.mp = 100;
-    w.step([], ['dash']);
-    while (w.h.attack!.t < C.startup + n - 1) w.step();
-    return w;
+/** 突刺每個 tick 往前多少 px */
+const PER_TICK = DASH.distance / C.active;
+/** 出 C，做到突刺已經往前 n 個 tick */
+const dashed = (n: number, w = new World()) => {
+  w.h.mp = 100;
+  w.step([], ['dash']);
+  while (w.h.attack!.t < C.startup + n - 1) w.step();
+  return w;
+};
+
+describe('突刺中按 X 接斬擊', () => {
+  test('突刺的每個 tick 按 X：當下停住出 X1，不做 C 的收招，接得上 X2', () => {
+    for (let n = 1; n < C.active; n++) {
+      const w = dashed(n);
+      const from = w.x;
+      expect(w.step([], ['attack']).vx).toBe(0);
+      expect(w.h).toMatchObject({ state: HeroState.Attack, facing: 1, attack: { move: 'x1', air: false, t: 0 } });
+      w.step([], ['attack']);
+      while (move(w) === 'x1') w.step();
+      expect(move(w)).toBe('x2');
+      expect(w.x - from).toBeLessThan(PER_TICK);
+    }
+  });
+
+  test('按著反方向、或和 X 一起點一下反方向：往反方向揮；按著前方就往前揮', () => {
+    for (const [held, facing] of [[['left'], -1], [['right'], 1]] as [Button[], number][]) {
+      const w = dashed(5);
+      w.step(held, ['attack']);
+      expect(w.h).toMatchObject({ facing, attack: { move: 'x1' } });
+    }
+  });
+
+  /** 突刺 n 個 tick 後按 on＋X，穿過去的途中按著 hold；回傳出 X1 的那一刻，和 X1 有沒有打中 */
+  const cross = (kind: 'grunt' | 'heavy' | 'horned_rabbit' | 'big_slime' | 'rabbit_chief' | 'void_rabbit' | 'slime_king', n: number, on: Button[], hold: Button[]) => {
+    const w = new World();
+    const { hurtbox } = hitboxes.enemies[kind];
+    w.foe = toWorld(hurtbox, 100 - hurtbox.x, 0, 1);
+    w.enemies = [{ id: 'foe', box: w.foe, vx: 0 }];
+    dashed(n, w);
+    w.step(on, ['attack']);
+    let passed = false;
+    while (move(w) === 'c_dash') {
+      passed = true;
+      w.step(hold);
+    }
+    expect(move(w)).toBe('x1');
+    const clear = !overlaps(toWorld(hitboxes.hurtbox, w.x, w.y, w.h.facing), w.foe);
+    const facing = w.h.facing;
+    while (!activeFrame(w.h)) w.step();
+    return { passed, clear, facing, hits: overlaps(toWorld(hitboxes.attacks.x_slash, w.x, w.y, w.h.facing), w.foe) };
+  };
+  const KINDS = ['grunt', 'heavy', 'horned_rabbit', 'big_slime', 'rabbit_chief', 'void_rabbit', 'slime_king'] as const;
+
+  test.each(KINDS)('碰著 %s 時按反方向＋X（按住、點一下、途中才按）：穿過去才停，回頭打中牠；沒按就維持原方向', (kind) => {
+    let passed = 0;
+    for (let n = 1; n < C.active; n++) {
+      for (const [on, hold] of [[['left'], ['left']], [['left'], []], [[], ['left']]] as [Button[], Button[]][]) {
+        const r = cross(kind, n, on, hold);
+        expect(r.clear).toBe(true);
+        if (!r.passed) continue;
+        passed++;
+        expect(r).toMatchObject({ facing: -1, hits: true });
+      }
+      expect(cross(kind, n, [], [])).toMatchObject({ clear: true, facing: 1 });
+    }
+    expect(passed).toBeGreaterThan(0);
+  });
+
+  test('預備中先按 X：突刺 1 個 tick 後出 X1', () => {
+    for (let at = 1; at <= C.startup; at++) {
+      const w = new World();
+      w.h.mp = 100;
+      const moves = trace((w.step([], ['dash']), w), [], { [at - 1]: ['attack'] });
+      expect(moves.indexOf('x1')).toBe(C.startup);
+    }
+    const w = dashed(1);
+    expect(w.x).toBeCloseTo(PER_TICK);
+  });
+
+  test('C 和 X 一起按：只出 X1，之後不會再出 C', () => {
+    const w = dashed(5);
+    w.step([], ['dash', 'attack']);
+    expect(move(w)).toBe('x1');
+    while (w.h.attack) {
+      w.step();
+      expect(move(w)).not.toBe('c_dash');
+    }
+  });
+
+  /** 起跳後在空中出 C，做到突刺 5 個 tick */
+  const airDashed = (used = false) => {
+    const w = new World();
+    w.step(['jump'], ['jump']);
+    for (let i = 0; i < 12; i++) w.step(['jump']);
+    w.h.airAttackUsed = used;
+    return dashed(5, w);
   };
 
+  test('空中：出空中 X1，水平不沿用突刺的速度', () => {
+    const w = airDashed();
+    const { x } = w;
+    w.step([], ['attack']);
+    expect(w.h.attack).toMatchObject({ move: 'x1', air: true });
+    while (move(w) === 'x1') w.step();
+    expect(w.x).toBeCloseTo(x);
+    expect(w.h.airAttackUsed).toBe(true);
+  });
+
+  test('空中 X 用過了：按 X 不會停下突刺', () => {
+    const w = airDashed(true);
+    const { x } = w;
+    w.step([], ['attack']);
+    while (move(w) === 'c_dash') w.step();
+    expect(w.x - x).toBeCloseTo(DASH.distance - 5 * PER_TICK);
+    expect(w.h.state).toBe(HeroState.Air);
+  });
+
+  test('地面出的 C 衝出平台邊緣後按 X：出空中 X1', () => {
+    const w = new World();
+    w.y = w.floorY = -400;
+    dashed(5, w);
+    w.floorY = 0;
+    for (let i = 0; i < 3; i++) w.step();
+    const { x } = w;
+    w.step([], ['attack']);
+    expect(w.h.attack).toMatchObject({ move: 'x1', air: true });
+    while (move(w) === 'x1') w.step();
+    expect(w.x).toBeCloseTo(x);
+  });
+});
+
+describe('突刺中按 C 停下', () => {
   test('突刺的每個 tick 按 C：當下停住，收招照做，不會再出一次 C', () => {
     for (let n = 1; n < C.active; n++) {
       const w = dashed(n);
