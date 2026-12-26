@@ -116,6 +116,8 @@ const MOVES: HeroMoves = {
 const WAKE = 10;
 const X1 = { startup: 5, active: 10, recovery: 10 };
 const X3 = { startup: 10, active: 10, recovery: 20 };
+/** X2 往前踏的第一個 tick 的速度：揮砍 15 tick，等減速到 0 */
+const X2_START = ((HERO.lunge.x2 * 29) / 15 ** 2) * TICK_HZ;
 const C = { startup: 5, active: 30, recovery: 10 };
 const D = { startup: 5, active: 10, recovery: 10 };
 const A = { startup: 10, active: 10, recovery: 10 };
@@ -498,7 +500,7 @@ describe('空中 X', () => {
     let out = w.step(['jump']);
     while (w.h.attack?.move !== 'x2') out = w.step(['jump']);
     // X2 的揮砍（預備＋判定）是 15 tick；沒按方向，出招當下的水平速度是 0
-    expect(out.vx).toBeCloseTo((HERO.lunge.x2 / 15) * TICK_HZ);
+    expect(out.vx).toBeCloseTo(X2_START);
     expect(out.vy).toBeCloseTo(w.h.airVy - (HERO.lift.x2 / 15) * TICK_HZ);
     expect(out.gravity).toBe(false);
   });
@@ -734,6 +736,32 @@ describe('X2、X3 往前踏', () => {
     expect(HERO.lunge.x2 + HERO.lunge.x3).toBe(240);
   });
 
+  test('往前踏先快後慢：判定開始前 5 tick 才起步，之後只減不增，判定結束時剛好停下；地面與空中都一樣', () => {
+    for (const air of [false, true]) {
+      const w = new World();
+      if (air) {
+        w.step(['jump'], ['jump']);
+        for (let i = 0; i < 8; i++) w.step(['jump']);
+      }
+      const vx: Record<string, number[]> = { x1: [], x2: [], x3: [] };
+      w.step(['jump'], ['attack']);
+      for (let i = 0; i < 200 && w.h.attack && phaseOf(w.h); i++) {
+        const out = w.step(['jump'], i % 4 === 0 && w.h.attack.move !== 'x3' ? ['attack'] : []);
+        const phase = phaseOf(w.h);
+        if (w.h.attack && phase !== 'recovery') vx[w.h.attack.move].push(out.vx);
+      }
+      expect(vx.x3.slice(0, 5)).toEqual(Array(5).fill(0));
+      for (const [move, v] of [['x2', vx.x2], ['x3', vx.x3.slice(5)]] as const) {
+        expect(v).toHaveLength(15);
+        expect(v.reduce((a, b) => a + b, 0) / TICK_HZ).toBeCloseTo(HERO.lunge[move]);
+        for (let i = 1; i < v.length; i++) expect(v[i]).toBeLessThan(v[i - 1]);
+        // 停下的那個 tick 不會瞬間煞住
+        expect(v.at(-1)).toBeGreaterThan(0);
+        expect(v.at(-1)).toBeLessThanOrEqual(100);
+      }
+    }
+  });
+
   test('面向左時往左踏', () => {
     const w = new World();
     w.step([], ['left']);
@@ -777,8 +805,7 @@ describe('X2、X3 往前踏', () => {
     let out = w.step(['right']);
     while (w.h.attack?.move !== 'x2') out = w.step(['right']);
     expect(w.h.slideV).toBeGreaterThan(0);
-    // X2 的揮砍（預備＋判定）是 3 格＝15 tick
-    expect(out.vx).toBeCloseTo(w.h.slideV + (HERO.lunge.x2 / 15) * TICK_HZ);
+    expect(out.vx).toBeCloseTo(w.h.slideV + X2_START);
   });
 });
 
@@ -2211,7 +2238,7 @@ describe('X 連段中轉向', () => {
     const out = turnInto(w, 14, ['jump']);
     expect(w.h.attack).toMatchObject({ move: 'x2', air: true });
     expect(w.h.facing).toBe(-1);
-    expect(out.vx).toBeCloseTo(-HERO.airTurnSpeed - (HERO.lunge.x2 / 15) * TICK_HZ);
+    expect(out.vx).toBeCloseTo(-HERO.airTurnSpeed - X2_START);
   });
 });
 
@@ -2482,7 +2509,7 @@ describe('滑行中反方向出 X：立刻轉身，動能留著', () => {
     }
     expect(w.h.facing).toBe(-1);
     expect(w.h.slideV).toBeLessThan(0);
-    expect(out.vx).toBeCloseTo(-(HERO.lunge.x2 / 15) * TICK_HZ - w.h.slideV);
+    expect(out.vx).toBeCloseTo(-X2_START - w.h.slideV);
   });
 
   test('動能還沒滑完時按著滑的方向取消收招：不滑了，轉回去走', () => {
