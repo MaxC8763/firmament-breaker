@@ -151,30 +151,30 @@ test('史萊姆王的樣子：飛撲的四個階段、三連泰山壓頂的深�
   await death;
 });
 
-test('場地的高平台：站在上面，史萊姆王在底下碰不到；從邊緣跑著跳一次就越過牠', async ({ page }) => {
+test('場地的平台：從地面跳一次就上得去；史萊姆王過來時從上面二段跳，越過牠不受傷', async ({ page }) => {
   await ready(page, '?stage=forest-3');
   await until(page, "s.stage === 'forest-3' && s.hero.state === 'Idle'");
   await game(page, 'enemyAttacks(false)');
-  await game(page, 'placeHero(2300, 500)');
+  await game(page, 'placeHero(2230)');
   await until(page, "s.fight.state === 'on' && s.hero.state === 'Idle'");
-  await game(page, 'placeBoss(2300)');
-  const from = (await state(page)).tick;
-  await until(page, `s.tick > ${from} + 120`);
-  const { hero, enemies } = await state(page);
-  expect(hero.hp).toBe(1000);
-  expect(hero.y).toBeCloseTo(500);
-  expect(Math.abs(enemies[0].x - 2300)).toBeLessThan(100);
+  await page.keyboard.down('z');
+  await until(page, "s.hero.state === 'Idle' && Math.round(s.hero.y) === 620");
+  await page.keyboard.up('z');
   await shoot(page, { path: shotPath('forest3-platform') });
-  // 牠到平台的邊緣，往那邊跑、快到邊緣時跳一次
-  await game(page, 'placeBoss(2640)');
+  await game(page, 'placeBoss(2660)');
+  // 往牠那邊跑，碰到之前起跳，跳到最高、開始往下時再跳一次；跳躍鍵都按住，跳得最高
   await watch(page, `${KEYS}
     const e = s.enemies[0];
     if (r.done) return;
+    const y = Math.round(s.hero.y);
+    const jump = () => { send('keyup', 'z', 90); setTimeout(() => send('keydown', 'z', 90), 20); };
     r.run ??= 0;
     ${RUN}
-    if (!r.jumped && s.hero.x > 2600) { r.jumped = true; r.king = e.x; send('keydown', 'z', 90); send('keyup', 'z', 90); }
-    if (r.jumped && s.hero.y < 480) r.air = true;
-    if (r.air && [500, s.groundY].includes(Math.round(s.hero.y))) { r.done = true; r.x = s.hero.x; r.hp = s.hero.hp; right('keyup'); }
+    if (!r.jumped && s.hero.x > 2290) { r.jumped = true; r.king = e.x; jump(); }
+    if (r.jumped && y < 600) r.air = true;
+    if (r.air && !r.twice && y > r.last) { r.twice = true; jump(); }
+    r.last = y;
+    if (r.twice && [620, s.groundY].includes(y)) { r.done = true; r.x = s.hero.x; r.hp = s.hero.hp; right('keyup'); send('keyup', 'z', 90); }
   `);
   await untilRec(page, 'r.done');
   const r = await rec(page);
