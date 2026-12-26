@@ -8,37 +8,37 @@
     492
   ],
   "scale": 2,
-  "fps": 12,
+  "fps": 60,
   "loop": true,
   "frames": [
     {
       "file": "run_00",
-      "hold": 1,
+      "hold": 7,
       "grounded": true
     },
     {
       "file": "run_01",
-      "hold": 1,
+      "hold": 8,
       "grounded": true
     },
     {
       "file": "run_02",
-      "hold": 1,
+      "hold": 4,
       "grounded": true
     },
     {
       "file": "run_03",
-      "hold": 1,
+      "hold": 7,
       "grounded": true
     },
     {
       "file": "run_04",
-      "hold": 1,
+      "hold": 8,
       "grounded": true
     },
     {
       "file": "run_05",
-      "hold": 1,
+      "hold": 4,
       "grounded": true
     }
   ]

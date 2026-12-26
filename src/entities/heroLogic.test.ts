@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { toWorld } from '../combat/hitbox';
 import type { XFoe } from '../combat/resolveXMove';
 import slashMeta from '../../art/placeholder/hero/a_slash/meta.json';
+import runMeta from '../../art/placeholder/hero/run/meta.json';
 import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup } from '../data/manifest';
 import { DASH, ENEMIES, GRAVITY, HERO, SFX_MIX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, X_SPACING, ticks } from '../data/tuning';
@@ -1662,6 +1663,20 @@ describe('空中版的動作', () => {
     w.swordHome = true;
     w.step();
     expect(heroView(w.h).anim).toBe('hero/s_catch_air');
+  });
+});
+
+describe('動作的圖與時間', () => {
+  test('跑步換圖時，踩著地的腳幾乎不在地上滑', () => {
+    // 兩隻腳各踩 3 張：腳掌離身體中心的距離，從圖上量的（px，往前為正）
+    const foot = [59, -5, -82];
+    const step = (hold: number) => (HERO.runSpeed * hold) / runMeta.fps;
+    expect(runMeta.frames).toHaveLength(6);
+    for (const side of [0, 3])
+      for (const i of [0, 1]) {
+        const slip = step(runMeta.frames[side + i].hold) + foot[i + 1] - foot[i];
+        expect(Math.abs(slip)).toBeLessThanOrEqual(5);
+      }
   });
 });
 

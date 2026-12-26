@@ -294,8 +294,9 @@ const ACTIONS = {
   ),
   run: A(
     [40, 18, -22, -42, -18, 22].map((lf, i) =>
-      F(1, { lean: 14, legF: lf, legB: -lf, armB: lf, armF: -25, sword: -58, headY: i % 3 === 0 ? 1 : 0 })),
-    { loop: true },
+      F([7, 8, 4][i % 3], { lean: 14, legF: lf, legB: -lf, armB: lf, armF: -25, sword: -58, headY: i % 3 === 0 ? 1 : 0 })),
+    // 1 格＝1 tick：踩著地的兩張停久一點，腳往後掃的速度才和跑速一樣
+    { loop: true, fps: 60 },
   ),
   jump: A([
     F(1, { squash: 0.86, lean: 6, legF: 12, legB: -12, armF: 10, armB: -35, sword: 57 }, { role: 'takeoff' }),
