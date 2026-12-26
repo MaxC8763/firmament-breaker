@@ -732,16 +732,146 @@ describe('停止奔跑的滑行', () => {
     expect(Math.abs(w.x - from - HERO.brakeDistance)).toBeLessThan(10);
   });
 
-  test('跑跳保持跑速；從滑行起跳就不帶滑行的速度', () => {
+  test('跑跳保持跑速；空中放開方向就停', () => {
     const w = new World();
     runRight(w);
     expect(w.step(['right'], ['jump']).vx).toBe(HERO.runSpeed);
+    expect(w.step(['right', 'jump']).vx).toBe(HERO.runSpeed);
+    expect(w.step(['jump']).vx).toBe(0);
     w.untilLanded();
-    const v = new World();
-    runRight(v);
-    v.step();
-    expect(v.step([], ['jump']).vx).toBe(0);
-    expect(v.h.slideV).toBe(0);
+    expect(w.h.state).toBe(HeroState.Idle);
+  });
+});
+
+describe('滑行中起跳帶著滑行的速度', () => {
+  /** 往右跑、放開方向滑了 n 個 tick */
+  const sliding = (n: number) => {
+    const w = new World();
+    runRight(w);
+    for (let i = 0; i < n; i++) w.step();
+    return w;
+  };
+  /** 滑行中起跳，在空中過了幾個 tick */
+  const drifting = (ticks = 5) => {
+    const w = sliding(5);
+    w.step(['jump'], ['jump']);
+    for (let i = 0; i < ticks; i++) w.step(['jump']);
+    expect(w.h.lastVx).toBeGreaterThan(HERO.walkSpeed);
+    return w;
+  };
+
+  test('放開方向後按 Z（同一個 tick 也算）：空中一直保持那時的速度，落地接著滑到停', () => {
+    for (const n of [0, 1, 10, 30]) {
+      const w = sliding(n);
+      const before = n ? w.h.slideV : HERO.runSpeed;
+      const { vx } = w.step(['jump'], ['jump']);
+      expect(w.h.state).toBe(HeroState.Air);
+      expect(vx).toBeLessThanOrEqual(before);
+      expect(vx).toBeGreaterThanOrEqual(before - w.h.slideDecel - 0.01);
+      let last = vx;
+      while (w.h.state === HeroState.Air) {
+        expect(last).toBeCloseTo(vx);
+        last = w.step(['jump']).vx;
+      }
+      expect(w.h.state).toBe(HeroState.Slide);
+      const landed = w.x;
+      while (w.h.state === HeroState.Slide) w.step();
+      expect(w.h.state).toBe(HeroState.Idle);
+      expect(w.x).toBeGreaterThan(landed);
+    }
+  });
+
+  test('往左滑也一樣', () => {
+    const w = new World();
+    w.step([], ['left']);
+    w.step([], ['left']);
+    for (let i = 0; i < 20; i++) w.step(['left']);
+    for (let i = 0; i < 5; i++) w.step();
+    expect(w.step(['jump'], ['jump']).vx).toBeLessThan(-HERO.walkSpeed);
+  });
+
+  test('按著同方向起跳：不會比放開還慢，也不會低於走路的速度', () => {
+    const fast = sliding(10);
+    const v = fast.h.slideV;
+    expect(fast.step(['right', 'jump'], ['right', 'jump']).vx).toBeGreaterThanOrEqual(v - fast.h.slideDecel - 0.01);
+    const slow = sliding(45);
+    expect(slow.h.slideV).toBeLessThan(HERO.walkSpeed);
+    expect(slow.step(['right', 'jump'], ['right', 'jump']).vx).toBe(HERO.walkSpeed);
+  });
+
+  test('按著反方向起跳：立刻往回跳，不留動能', () => {
+    const w = sliding(10);
+    expect(w.step(['left', 'jump'], ['left', 'jump']).vx).toBe(-HERO.walkSpeed);
+    expect(w.h).toMatchObject({ facing: -1, slideV: 0 });
+    expect(w.step(['jump']).vx).toBeCloseTo(0);
+  });
+
+  test('空中按同方向再放開就停；按反方向以轉向的速度往回，放開也停', () => {
+    const w = drifting();
+    const v = w.h.lastVx;
+    expect(w.step(['right', 'jump']).vx).toBeCloseTo(v);
+    expect(w.step(['jump']).vx).toBeCloseTo(0);
+    const back = drifting();
+    expect(back.step(['left', 'jump']).vx).toBe(-HERO.airTurnSpeed);
+    expect(back.step(['jump']).vx).toBeCloseTo(0);
+  });
+
+  test('二段跳帶著動能', () => {
+    const w = drifting(10);
+    const v = w.h.lastVx;
+    expect(w.step(['jump'], ['jump']).vx).toBeCloseTo(v);
+    expect(w.h.doubleJumped).toBe(true);
+  });
+
+  test('空中 X 帶著動能揮完接著飄；被敵人的間距擋住就結束，揮完不會撞進去', () => {
+    const free = drifting(2);
+    const v = free.h.lastVx;
+    expect(free.step([], ['attack']).vx).toBeCloseTo(v);
+    while (free.h.attack && !free.onGround) free.step();
+    expect(free.h.slideV).toBeCloseTo(v);
+
+    const w = drifting(2);
+    const near = w.x + hitboxes.hurtbox.x + hitboxes.hurtbox.w + 60;
+    w.enemies = [{ id: 'a', box: { left: near, right: near + 120, top: -2000, bottom: 0 }, vx: 0 }];
+    w.step([], ['attack']);
+    for (let i = 0; i < 80; i++) w.step();
+    expect(w.h.slideV).toBe(0);
+    expect(w.x + hitboxes.hurtbox.x + hitboxes.hurtbox.w).toBeLessThanOrEqual(near - X_SPACING.gap + 0.01);
+  });
+
+  test('空中反方向出 X：轉身，動能不留', () => {
+    const w = drifting(2);
+    expect(w.step(['left'], ['attack']).vx).toBe(-HERO.airTurnSpeed);
+    expect(w.h.slideV).toBe(0);
+  });
+
+  test('空中放技能、受擊、撞牆後沒有動能', () => {
+    for (const key of ['dash', 'superA', 'superS', 'superD'] as Button[]) {
+      const w = drifting();
+      w.h.mp = 300;
+      w.step([], [key]);
+      expect(w.h.attack).not.toBeNull();
+      expect(w.h.slideV).toBe(0);
+    }
+    const hurt = drifting();
+    hurtHero(hurt.h, 50, -1);
+    expect(hurt.h.slideV).toBe(0);
+    const wall = drifting();
+    wall.wallRight = wall.x + 5;
+    for (let i = 0; i < 3; i++) wall.step(['jump']);
+    expect(wall.h.slideV).toBe(0);
+    expect(wall.step(['jump']).vx).toBeCloseTo(0);
+  });
+
+  test('跑＋X 之後在收招按 Z：還在滑就帶著剩下的速度', () => {
+    const w = new World();
+    runRight(w);
+    w.step([], ['attack']);
+    while (phaseOf(w.h) !== 'recovery') w.step();
+    const v = w.h.slideV;
+    const out = w.step([], ['jump']);
+    expect(w.h.state).toBe(HeroState.Air);
+    expect(out.vx).toBeGreaterThan(v - w.h.slideDecel - 0.01);
   });
 });
 

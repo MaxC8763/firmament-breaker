@@ -91,6 +91,35 @@ test('跑步中按 ←＋X：當下轉身出招，往原來的方向滑一小段
   expect(to - from.x).toBeLessThan(100);
 });
 
+test('跑步放開後按 Z：帶著滑行的速度往前跳，落地接著滑到停', async ({ page }) => {
+  await pressOnce(page, '3', 's.hero.invincible');
+  await doubleTap(page, 'ArrowRight');
+  // 放開後看到滑行的那一幀按 Z，會落在前方的平台上；每幀只跑一個 tick，落地後的滑行才不會漏看
+  await watch(page, `
+    const key = (type, key, code, keyCode) => window.dispatchEvent(new KeyboardEvent(type, { key, code, keyCode }));
+    if (!r.released && s.hero.x > 500) {
+      window.__game.oneTickPerFrame(true);
+      key('keyup', 'ArrowRight', 'ArrowRight', 39);
+      r.released = true;
+    }
+    if (r.released && !r.from && s.hero.state === 'Slide') {
+      key('keydown', 'z', 'KeyZ', 90);
+      r.from = s.hero.x;
+    }
+    if (r.from && s.hero.state === 'Air') r.air = true;
+    if (r.air && !r.landed && s.hero.state !== 'Air') r.landed = { x: s.hero.x, state: s.hero.state };
+    if (r.landed && s.hero.state === 'Idle') r.to = s.hero.x;
+  `);
+  await untilRec(page, 'r.to');
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: 'z', code: 'KeyZ', keyCode: 90 } as KeyboardEventInit)));
+  await page.keyboard.up('ArrowRight');
+  const { from, landed, to } = await rec(page);
+  console.log(`空中往前 ${Math.round(landed.x - from)} px，落地後再滑 ${Math.round(to - landed.x)} px`);
+  expect(landed.x - from).toBeGreaterThan(400);
+  expect(landed.state).toBe('Slide');
+  expect(to - landed.x).toBeGreaterThan(100);
+});
+
 test('按住 Z 起跳，腳底最高離地 300 px（±10）', async ({ page }) => {
   await watch(page, `
     r.top = Math.min(r.top ?? Infinity, s.hero.y);
