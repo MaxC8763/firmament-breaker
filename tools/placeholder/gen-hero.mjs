@@ -897,7 +897,7 @@ async function main() {
       rendered[name].push({ ...r, meta });
     }
     await putJson(`hero/${name}/meta.json`, {
-      canvas: [HERO.w, HERO.h], pivot: [HERO.px, HERO.py], scale: SCALE, fps: FPS, loop: !!act.loop,
+      canvas: [HERO.w, HERO.h], pivot: [HERO.px, HERO.py], scale: SCALE, fps: act.fps ?? FPS, loop: !!act.loop,
       ...(act.select ? { select: act.select } : {}), frames,
     });
   }
