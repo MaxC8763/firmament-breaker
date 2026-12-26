@@ -359,7 +359,7 @@ export const FOREST: Record<ForestKind, ForestFoe> = {
     wakeMs: 1000,
     attacks: [
       CHIEF_STAB,
-      { type: 'charge', minRange: 400, range: 2000, everyMs: 4000, windupMs: 800, recoverMs: 1500, damage: 150, sfx: 'large_monster_dash', speed: 900, pawSfx: 'rabbit_chief_paw', wallSfx: 'large_monster_impact', bounce: { px: 90, ms: 250, height: 24 } },
+      { type: 'charge', minRange: 400, range: 2000, firstMs: 2000, everyMs: 4000, windupMs: 800, recoverMs: 1500, damage: 150, sfx: 'large_monster_dash', speed: 900, pawSfx: 'rabbit_chief_paw', wallSfx: 'large_monster_impact', bounce: { px: 90, ms: 250, height: 24 } },
     ],
   },
   /** 異空角兔：刨地之後不衝刺，融化滑到主角腳下再竄出來 */

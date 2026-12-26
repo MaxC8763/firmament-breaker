@@ -362,7 +362,12 @@ test('角兔頭目長衝刺：刨地 → 壓低身體衝到牆 → 暈住，這�
     if (r.dizzyAt !== undefined && e.state !== 'Attack') { r.done = true; r.dizzy = s.tick - r.dizzyAt; }
     else if (r.dizzyAt !== undefined) r.after = s.hero.hp;
   `);
-  await game(page, "spawn('rabbit_chief', 1700)");
+  // 同一次呼叫就清掉開場的等待：晚一步牠先跳近，就不在長衝刺的距離了
+  await page.evaluate(() => {
+    const g = (window as any).__game;
+    g.spawn('rabbit_chief', 1700);
+    g.readyAttacks();
+  });
   await untilRec(page, 'r.done');
   const r = await rec(page);
   // 世界左端的牆在 24，身體半寬 90

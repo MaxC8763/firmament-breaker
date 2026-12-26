@@ -414,11 +414,38 @@ describe('角兔頭目', () => {
   const charge = attacks.find((a) => a.type === 'charge') as Extract<ForestAttack, { type: 'charge' }>;
   const stab = attacks.find((a) => a.type === 'dash')!;
   const CHARGE = attacks.indexOf(charge);
+  /** 開場的等待已經過了 */
   const chief = (heroX: number) => {
     const e = foe('rabbit_chief');
+    e.cool.fill(0);
     step(e, heroX, true);
     return e;
   };
+
+  test('開戰後 firstMs 內不會長衝刺，貼近照樣突刺；滿了，遠的就衝，之後的間隔照 everyMs', () => {
+    expect(charge).toMatchObject({ firstMs: 2000, everyMs: 4000 });
+    const e = foe('rabbit_chief');
+    // 主角一直保持在長衝刺的距離
+    const far = () => e.x + 600;
+    const starts: number[] = [];
+    for (let t = 1; starts.length < 2; t++) {
+      const was = e.move;
+      step(e, far(), true);
+      if (e.move && e.move !== was && e.move.phase === 'startup') {
+        expect(e.move.i).toBe(CHARGE);
+        starts.push(t);
+      }
+    }
+    expect(starts[0]).toBeGreaterThanOrEqual(ticks(2000));
+    // 正在跳的那一步要先跳完
+    const { px, speed } = FOREST.rabbit_chief.hop;
+    expect(starts[0]).toBeLessThanOrEqual(ticks(2000) + ticks((px / speed) * 1000));
+    expect(starts[1] - starts[0]).toBeGreaterThanOrEqual(ticks(4000));
+
+    const near = foe('rabbit_chief');
+    step(near, 1000 + stab.range, true);
+    expect(near.move?.i).toBe(attacks.indexOf(stab));
+  });
 
   test('近的用突刺、遠的用長衝刺，中間就靠近', () => {
     expect(chief(1000 + stab.range).move?.i).toBe(attacks.indexOf(stab));
@@ -443,6 +470,7 @@ describe('角兔頭目', () => {
 
   test('撞牆通知一次；坐倒時往回彈 → 倒下 → 趴倒時頭上轉星星 → 甩頭兩次 → 起身，總長照 recoverMs', () => {
     const e = newEnemy('rabbit_chief', 1000, DEATH_TICKS, undefined, chargeMeta as unknown as ArtGroup, dizzyMeta as unknown as ArtGroup);
+    e.cool.fill(0);
     let walls = 0;
     const log: { file: string; x: number; lift: number; star: number | null }[] = [];
     for (let i = 0; i < 1000 && !(walls > 0 && e.state !== EnemyState.Attack); i++) {
@@ -783,6 +811,7 @@ test('頭目都有霸體，段數互不重複', () => {
 
 test('長衝刺的刨地聲在刨下去的那一格出現時給一次', () => {
   const e = newEnemy('rabbit_chief', 1000, DEATH_TICKS, undefined, chargeMeta as unknown as ArtGroup, dizzyMeta as unknown as ArtGroup);
+  e.cool.fill(0);
   until(e, 400, () => e.state === EnemyState.Attack);
   const log: { t: number; file: string }[] = [];
   for (let t = 1; phase(e) === 'startup' && t < 1000; t++) {
@@ -799,6 +828,7 @@ test('每一招在預備結束的那個 tick 給一次音效；長衝刺撞牆�
       // 三連泰山壓頂每一跳都有音效，自己另外測
       if (a.type === 'slam') continue;
       const e = foe(kind);
+      e.cool[i] = 0;
       const heroX = 1000 - (a.minRange ?? 100);
       const log: { phase?: string; sfx: string }[] = [];
       let was: string | undefined;
