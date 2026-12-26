@@ -29,8 +29,12 @@ export interface EnemyLogic extends Target {
   state: EnemyState;
   /** 腳底的 x，薄殼每個 tick 寫入 */
   x: number;
-  /** 腳底的 y，薄殼每個 tick 寫入；比地面高就是在空中 */
+  /** 腳底的 y，薄殼每個 tick 寫入；比 floor 高就是在空中 */
   y: number;
+  /** 站的地方的 y：地面，或單向平台的上緣 */
+  floor: number;
+  /** 站在平台上的：腳底中心最左、最右走得到哪；站在地面的是 null */
+  roam: { left: number; right: number } | null;
   /** 1＝面向右、−1＝面向左 */
   facing: 1 | -1;
   /** 目前狀態還剩幾個 tick（硬直、死亡動畫） */
@@ -95,6 +99,8 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   state: EnemyState.Idle,
   x,
   y: GROUND_Y,
+  floor: GROUND_Y,
+  roam: null,
   facing: -1,
   ticks: 0,
   knockVx: 0,

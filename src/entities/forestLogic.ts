@@ -26,7 +26,7 @@ const specOf = (e: EnemyLogic) => FOREST[e.kind as ForestKind];
 /** 開戰時每一招還要等幾個 tick */
 export const openingCool = (kind: ForestKind) => FOREST[kind].attacks.map((a) => ticks(a.firstMs ?? 0));
 /** 離地：只看高度。物理的 blocked 在靜止那段時間會被清掉，不能拿來判斷 */
-export const airborne = (e: EnemyLogic) => e.y < GROUND_Y - 0.5;
+export const airborne = (e: EnemyLogic) => e.y < e.floor - 0.5;
 
 /** 一下小跳分三段：壓扁、離地、落地緩衝，各占多少；只有離地那段往前 */
 const HOP = { squat: 0.2, air: 0.6 };
@@ -73,6 +73,9 @@ export function tickForest(e: EnemyLogic, dx: number, mayAttack: boolean): Enemy
       return { vx: 0 };
     }
     e.state = Math.abs(dx) > stopRange && Math.abs(dx) <= chaseRange ? EnemyState.Walk : EnemyState.Idle;
+    // 站在平台上的：這一下會跳出邊緣就停下來等
+    const next = e.x + e.facing * hop.px;
+    if (e.roam && (next < e.roam.left || next > e.roam.right)) e.state = EnemyState.Idle;
     if (e.state === EnemyState.Idle) return { vx: 0 };
   }
   const air = hopAir(e.hopT++, n);
@@ -263,14 +266,14 @@ export function forestAttacking(e: EnemyLogic, dx: number): EnemyOutput {
   return { vx: m.vx };
 }
 
-/** 吐球的那個 tick 生成的球：瞄準主角當下的水平位置，之後不追蹤 */
+/** 吐球的那個 tick 生成的球：瞄準主角當下水平位置的地面，之後不追蹤；站在平台上的從平台的高度吐 */
 export function spitBall(e: EnemyLogic, heroX: number): Projectile {
   const a = specOf(e).attacks.find((x) => x.type === 'spit')!;
   const x = e.x + e.facing * a.muzzleX;
-  const y = GROUND_Y - a.muzzleY;
+  const y = e.floor - a.muzzleY;
   const { y: top, h } = hitboxes.enemies.poison_slime.bullet;
   const dx = e.facing * Math.max(a.minPx, e.facing * (heroX - x));
-  return { x, y, damage: a.damage, ...lob(dx, a.muzzleY - (top + h), a.peak, ticks(a.flyMs)) };
+  return { x, y, damage: a.damage, ...lob(dx, GROUND_Y - y - (top + h), a.peak, ticks(a.flyMs)) };
 }
 
 /** 攻擊期間碰到主角的傷害；不在攻擊期間是 null */

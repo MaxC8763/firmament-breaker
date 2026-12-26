@@ -29,8 +29,11 @@ export const PROPS = ['bush', 'bush_small', 'sign', 'log', 'rocks', 'fern'] as c
 
 export interface MapData {
   platforms: Platform[];
-  /** 敵人的腳底 x；敵人只走地面。mimic＝換成異空擬體 */
-  enemies: { kind: EnemyKind; x: number; mimic?: true }[];
+  /**
+   * 敵人的腳底 x；平常只走地面，給了 y（平台的上緣）就站在那個平台上、不離開。mimic＝換成異空擬體。
+   * 有頭目場地的地圖不能放平台上的敵人：開戰與打完都會重設每隻敵人的邊界
+   */
+  enemies: { kind: EnemyKind; x: number; y?: number; mimic?: true }[];
   /** 道具的腳底：放在地面（GROUND_Y）或平台的上緣 */
   items: { kind: 'hp' | 'mp'; x: number; y: number }[];
   theme: Theme;

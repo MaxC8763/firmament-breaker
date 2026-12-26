@@ -3,6 +3,7 @@ import { armored } from '../combat/armor';
 import { toWorld } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup, Manifest } from '../data/manifest';
+import type { Platform } from '../data/maps';
 import { ARMOR_FX, ENEMIES, ENEMY, GRAVITY, GROUND_Y, ticks, type EnemyKind } from '../data/tuning';
 import type { Stage } from '../scenes/Stage';
 import { airborne, attackAction, bounceLift, hopView, hurtRect, starTicks } from './forestLogic';
@@ -94,6 +95,15 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.body.setGravityY(GRAVITY);
     this.wasArmored = armored(this.logic.armor);
     this.drawOutline();
+  }
+
+  /** 改站到單向平台上：用自己的邊界把身體留在平台的範圍裡，走不出去、被擊退也不會掉下來 */
+  standOn({ x, top, w }: Platform) {
+    const { body } = hitboxes.enemies[this.logic.kind];
+    this.logic.floor = top;
+    this.logic.roam = { left: x - body.x, right: x + w - (body.x + body.w) };
+    this.body.setBoundsRectangle(new Phaser.Geom.Rectangle(x, 0, w, top));
+    this.body.reset(this.x, top);
   }
 
   destroy(fromScene?: boolean) {

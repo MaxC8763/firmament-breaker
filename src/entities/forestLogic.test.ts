@@ -27,8 +27,8 @@ function step(e: EnemyLogic, heroX: number, mayAttack = false, frozen = false) {
   if (frozen) return out;
   const vy = (out.vy ?? falling.get(e) ?? 0) + GRAVITY / TICK_HZ;
   e.x = Math.max(WALLS[0], Math.min(WALLS[1], e.x + out.vx / TICK_HZ));
-  e.y = Math.min(GROUND_Y, e.y + vy / TICK_HZ);
-  falling.set(e, e.y === GROUND_Y ? 0 : vy);
+  e.y = Math.min(e.floor, e.y + vy / TICK_HZ);
+  falling.set(e, e.y === e.floor ? 0 : vy);
   return out;
 }
 /** 一直跑到 done 成立；回傳跑了幾個 tick */
@@ -339,6 +339,73 @@ describe('毒液史萊姆的酸液球', () => {
     const e = foe('poison_slime');
     strike(newAttack(MOVE_HIT.x1.spec), e, 0);
     expect(e.hp).toBe(0);
+  });
+});
+
+describe('站在平台上的毒液史萊姆', () => {
+  const TOP = GROUND_Y - 400;
+  const spit = FOREST.poison_slime.attacks[0] as Extract<ForestAttack, { type: 'spit' }>;
+  const ROAM = { left: 900, right: 1100 };
+  const perched = () => Object.assign(foe('poison_slime'), { y: TOP, floor: TOP, roam: ROAM });
+
+  test('照樣靠近主角，走到平台邊緣就停；主角在另一頭時走得回來', () => {
+    const e = perched();
+    for (let i = 0; i < 600; i++) step(e, 300);
+    expect(e.state).toBe(EnemyState.Idle);
+    expect(e.x).toBeLessThan(1000);
+    expect(e.x).toBeGreaterThanOrEqual(ROAM.left);
+    const left = e.x;
+    for (let i = 0; i < 600; i++) {
+      step(e, 1750);
+      expect(e.x).toBeLessThanOrEqual(ROAM.right);
+    }
+    expect(e.x).toBeGreaterThan(left + 60);
+    expect(e.y).toBe(TOP);
+  });
+
+  test('吐的球從平台的高度飛出，照樣在 flyMs 後落在主角那裡的地面', () => {
+    const e = perched();
+    const heroX = 600;
+    until(e, heroX, () => phase(e) === 'recovery');
+    const p = spitBall(e, heroX);
+    expect(p.y).toBe(TOP - spit.muzzleY);
+    let top = p.y;
+    let n = 0;
+    const far = { left: 0, right: 200, top: 0, bottom: 1 };
+    for (let result = 'fly'; result === 'fly'; n++) {
+      result = stepProjectile(p, hitboxes.enemies.poison_slime.bullet, { left: 0, right: 3840, bottom: GROUND_Y }, far, []);
+      top = Math.min(top, p.y);
+    }
+    expect(n).toBe(ticks(spit.flyMs));
+    expect(p.x).toBeCloseTo(heroX, 0);
+    expect(TOP - spit.muzzleY - top).toBeCloseTo(spit.peak, 0);
+  });
+
+  test('出手那一刻開始走路，往哪邊走球都打不中地面的主角', () => {
+    for (let gap = 40; gap <= spit.range; gap += 20)
+      for (const side of [1, -1])
+        for (const dir of [1, -1]) {
+          let x = 1000 + side * gap;
+          const e = perched();
+          while (!step(e, x, true).shoot);
+          const ball = spitBall(e, x);
+          let result;
+          do {
+            x += (dir * HERO.walkSpeed) / TICK_HZ;
+            result = stepProjectile(ball, hitboxes.enemies.poison_slime.bullet, { left: 24, right: 3816, bottom: GROUND_Y }, toWorld(hitboxes.hurtbox, x, GROUND_Y, 1), []);
+          } while (result === 'fly');
+          expect({ gap, side, dir, result }).toEqual({ gap, side, dir, result: 'wall' });
+        }
+  });
+
+  test('打倒後在平台上倒下、離場', () => {
+    const e = perched();
+    e.hp = 0;
+    e.dying = true;
+    hurtEnemy(e, 1);
+    until(e, 600, () => e.state === EnemyState.Death);
+    expect(e.y).toBe(TOP);
+    until(e, 600, () => e.state === EnemyState.Gone);
   });
 });
 
