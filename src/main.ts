@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Boot } from './scenes/Boot';
 import { Dialogue } from './scenes/Dialogue';
+import { GameOver } from './scenes/GameOver';
 import { Opening } from './scenes/Opening';
 import { Pause } from './scenes/Pause';
 import { Stage } from './scenes/Stage';
@@ -18,6 +19,6 @@ new Phaser.Game({
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   render: { antialias: true, pixelArt: false },
   physics: { default: 'arcade' },
-  // 後面的場景畫在上面：對話與暫停畫面蓋在關卡上
-  scene: [Boot, Title, Opening, WorldMap, Stage, Dialogue, Pause],
+  // 後面的場景畫在上面：對話、暫停畫面與遊戲結束蓋在關卡上
+  scene: [Boot, Title, Opening, WorldMap, Stage, Dialogue, Pause, GameOver],
 });

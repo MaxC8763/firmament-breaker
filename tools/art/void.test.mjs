@@ -82,7 +82,7 @@ describe('管線產生紅黑色的怪物', () => {
     expect(Object.keys(m.groups).filter((g) => /void.*(bullet|splash)/.test(g))).toEqual([]);
   });
 
-  test('異空角兔從頭目的圖來：長衝刺只留刨地的格，不要撞暈；自己的圖標了 void 就轉色', async () => {
+  test('異空角兔頭目從角兔頭目的圖來：長衝刺只留刨地的格，不要撞暈；自己的圖標了 void 就轉色', async () => {
     for (const a of ['idle', 'charge', 'dizzy']) await action(`rabbit_chief/${a}`);
     await action('void_rabbit/burst', { void: true });
     await action('void_pillar/idle');

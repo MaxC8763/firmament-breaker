@@ -29,8 +29,11 @@ export const PROPS = ['bush', 'bush_small', 'sign', 'log', 'rocks', 'fern'] as c
 
 export interface MapData {
   platforms: Platform[];
-  /** 敵人的腳底 x；敵人只走地面。mimic＝換成異空擬體 */
-  enemies: { kind: EnemyKind; x: number; mimic?: true }[];
+  /**
+   * 敵人的腳底 x；平常只走地面，給了 y（平台的上緣）就站在那個平台上、不離開。mimic＝換成異空擬體。
+   * 有頭目場地的地圖不能放平台上的敵人：開戰與打完都會重設每隻敵人的邊界
+   */
+  enemies: { kind: EnemyKind; x: number; y?: number; mimic?: true }[];
   /** 道具的腳底：放在地面（GROUND_Y）或平台的上緣 */
   items: { kind: 'hp' | 'mp'; x: number; y: number }[];
   theme: Theme;
@@ -150,7 +153,7 @@ const FOREST_1: MapData[] = [
       { kind: 'rocks', x: 3240 },
     ],
   },
-  // 第 2 張：毒液史萊姆站在平台後面，要靠近、反射或走位；最後是有霸體的大史萊姆
+  // 第 2 張：毒液史萊姆一隻躲在史萊姆後面、一隻從高的平台上往下吐，要靠近、反射或走位；最後是有霸體的大史萊姆
   {
     platforms: [
       { x: 720, top: LOW, w: 480 },
@@ -160,10 +163,10 @@ const FOREST_1: MapData[] = [
       { x: 3000, top: LOW, w: 480 },
     ],
     enemies: [
-      { kind: 'poison_slime', x: 1300 },
-      { kind: 'slime', x: 1600 },
+      { kind: 'slime', x: 1300 },
+      { kind: 'poison_slime', x: 1600 },
       { kind: 'horned_rabbit', x: 2000 },
-      { kind: 'poison_slime', x: 2600 },
+      { kind: 'poison_slime', x: 2600, y: HIGH },
       { kind: 'big_slime', x: 3200 },
     ],
     items: [
@@ -242,16 +245,16 @@ const FOREST_2: MapData[] = [
   // 第 2 張：柱子前面有遠程和霸體擋著
   {
     platforms: [
-      { x: 600, top: LOW, w: 240 },
       { x: 1200, top: LOW, w: 480 },
       { x: 1680, top: HIGH, w: 480 },
       { x: 2640, top: LOW, w: 240 },
       { x: 2880, top: HIGH, w: 240 },
     ],
     enemies: [
-      { kind: 'poison_slime', x: 1400 },
+      // 柱子生怪的種類照這裡的先後：先毒液史萊姆、再角兔
+      { kind: 'poison_slime', x: 2300 },
       { kind: 'void_pillar', x: 1900 },
-      { kind: 'horned_rabbit', x: 2300, mimic: true },
+      { kind: 'horned_rabbit', x: 1400, mimic: true },
       { kind: 'big_slime', x: 2800 },
       { kind: 'void_pillar', x: 3200 },
     ],
@@ -301,7 +304,12 @@ const FOREST_2: MapData[] = [
 /** 邂逅之森第三關：左半邊沒有敵人，補給完就去打史萊姆王 */
 const FOREST_3: MapData[] = [
   {
-    platforms: [{ x: 720, top: LOW, w: 480 }],
+    // 場地左右的高平台：不用二段跳也越得過史萊姆王；牠不踩，直接穿過去
+    platforms: [
+      { x: 720, top: LOW, w: 480 },
+      { x: 2160, top: HIGH, w: 480 },
+      { x: 3120, top: HIGH, w: 480 },
+    ],
     enemies: [{ kind: 'slime_king', x: 3200 }],
     items: [
       { kind: 'hp', x: 960, y: LOW },
@@ -364,10 +372,10 @@ export const levelStart = (stage: StageId): Entry => ({ stage, map: 0, hp: HERO.
 export const doorOpen = (enemyHp: number[]) => enemyHp.every((hp) => hp === 0);
 
 /**
- * 關卡場景接下來用哪些值重開：走進門到下一張的入口，HP／MP 照舊；死亡從這張的入口重來，用進入這張時的值。
+ * 關卡場景接下來用哪些值重開：走進門到下一張的入口，HP／MP 照舊；死亡從這張的入口重來，HP 補滿、MP 是進入這張時的值。
  * 最後一張的門回傳 null＝關卡完成。
  */
 export function nextEntry(event: 'door' | 'death', entry: Entry, hero: { hp: number; mp: number }): Entry | null {
-  if (event === 'death') return { ...entry };
+  if (event === 'death') return { ...entry, hp: HERO.hpMax };
   return entry.map + 1 < STAGES[entry.stage].maps.length ? { ...entry, map: entry.map + 1, hp: hero.hp, mp: hero.mp } : null;
 }

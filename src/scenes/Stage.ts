@@ -241,7 +241,7 @@ export class Stage extends Phaser.Scene {
   private slash: { move: Attack; attack: AttackInstance; stopped: boolean } | null;
   /** 命中停頓還剩幾個 tick：期間邏輯與物理都不前進 */
   private hitstop: number;
-  /** 已經要求重來，這一幀剩下的 tick 不再跑 */
+  /** 已經要求重來，或主角倒下、等玩家選要不要重來：這一幀剩下的 tick 不再跑 */
   private restarting: boolean;
   /** 必殺技施放中：敵人與敵方發射物靜止 */
   frozen: boolean;
@@ -367,7 +367,12 @@ export class Stage extends Phaser.Scene {
       return { kind, sprite: this.add.sprite(x, y, 'art', `items/${kind}/${g.frames?.[0]?.file}`).setOrigin(px / cw, py / ch) };
     });
     const isBoss = (kind: EnemyKind) => 'boss' in ENEMIES[kind];
-    this.enemies = map.enemies.filter((e) => !this.entry.boss || isBoss(e.kind)).map((e, i) => new Enemy(this, manifest, e.kind, e.x, `${e.kind}${i}`, e.mimic));
+    this.enemies = map.enemies.filter((e) => !this.entry.boss || isBoss(e.kind)).map((e, i) => {
+      const enemy = new Enemy(this, manifest, e.kind, e.x, `${e.kind}${i}`, e.mimic);
+      const platform = map.platforms.find((p) => p.top === e.y && p.x <= e.x && e.x <= p.x + p.w);
+      if (platform) enemy.standOn(platform);
+      return enemy;
+    });
     this.spawnKinds = spawnKinds(map.enemies);
     const boss = map.arena && this.enemies.find((e) => isBoss(e.logic.kind));
     if (boss) this.fight = { boss, state: 'waiting' };
@@ -378,7 +383,7 @@ export class Stage extends Phaser.Scene {
     this.hero.logic.mp = this.entry.mp;
     this.hero.show();
 
-    // 單向平台：static body 只開上緣的碰撞，從下面與側面都穿得過；只有主角會踩，敵人只走地面
+    // 單向平台：static body 只開上緣的碰撞，從下面與側面都穿得過；只有主角會踩；站在平台上的敵人是用自己的邊界留在上面
     const platforms = map.platforms.map((p) => {
       const body = this.physics.add.staticBody(p.x, p.top, p.w, PLATFORM_THICKNESS);
       body.checkCollision.down = body.checkCollision.left = body.checkCollision.right = false;
@@ -623,8 +628,7 @@ export class Stage extends Phaser.Scene {
       if (next) this.leave(next);
       else this.finish();
     }
-    // 死亡動畫播完：從這張的入口重來，HP、MP 回到進入這張時的值，敵人也重置
-    if (hero.logic.wantsRestart) this.leave(nextEntry('death', this.entry, hero.logic)!);
+    if (hero.logic.wantsRestart) this.gameOver();
     if (!this.ko && this.bossBeaten()) this.startKo();
   }
 
@@ -815,6 +819,14 @@ export class Stage extends Phaser.Scene {
   private leave(entry: Entry) {
     this.restarting = true;
     this.scene.restart(entry);
+  }
+
+  /** 死亡動畫播完：關卡停住，疊上遊戲結束的視窗；這一幀剩下的 tick 不再跑，也不能暫停 */
+  private gameOver() {
+    this.restarting = true;
+    this.pauseHint.setVisible(false);
+    this.scene.launch('GameOver');
+    this.scene.pause();
   }
 
   /** 這張地圖的敵人全部 HP 歸零就開門；打倒頭目的演出播完才開 */

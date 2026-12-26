@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FOREST } from '../src/data/tuning';
 import { shotPath } from './env';
-import { pressOnce, ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, walkRightUntil, watch } from './helpers';
+import { pressOnce, ready, rec, resumeGame, retry, shoot, shootFailure, state, until, untilRec, walkRightUntil, watch } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
@@ -303,6 +303,62 @@ test('邂逅之森走完一輪：三張地圖清光敵人、進門 → 關卡完
   await until(page, 's.worldMap !== null');
 });
 
+test('平台上的毒液史萊姆：留在平台上，從高處吐球打中地面的主角；在平台上被打倒，全部清光門會開', async ({ page }) => {
+  await ready(page, '?stage=forest-1&map=2');
+  const p = { left: 2280, right: 2760, top: 500 };
+  const find = `s.enemies.find((e) => e.kind === 'poison_slime' && e.y < ${p.top + 60})`;
+  // 主角站在平台左半邊底下的地面：離大史萊姆夠遠，球落地時角兔也還沒衝到；被別的怪打到就補滿再等，直到剛好被球扣 60
+  await watch(page, `
+    const e = ${find};
+    if (!e || r.done) return;
+    (r.feet ??= new Set()).add(Math.round(e.bodyBottom));
+    r.stands = [...r.feet];
+    r.min = Math.min(r.min ?? Infinity, e.x); r.max = Math.max(r.max ?? 0, e.x);
+    for (const b of s.bullets) r.top = Math.min(r.top ?? Infinity, b.y);
+    if (r.hp - s.hero.hp === 60) { r.done = true; return; }
+    if (s.hero.hp < 1000) window.__game.setHp(1000);
+    r.hp = 1000;
+    if (s.hero.state === 'Idle' && Math.abs(s.hero.x - 2430) > 1) window.__game.placeHero(2430);
+  `);
+  await untilRec(page, 'r.done');
+  const r = await rec(page);
+  expect(r.stands).toEqual([p.top]);
+  expect(r.min).toBeGreaterThanOrEqual(p.left);
+  expect(r.max).toBeLessThanOrEqual(p.right);
+  // 出手點在平台上方 80，再往上飛 260
+  expect(r.top).toBeLessThan(p.top - 80 - 200);
+  await pressOnce(page, '3', 's.hero.invincible');
+  await shootWhen(page, `s.bullets.some((b) => b.y > 400) && s.cameraX > 1300`, 'forest-perch');
+
+  // 引到平台右端：再一步就出去了，所以停在那裡等
+  await game(page, 'placeHero(3400)');
+  await until(page, `${find}.x > 2660`);
+  const wait = (await state(page)).tick;
+  await until(page, `s.tick > ${wait} + 90`);
+  const edge = (await state(page)).enemies.find((e: { kind: string; y: number }) => e.kind === 'poison_slime' && e.y < p.top + 60);
+  expect(edge.x).toBeLessThan(p.right);
+
+  // 跳上去從左邊砍倒：往平台外面退，還是在平台上倒下，不會掉到地面
+  await watch(page, `
+    const e = ${find};
+    if (e) { r.seen = true; r.feet = Math.max(r.feet ?? 0, e.bodyBottom); r.x = Math.max(r.x ?? 0, e.x); }
+    else if (r.seen) r.gone = true;
+    if (e && e.hp > 0 && s.hero.state === 'Idle' && !s.hero.move) {
+      const x = e.x > 2520 ? e.x - 130 : e.x + 130;
+      if (Math.abs(s.hero.x - x) > 10 || s.hero.y !== ${p.top}) return window.__game.placeHero(x, ${p.top});
+      const key = (e.x - s.hero.x) * s.hero.facing > 0 ? ['x', 'KeyX', 88] : e.x > s.hero.x ? ['ArrowRight', 'ArrowRight', 39] : ['ArrowLeft', 'ArrowLeft', 37];
+      for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { key: key[0], code: key[1], keyCode: key[2] }));
+    }
+  `);
+  await untilRec(page, 'r.gone');
+  const fall = await rec(page);
+  expect(fall.feet).toBe(p.top);
+  // 真的有往外退，但沒有離開平台
+  expect(fall.x).toBeGreaterThan(edge.x);
+  expect(fall.x).toBeLessThan(p.right);
+  await pressOnce(page, '4', 's.enemies.length === 0 && s.doorOpen');
+});
+
 test('角兔頭目長衝刺：刨地 → 壓低身體衝到牆 → 暈住，這段時間碰到不受傷', async ({ page }) => {
   await arena(page);
   await watch(page, `
@@ -318,7 +374,12 @@ test('角兔頭目長衝刺：刨地 → 壓低身體衝到牆 → 暈住，這�
     if (r.dizzyAt !== undefined && e.state !== 'Attack') { r.done = true; r.dizzy = s.tick - r.dizzyAt; }
     else if (r.dizzyAt !== undefined) r.after = s.hero.hp;
   `);
-  await game(page, "spawn('rabbit_chief', 1700)");
+  // 同一次呼叫就清掉開場的等待：晚一步牠先跳近，就不在長衝刺的距離了
+  await page.evaluate(() => {
+    const g = (window as any).__game;
+    g.spawn('rabbit_chief', 1700);
+    g.readyAttacks();
+  });
   await untilRec(page, 'r.done');
   const r = await rec(page);
   // 世界左端的牆在 24，身體半寬 90
@@ -429,7 +490,7 @@ test('打滿 12 段破甲；打倒後血條消失、鏡頭恢復跟隨、走得�
 test('頭目戰死亡：從第 3 張開始的回到入口，從頭目前面開始的回到頭目前面；頭目與場地都重置', async ({ page }) => {
   await startFight(page);
   await game(page, 'setHp(1)');
-  await until(page, "s.hero.state === 'Dead'");
+  await retry(page);
   await until(page, "s.fight.state === 'waiting' && s.hero.x === 2100");
   expect(await state(page)).toMatchObject({ bounds: { left: 24 }, enemies: [{ kind: 'rabbit_chief', x: 3300, hp: 1800 }], hero: { hp: 1000 } });
 
@@ -442,7 +503,7 @@ test('頭目戰死亡：從第 3 張開始的回到入口，從頭目前面開�
   expect(enemies).toHaveLength(4);
   for (const e of enemies.slice(0, 3)) expect(e.x).toBeLessThan(1920);
   await game(page, 'setHp(1)');
-  await until(page, "s.hero.state === 'Dead'");
+  await retry(page);
   await until(page, "s.fight.state === 'waiting' && s.hero.x === 240 && s.enemies.length === 4");
 });
 
@@ -466,6 +527,7 @@ test('音樂：換地圖接著播、暫停時停住、重來時恢復；開戰�
   await startFight(page);
   await until(page, chief);
   await game(page, 'setHp(1)');
+  await retry(page);
   await until(page, `s.fight.state === 'waiting' && ${forest}`);
   await game(page, 'placeHero(2250)');
   await until(page, chief);

@@ -26,7 +26,7 @@ const specOf = (e: EnemyLogic) => FOREST[e.kind as ForestKind];
 /** 開戰時每一招還要等幾個 tick */
 export const openingCool = (kind: ForestKind) => FOREST[kind].attacks.map((a) => ticks(a.firstMs ?? 0));
 /** 離地：只看高度。物理的 blocked 在靜止那段時間會被清掉，不能拿來判斷 */
-export const airborne = (e: EnemyLogic) => e.y < GROUND_Y - 0.5;
+export const airborne = (e: EnemyLogic) => e.y < e.floor - 0.5;
 
 /** 一下小跳分三段：壓扁、離地、落地緩衝，各占多少；只有離地那段往前 */
 const HOP = { squat: 0.2, air: 0.6 };
@@ -73,6 +73,9 @@ export function tickForest(e: EnemyLogic, dx: number, mayAttack: boolean): Enemy
       return { vx: 0 };
     }
     e.state = Math.abs(dx) > stopRange && Math.abs(dx) <= chaseRange ? EnemyState.Walk : EnemyState.Idle;
+    // 站在平台上的：這一下會跳出邊緣就停下來等
+    const next = e.x + e.facing * hop.px;
+    if (e.roam && (next < e.roam.left || next > e.roam.right)) e.state = EnemyState.Idle;
     if (e.state === EnemyState.Idle) return { vx: 0 };
   }
   const air = hopAir(e.hopT++, n);
@@ -82,19 +85,26 @@ export function tickForest(e: EnemyLogic, dx: number, mayAttack: boolean): Enemy
 
 const airTicks = (n: number) => Array.from({ length: n }, (_, t) => hopAir(t, n)).filter((u) => u !== null).length;
 
+/** 現在受多大的重力：飛撲在空中時照那一招的，其他都是一般重力 */
+export function gravityOf(e: EnemyLogic): number {
+  const a = current(e);
+  return a?.type === 'leap' && e.move!.phase === 'active' ? leapGravity(a) : GRAVITY;
+}
+const leapGravity = (a: { gravity?: number }) => GRAVITY * (a.gravity ?? 1);
+
 /** 跳到 height 高、落回原本高度，要幾個 tick（和物理同樣的順序：先加重力再移動） */
-function flightTicks(height: number): number {
-  let v = -launchSpeed(height, GRAVITY);
+function flightTicks(height: number, gravity: number): number {
+  let v = -launchSpeed(height, gravity);
   let n = 0;
   for (let y = 0; n === 0 || y < -0.5; n++) {
-    v += GRAVITY / TICK_HZ;
+    v += gravity / TICK_HZ;
     y += v / TICK_HZ;
   }
   return n;
 }
 
 /** 攻擊那一段幾個 tick */
-const activeTicks = (a: ForestAttack) => (a.type === 'leap' ? flightTicks(a.height) : a.type === 'dash' ? ticks(a.ms) : a.type === 'burst' ? ticks(a.riseMs) : 0);
+const activeTicks = (a: ForestAttack) => (a.type === 'leap' ? flightTicks(a.height, leapGravity(a)) : a.type === 'dash' ? ticks(a.ms) : a.type === 'burst' ? ticks(a.riseMs) : 0);
 
 /** 正在出的招；沒在出招是 undefined */
 const current = (e: EnemyLogic) => (e.state === EnemyState.Attack && e.move && isForest(e.kind) ? specOf(e).attacks[e.move.i] : undefined);
@@ -235,7 +245,7 @@ export function forestAttacking(e: EnemyLogic, dx: number): EnemyOutput {
     }
     const px = a.type === 'leap' && a.aim ? Math.min(Math.abs(dx), a.px) : a.px;
     enter('active', (e.facing * px * TICK_HZ) / activeTicks(a));
-    return a.type === 'leap' ? { vx: m.vx, vy: -launchSpeed(a.height, GRAVITY), sfx: a.sfx } : { vx: m.vx, sfx: a.sfx };
+    return a.type === 'leap' ? { vx: m.vx, vy: -launchSpeed(a.height, leapGravity(a)), sfx: a.sfx } : { vx: m.vx, sfx: a.sfx };
   }
   // 刨地：聲音跟著刨下去的那一格
   if ((a.type === 'charge' || a.type === 'burst') && m.phase === 'startup' && forestFrame(e) !== shown) return { vx: 0, sfx: a.pawSfx };
@@ -263,14 +273,14 @@ export function forestAttacking(e: EnemyLogic, dx: number): EnemyOutput {
   return { vx: m.vx };
 }
 
-/** 吐球的那個 tick 生成的球：瞄準主角當下的水平位置，之後不追蹤 */
+/** 吐球的那個 tick 生成的球：瞄準主角當下水平位置的地面，之後不追蹤；站在平台上的從平台的高度吐 */
 export function spitBall(e: EnemyLogic, heroX: number): Projectile {
   const a = specOf(e).attacks.find((x) => x.type === 'spit')!;
   const x = e.x + e.facing * a.muzzleX;
-  const y = GROUND_Y - a.muzzleY;
+  const y = e.floor - a.muzzleY;
   const { y: top, h } = hitboxes.enemies.poison_slime.bullet;
   const dx = e.facing * Math.max(a.minPx, e.facing * (heroX - x));
-  return { x, y, damage: a.damage, ...lob(dx, a.muzzleY - (top + h), a.peak, ticks(a.flyMs)) };
+  return { x, y, damage: a.damage, ...lob(dx, GROUND_Y - y - (top + h), a.peak, ticks(a.flyMs)) };
 }
 
 /** 攻擊期間碰到主角的傷害；不在攻擊期間是 null */

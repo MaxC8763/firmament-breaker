@@ -3,9 +3,10 @@ import { armored } from '../combat/armor';
 import { toWorld } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup, Manifest } from '../data/manifest';
-import { ARMOR_FX, ENEMIES, ENEMY, GRAVITY, GROUND_Y, ticks, type EnemyKind } from '../data/tuning';
+import type { Platform } from '../data/maps';
+import { ARMOR_FX, ENEMIES, ENEMY, GROUND_Y, ticks, type EnemyKind } from '../data/tuning';
 import type { Stage } from '../scenes/Stage';
-import { airborne, attackAction, bounceLift, hopView, hurtRect, starTicks } from './forestLogic';
+import { airborne, attackAction, bounceLift, gravityOf, hopView, hurtRect, starTicks } from './forestLogic';
 import { frameAt } from './heroLogic';
 import { isPillar, pillarAction } from './pillarLogic';
 import { attackFrame, EnemyState, holdTicks, newEnemy, skinOf, tickEnemy, type EnemyLogic } from './enemyLogic';
@@ -91,9 +92,17 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.placed = idle;
     this.moveFiles = (group('move')?.frames ?? []).map((f) => f.file);
     this.body.setCollideWorldBounds(true);
-    this.body.setGravityY(GRAVITY);
     this.wasArmored = armored(this.logic.armor);
     this.drawOutline();
+  }
+
+  /** 改站到單向平台上：用自己的邊界把身體留在平台的範圍裡，走不出去、被擊退也不會掉下來 */
+  standOn({ x, top, w }: Platform) {
+    const { body } = hitboxes.enemies[this.logic.kind];
+    this.logic.floor = top;
+    this.logic.roam = { left: x - body.x, right: x + w - (body.x + body.w) };
+    this.body.setBoundsRectangle(new Phaser.Geom.Rectangle(x, 0, w, top));
+    this.body.reset(this.x, top);
   }
 
   destroy(fromScene?: boolean) {
@@ -111,7 +120,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.body.moves = !(frozen && airborne(this.logic));
     if (this.body.moves) this.body.setVelocityX(out.vx);
     if (out.vy !== undefined) this.body.setVelocityY(out.vy);
-    this.body.setAllowGravity(out.y === undefined);
+    this.body.setAllowGravity(out.y === undefined).setGravityY(gravityOf(this.logic));
     if (out.y !== undefined) {
       this.setY(out.y);
       this.body.setVelocityY(0);

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { DOOR, doorOpen, FIRST_STAGE, levelStart, MAPS, nextEntry, STAGES } from './maps';
+import { DOOR, doorOpen, FIRST_STAGE, levelStart, MAPS, nextEntry, STAGES, type MapData } from './maps';
 import { ENEMIES, GROUND_Y, HERO } from './tuning';
 
 describe('關卡流程', () => {
@@ -18,8 +18,8 @@ describe('關卡流程', () => {
     expect(nextEntry('door', { stage: 'test', map: STAGES.test.maps.length - 1, hp: 500, mp: 50 }, { hp: 500, mp: 50 })).toBeNull();
   });
 
-  test('死亡重來：從這張的入口開始，HP／MP 是進入這張地圖時的值', () => {
-    expect(nextEntry('death', { stage: 'test', map: 1, hp: 640, mp: 120 }, { hp: 0, mp: 300 })).toEqual({ stage: 'test', map: 1, hp: 640, mp: 120 });
+  test('死亡重來：從這張的入口開始，HP 補滿，MP 是進入這張地圖時的值', () => {
+    expect(nextEntry('death', { stage: 'test', map: 1, hp: 640, mp: 120 }, { hp: 0, mp: 300 })).toEqual({ stage: 'test', map: 1, hp: HERO.hpMax, mp: 120 });
   });
 
   test('從頭目前面開始的，死亡後回到頭目前面', () => {
@@ -48,7 +48,7 @@ describe('地圖資料', () => {
   test('邂逅之森：平台、敵人、道具照關卡設計', () => {
     const layout = STAGES['forest-1'].maps.map((m) => ({
       platforms: m.platforms.map((p) => [p.x, GROUND_Y - p.top, p.w]),
-      enemies: m.enemies.map((e) => `${e.kind} ${e.x}`),
+      enemies: m.enemies.map((e) => `${e.kind} ${e.x}${e.y === undefined ? '' : ` 離地 ${GROUND_Y - e.y}`}`),
       items: m.items.map((i) => [i.kind, i.x, GROUND_Y - i.y]),
     }));
     expect(layout).toEqual([
@@ -59,7 +59,7 @@ describe('地圖資料', () => {
       },
       {
         platforms: [[720, 200, 480], [1200, 400, 240], [2040, 200, 240], [2280, 400, 480], [3000, 200, 480]],
-        enemies: ['poison_slime 1300', 'slime 1600', 'horned_rabbit 2000', 'poison_slime 2600', 'big_slime 3200'],
+        enemies: ['slime 1300', 'poison_slime 1600', 'horned_rabbit 2000', 'poison_slime 2600 離地 400', 'big_slime 3200'],
         items: [['hp', 1320, 400], ['mp', 2520, 400]],
       },
       {
@@ -84,8 +84,8 @@ describe('地圖資料', () => {
         items: [['mp', 1080, 200], ['hp', 2640, 200]],
       },
       {
-        platforms: [[600, 200, 240], [1200, 200, 480], [1680, 400, 480], [2640, 200, 240], [2880, 400, 240]],
-        enemies: ['poison_slime 1400', 'void_pillar 1900', 'horned_rabbit 2300 擬體', 'big_slime 2800', 'void_pillar 3200'],
+        platforms: [[1200, 200, 480], [1680, 400, 480], [2640, 200, 240], [2880, 400, 240]],
+        enemies: ['poison_slime 2300', 'void_pillar 1900', 'horned_rabbit 1400 擬體', 'big_slime 2800', 'void_pillar 3200'],
         items: [['hp', 1800, 400], ['mp', 3000, 400]],
       },
       {
@@ -103,7 +103,12 @@ describe('地圖資料', () => {
     const { maps, music } = STAGES['forest-3'];
     expect(maps).toHaveLength(1);
     const [{ platforms, enemies, items, arena, theme }] = maps;
-    expect(platforms).toEqual([{ x: 720, top: GROUND_Y - 200, w: 480 }]);
+    // 場地左右各一個高的，以場地中央對稱
+    expect(platforms).toEqual([
+      { x: 720, top: GROUND_Y - 200, w: 480 },
+      { x: 2160, top: GROUND_Y - 400, w: 480 },
+      { x: 3120, top: GROUND_Y - 400, w: 480 },
+    ]);
     expect(enemies).toEqual([{ kind: 'slime_king', x: 3200 }]);
     expect(items).toEqual([{ kind: 'hp', x: 960, y: GROUND_Y - 200 }, { kind: 'mp', x: 1320, y: GROUND_Y }]);
     expect(arena).toEqual({ left: 1920, start: 2200, music: 'distorted_life' });
@@ -111,12 +116,22 @@ describe('地圖資料', () => {
     expect(theme).toMatchObject({ far: 'forest_void_far', mid: 'forest_void_mid', ground: 'forest_void', props: 'forest_void_props', painted: true });
   });
 
-  test.each(['forest-1', 'forest-2', 'forest-3'] as const)('%s：頭目在場地裡，場地裡沒有平台，入口在場地外', (stage) => {
+  test.each(['forest-1', 'forest-2', 'forest-3'] as const)('%s：頭目在場地裡，入口在場地外；只有史萊姆王的場地裡有平台', (stage) => {
     const { arena, enemies, platforms } = STAGES[stage].maps.at(-1)!;
     const boss = enemies.find((e) => 'boss' in ENEMIES[e.kind])!;
     expect(boss.x).toBeGreaterThan(arena!.start);
     expect(arena!.start).toBeGreaterThan(arena!.left);
-    for (const p of platforms) expect(p.x + p.w).toBeLessThanOrEqual(arena!.left);
+    if (stage !== 'forest-3') for (const p of platforms) expect(p.x + p.w).toBeLessThanOrEqual(arena!.left);
+  });
+
+  test('平台上的敵人真的站在某個平台的上緣；有頭目場地的地圖沒有', () => {
+    const maps: MapData[] = Object.values(STAGES).flatMap((s) => s.maps);
+    for (const { enemies, platforms, arena } of maps)
+      for (const { x, y } of enemies) {
+        if (y === undefined) continue;
+        expect(platforms.some((p) => p.top === y && p.x < x && x < p.x + p.w)).toBe(true);
+        expect(arena).toBeUndefined();
+      }
   });
 
   test('手繪的平台只有 480 和 240 兩種寬度', () => {

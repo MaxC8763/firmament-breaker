@@ -276,8 +276,8 @@ export const KO = { ms: 3000, gain: 0.8, fadeMs: 300, slow: 6, slowMs: 2600, zoo
  * 有 firstMs 的，開戰後先等這麼久才會用。攻擊期間碰到主角造成 damage（取代一般的碰撞傷害），一次攻擊只打中一次。預備結束、攻擊開始的那一刻播 sfx
  */
 export type ForestAttack = { minRange?: number; range: number; everyMs: number; firstMs?: number; windupMs: number; recoverMs: number; damage: number; sfx: FoeSfx } & (
-  /** 飛撲：跳到 px 遠、最高 height；aim＝落在起跳那一刻主角的位置，最遠 px；landSfx＝落地的音效；dazed＝收招時暈住，碰到不受傷 */
-  | { type: 'leap'; px: number; height: number; aim?: boolean; landSfx?: FoeSfx; dazed?: boolean }
+  /** 飛撲：跳到 px 遠、最高 height；gravity＝在空中的重力是平常的幾倍，跳得高又不會變慢；aim＝落在起跳那一刻主角的位置，最遠 px；landSfx＝落地的音效；dazed＝收招時暈住，碰到不受傷 */
+  | { type: 'leap'; px: number; height: number; gravity?: number; aim?: boolean; landSfx?: FoeSfx; dazed?: boolean }
   /** 突刺：貼地在 ms 內衝 px 遠 */
   | { type: 'dash'; px: number; ms: number }
   /**
@@ -322,7 +322,7 @@ export interface ForestFoe {
   nature?: BossNature;
 }
 export type ForestKind = 'slime' | 'poison_slime' | 'horned_rabbit' | 'big_slime' | 'rabbit_chief' | 'void_rabbit' | 'slime_king';
-/** 角兔頭目與異空角兔共用的頂角突刺 */
+/** 角兔頭目與異空角兔頭目共用的頂角突刺 */
 const CHIEF_STAB: ForestAttack = { type: 'dash', range: 260, everyMs: 2000, windupMs: 400, recoverMs: 500, damage: 80, sfx: 'large_monster_dash', px: 240, ms: 300 };
 export const FOREST: Record<ForestKind, ForestFoe> = {
   /** 史萊姆：X 斬擊一下就倒 */
@@ -359,12 +359,12 @@ export const FOREST: Record<ForestKind, ForestFoe> = {
     wakeMs: 1000,
     attacks: [
       CHIEF_STAB,
-      { type: 'charge', minRange: 400, range: 2000, everyMs: 4000, windupMs: 800, recoverMs: 1500, damage: 150, sfx: 'large_monster_dash', speed: 900, pawSfx: 'rabbit_chief_paw', wallSfx: 'large_monster_impact', bounce: { px: 90, ms: 250, height: 24 } },
+      { type: 'charge', minRange: 400, range: 2000, firstMs: 2000, everyMs: 4000, windupMs: 800, recoverMs: 1500, damage: 150, sfx: 'large_monster_dash', speed: 900, pawSfx: 'rabbit_chief_paw', wallSfx: 'large_monster_impact', bounce: { px: 90, ms: 250, height: 24 } },
     ],
   },
-  /** 異空角兔：刨地之後不衝刺，融化滑到主角腳下再竄出來 */
+  /** 異空角兔頭目：刨地之後不衝刺，融化滑到主角腳下再竄出來 */
   void_rabbit: {
-    boss: '異空角兔',
+    boss: '異空角兔頭目',
     nature: 'void',
     hp: 2000, chaseRange: 2000, armorHits: 14, breakMs: 3000, breakStaggerMs: 1200,
     hop: { px: 120, height: 50, speed: 160 },
@@ -385,7 +385,7 @@ export const FOREST: Record<ForestKind, ForestFoe> = {
     wakeMs: 1000,
     attacks: [
       { type: 'slam', range: 2000, firstMs: 20_000, everyMs: 20_000, windupMs: 600, recoverMs: 1800, damage: 300, sfx: 'slime_king_jump', riseMs: 400, top: 1100, trackMs: [1000, 600, 600], speed: 900, lockMs: 900, fallMs: 300, landMs: 400, landSfx: 'large_monster_impact' },
-      { type: 'leap', range: 700, everyMs: 3000, windupMs: 900, recoverMs: 1000, damage: 150, sfx: 'slime_king_jump', px: 640, height: 320, aim: true, landSfx: 'giant_slime_body_slam', dazed: true },
+      { type: 'leap', range: 700, everyMs: 3000, windupMs: 900, recoverMs: 1000, damage: 150, sfx: 'slime_king_jump', px: 640, height: 480, gravity: 1.5, aim: true, landSfx: 'giant_slime_body_slam', dazed: true },
     ],
   },
 };

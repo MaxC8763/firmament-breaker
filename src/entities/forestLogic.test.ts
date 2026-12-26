@@ -12,7 +12,7 @@ import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup } from '../data/manifest';
 import { ENEMY, FOREST, GRAVITY, GROUND_Y, HERO, TICK_HZ, ticks, type ForestAttack, type ForestKind } from '../data/tuning';
 import { contact, EnemyState, hurtEnemy, newEnemy, tickEnemy, type EnemyLogic } from './enemyLogic';
-import { attackAction, bounceLift, forestFrame, hopView, hurtRect, spitBall, starTicks } from './forestLogic';
+import { attackAction, bounceLift, forestFrame, gravityOf, hopView, hurtRect, spitBall, starTicks } from './forestLogic';
 import { launchSpeed } from './heroLogic';
 
 const DEATH_TICKS = 40;
@@ -25,10 +25,10 @@ const falling = new WeakMap<EnemyLogic, number>();
 function step(e: EnemyLogic, heroX: number, mayAttack = false, frozen = false) {
   const out = tickEnemy(e, heroX, mayAttack, frozen);
   if (frozen) return out;
-  const vy = (out.vy ?? falling.get(e) ?? 0) + GRAVITY / TICK_HZ;
+  const vy = (out.vy ?? falling.get(e) ?? 0) + gravityOf(e) / TICK_HZ;
   e.x = Math.max(WALLS[0], Math.min(WALLS[1], e.x + out.vx / TICK_HZ));
-  e.y = Math.min(GROUND_Y, e.y + vy / TICK_HZ);
-  falling.set(e, e.y === GROUND_Y ? 0 : vy);
+  e.y = Math.min(e.floor, e.y + vy / TICK_HZ);
+  falling.set(e, e.y === e.floor ? 0 : vy);
   return out;
 }
 /** 一直跑到 done 成立；回傳跑了幾個 tick */
@@ -342,16 +342,110 @@ describe('毒液史萊姆的酸液球', () => {
   });
 });
 
+describe('站在平台上的毒液史萊姆', () => {
+  const TOP = GROUND_Y - 400;
+  const spit = FOREST.poison_slime.attacks[0] as Extract<ForestAttack, { type: 'spit' }>;
+  const ROAM = { left: 900, right: 1100 };
+  const perched = () => Object.assign(foe('poison_slime'), { y: TOP, floor: TOP, roam: ROAM });
+
+  test('照樣靠近主角，走到平台邊緣就停；主角在另一頭時走得回來', () => {
+    const e = perched();
+    for (let i = 0; i < 600; i++) step(e, 300);
+    expect(e.state).toBe(EnemyState.Idle);
+    expect(e.x).toBeLessThan(1000);
+    expect(e.x).toBeGreaterThanOrEqual(ROAM.left);
+    const left = e.x;
+    for (let i = 0; i < 600; i++) {
+      step(e, 1750);
+      expect(e.x).toBeLessThanOrEqual(ROAM.right);
+    }
+    expect(e.x).toBeGreaterThan(left + 60);
+    expect(e.y).toBe(TOP);
+  });
+
+  test('吐的球從平台的高度飛出，照樣在 flyMs 後落在主角那裡的地面', () => {
+    const e = perched();
+    const heroX = 600;
+    until(e, heroX, () => phase(e) === 'recovery');
+    const p = spitBall(e, heroX);
+    expect(p.y).toBe(TOP - spit.muzzleY);
+    let top = p.y;
+    let n = 0;
+    const far = { left: 0, right: 200, top: 0, bottom: 1 };
+    for (let result = 'fly'; result === 'fly'; n++) {
+      result = stepProjectile(p, hitboxes.enemies.poison_slime.bullet, { left: 0, right: 3840, bottom: GROUND_Y }, far, []);
+      top = Math.min(top, p.y);
+    }
+    expect(n).toBe(ticks(spit.flyMs));
+    expect(p.x).toBeCloseTo(heroX, 0);
+    expect(TOP - spit.muzzleY - top).toBeCloseTo(spit.peak, 0);
+  });
+
+  test('出手那一刻開始走路，往哪邊走球都打不中地面的主角', () => {
+    for (let gap = 40; gap <= spit.range; gap += 20)
+      for (const side of [1, -1])
+        for (const dir of [1, -1]) {
+          let x = 1000 + side * gap;
+          const e = perched();
+          while (!step(e, x, true).shoot);
+          const ball = spitBall(e, x);
+          let result;
+          do {
+            x += (dir * HERO.walkSpeed) / TICK_HZ;
+            result = stepProjectile(ball, hitboxes.enemies.poison_slime.bullet, { left: 24, right: 3816, bottom: GROUND_Y }, toWorld(hitboxes.hurtbox, x, GROUND_Y, 1), []);
+          } while (result === 'fly');
+          expect({ gap, side, dir, result }).toEqual({ gap, side, dir, result: 'wall' });
+        }
+  });
+
+  test('打倒後在平台上倒下、離場', () => {
+    const e = perched();
+    e.hp = 0;
+    e.dying = true;
+    hurtEnemy(e, 1);
+    until(e, 600, () => e.state === EnemyState.Death);
+    expect(e.y).toBe(TOP);
+    until(e, 600, () => e.state === EnemyState.Gone);
+  });
+});
+
 describe('角兔頭目', () => {
   const { attacks, gapMs, wakeMs, breakStaggerMs, armorHits } = FOREST.rabbit_chief;
   const charge = attacks.find((a) => a.type === 'charge') as Extract<ForestAttack, { type: 'charge' }>;
   const stab = attacks.find((a) => a.type === 'dash')!;
   const CHARGE = attacks.indexOf(charge);
+  /** 開場的等待已經過了 */
   const chief = (heroX: number) => {
     const e = foe('rabbit_chief');
+    e.cool.fill(0);
     step(e, heroX, true);
     return e;
   };
+
+  test('開戰後 firstMs 內不會長衝刺，貼近照樣突刺；滿了，遠的就衝，之後的間隔照 everyMs', () => {
+    expect(charge).toMatchObject({ firstMs: 2000, everyMs: 4000 });
+    const e = foe('rabbit_chief');
+    // 主角一直保持在長衝刺的距離
+    const far = () => e.x + 600;
+    const starts: number[] = [];
+    for (let t = 1; starts.length < 2; t++) {
+      const was = e.move;
+      step(e, far(), true);
+      if (e.move && e.move !== was && e.move.phase === 'startup') {
+        expect(e.move.i).toBe(CHARGE);
+        starts.push(t);
+      }
+    }
+    expect(starts[0]).toBeGreaterThanOrEqual(ticks(2000));
+    // 正在跳的那一步要先跳完
+    const { px, speed } = FOREST.rabbit_chief.hop;
+    expect(starts[0]).toBeLessThanOrEqual(ticks(2000) + ticks((px / speed) * 1000));
+    expect(starts[1] - starts[0]).toBeGreaterThanOrEqual(ticks(4000));
+
+    const near = foe('rabbit_chief');
+    step(near, 1000 + stab.range, true);
+    expect(near.move?.i).toBe(attacks.indexOf(stab));
+  });
 
   test('近的用突刺、遠的用長衝刺，中間就靠近', () => {
     expect(chief(1000 + stab.range).move?.i).toBe(attacks.indexOf(stab));
@@ -376,6 +470,7 @@ describe('角兔頭目', () => {
 
   test('撞牆通知一次；坐倒時往回彈 → 倒下 → 趴倒時頭上轉星星 → 甩頭兩次 → 起身，總長照 recoverMs', () => {
     const e = newEnemy('rabbit_chief', 1000, DEATH_TICKS, undefined, chargeMeta as unknown as ArtGroup, dizzyMeta as unknown as ArtGroup);
+    e.cool.fill(0);
     let walls = 0;
     const log: { file: string; x: number; lift: number; star: number | null }[] = [];
     for (let i = 0; i < 1000 && !(walls > 0 && e.state !== EnemyState.Attack); i++) {
@@ -495,7 +590,7 @@ describe('角兔頭目', () => {
   });
 });
 
-describe('異空角兔的融化突襲', () => {
+describe('異空角兔頭目的融化突襲', () => {
   const { attacks, armorHits } = FOREST.void_rabbit;
   const burst = attacks.find((a) => a.type === 'burst') as Extract<ForestAttack, { type: 'burst' }>;
   const BURST = attacks.indexOf(burst);
@@ -673,21 +768,58 @@ describe('史萊姆王的飛撲重壓', () => {
     expect(seen).toEqual(['attack/attack_03', 'dizzy/dizzy_00']);
   });
 
+  /** 主角離 gap，起跳後過 late 個 tick 用 speed 往外（dir＝1）或往牠底下（dir＝-1）移動：有沒有被壓到 */
+  const struck = (gap: number, dir: number, speed: number = HERO.runSpeed, late = 0) => {
+    let x = 1500 + gap;
+    const e = crouch(x);
+    until(e, x, () => phase(e) === 'active');
+    for (let t = 0; phase(e) === 'active'; step(e, x), t++) {
+      const rect = hurtRect(e)!;
+      if (contact(e) && overlaps(toWorld(hitboxes.hurtbox, x, GROUND_Y, 1), toWorld(rect, e.x, e.y, e.facing))) return true;
+      if (t >= late) x += (dir * speed) / TICK_HZ;
+    }
+    return false;
+  };
+
+  test('跳到 480 高，在空中的時間和跳 320 高的一般重力差不到 2 個 tick；其他怪的飛撲照一般重力', () => {
+    const e = crouch(2000);
+    until(e, 2000, () => phase(e) === 'active');
+    let top = e.y;
+    const n = until(e, 2000, () => ((top = Math.min(top, e.y)), phase(e) !== 'active'));
+    expect(Math.abs(GROUND_Y - top - 480)).toBeLessThanOrEqual(5);
+    expect(Math.abs(n - 2 * Math.sqrt((2 * 320) / GRAVITY) * TICK_HZ)).toBeLessThan(2);
+    // 落地後、被打斷後都回到一般重力
+    expect(gravityOf(e)).toBe(GRAVITY);
+    for (const kind of ['slime', 'big_slime'] as const) {
+      const other = foe(kind);
+      until(other, 1100, () => phase(other) === 'active');
+      expect(gravityOf(other)).toBe(GRAVITY);
+    }
+  });
+
+  test('起跳那一刻往牠底下跑就穿得過去，晚 0.1 秒也可以', () => {
+    for (const late of [0, ticks(100)])
+      for (let gap = 450; gap <= 650; gap += 10) expect({ gap, late, hit: struck(gap, -1, HERO.runSpeed, late) }).toEqual({ gap, late, hit: false });
+  });
+
+  test('起跳那一刻才往外走，躲不開', () => {
+    for (let gap = 300; gap <= 500; gap += 10) expect({ gap, hit: struck(gap, 1, HERO.walkSpeed) }).toEqual({ gap, hit: true });
+  });
+
+  test('在空中被打破霸體：回到一般重力落下', () => {
+    const e = crouch(2000);
+    until(e, 2000, () => phase(e) === 'active');
+    for (let i = 0; i < 20; i++) step(e, 2000);
+    expect(gravityOf(e)).toBe(GRAVITY * leap.gravity!);
+    for (let i = 0; i < armorHits; i++) hurtEnemy(e, 0);
+    expect(gravityOf(e)).toBe(GRAVITY);
+    until(e, 2000, () => e.y === GROUND_Y);
+  });
+
   test('起跳那一刻開始往外跑就躲得開；站著會被壓到', () => {
-    const struck = (gap: number, dir: number) => {
-      let x = 1500 + gap;
-      const e = crouch(x);
-      until(e, x, () => phase(e) === 'active');
-      for (; phase(e) === 'active'; step(e, x)) {
-        const rect = hurtRect(e)!;
-        if (contact(e) && overlaps(toWorld(hitboxes.hurtbox, x, GROUND_Y, 1), toWorld(rect, e.x, e.y, e.facing))) return true;
-        x += (dir * HERO.runSpeed) / TICK_HZ;
-      }
-      return false;
-    };
     for (let gap = 300; gap <= leap.range; gap += 20) {
       expect({ gap, hit: struck(gap, 1) }).toEqual({ gap, hit: false });
-      if (gap <= leap.px) expect({ gap, hit: struck(gap, 0) }).toEqual({ gap, hit: true });
+      if (gap <= leap.px) expect({ gap, hit: struck(gap, 1, 0) }).toEqual({ gap, hit: true });
     }
   });
 
@@ -716,6 +848,7 @@ test('頭目都有霸體，段數互不重複', () => {
 
 test('長衝刺的刨地聲在刨下去的那一格出現時給一次', () => {
   const e = newEnemy('rabbit_chief', 1000, DEATH_TICKS, undefined, chargeMeta as unknown as ArtGroup, dizzyMeta as unknown as ArtGroup);
+  e.cool.fill(0);
   until(e, 400, () => e.state === EnemyState.Attack);
   const log: { t: number; file: string }[] = [];
   for (let t = 1; phase(e) === 'startup' && t < 1000; t++) {
@@ -732,6 +865,7 @@ test('每一招在預備結束的那個 tick 給一次音效；長衝刺撞牆�
       // 三連泰山壓頂每一跳都有音效，自己另外測
       if (a.type === 'slam') continue;
       const e = foe(kind);
+      e.cool[i] = 0;
       const heroX = 1000 - (a.minRange ?? 100);
       const log: { phase?: string; sfx: string }[] = [];
       let was: string | undefined;

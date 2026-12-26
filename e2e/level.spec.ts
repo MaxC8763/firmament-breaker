@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { DOOR, HIGH, LOW, MAPS } from '../src/data/maps';
 import { ARMOR_FX, ENEMIES, ITEM, ticks } from '../src/data/tuning';
 import { shotPath } from './env';
-import { pressOnce, rec, ready, resumeGame, shoot, state, until, untilRec, walkRightUntil, watch, shootFailure } from './helpers';
+import { pressOnce, rec, ready, resumeGame, retry, shoot, state, until, untilRec, walkRightUntil, watch, shootFailure } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
@@ -83,7 +83,7 @@ test('清光第 1 張（作弊鍵 4）→ 門打開 → 站到門前按 ↑ → 
   expect((await state(page)).entry).toEqual({ hp: 640, mp: 300 });
 });
 
-test('在第 2 張死亡 → 從第 2 張的入口重來，HP／MP 是進入第 2 張時的值', async ({ page }) => {
+test('在第 2 張死亡 → 從第 2 張的入口重來，HP 補滿、MP 是進入第 2 張時的值', async ({ page }) => {
   await game(page, 'enter(1, 640, 100)');
   await until(page, 's.map === 1');
   await shootMap(page, 'level-map2');
@@ -93,9 +93,10 @@ test('在第 2 張死亡 → 從第 2 張的入口重來，HP／MP 是進入第 
   await pressOnce(page, '1', 's.hero.mp === 300');
   await watchRestart(page);
   await until(page, "s.hero.state === 'Dead'");
+  await retry(page);
   await untilRec(page, 'r.first');
   const { first } = await rec(page);
-  expect(first).toMatchObject({ map: 1, hp: 640, mp: 100 });
+  expect(first).toMatchObject({ map: 1, hp: 1000, mp: 100 });
   expect(first.x).toBeLessThan(300);
 });
 
