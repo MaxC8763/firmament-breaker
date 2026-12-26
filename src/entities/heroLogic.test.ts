@@ -863,6 +863,47 @@ describe('滑行中起跳帶著滑行的速度', () => {
     expect(wall.step(['jump']).vx).toBeCloseTo(0);
   });
 
+  /** 在平台上滑行，下一個 tick 腳下就沒有地面 */
+  const slidingOff = () => {
+    const w = sliding(5);
+    w.y = -400;
+    return w;
+  };
+
+  test('滑出平台邊緣：帶著速度往下掉，落地接著滑；馬上按 Z 還是一般跳，也帶著速度', () => {
+    const w = slidingOff();
+    const v = w.h.slideV;
+    w.step();
+    const { vx } = w.step();
+    expect(w.h.state).toBe(HeroState.Air);
+    expect(vx).toBeGreaterThan(v - 3 * w.h.slideDecel);
+    expect(w.step().vx).toBeCloseTo(vx);
+    expect(w.step([], ['jump']).vx).toBeCloseTo(vx);
+    expect(w.h.doubleJumped).toBe(false);
+    w.untilLanded();
+    expect(w.h.state).toBe(HeroState.Slide);
+  });
+
+  test('按著反方向滑出平台邊緣：不帶速度', () => {
+    const w = slidingOff();
+    w.step(['left']);
+    w.step(['left']);
+    expect(w.h).toMatchObject({ state: HeroState.Air, slideV: 0 });
+    expect(w.h.lastVx).toBe(-HERO.walkSpeed);
+  });
+
+  test('走、跑出平台邊緣再放開方向：照舊直直往下掉', () => {
+    for (const press of [(w: World) => void w.step(['right'], ['right']), runRight]) {
+      const w = new World();
+      press(w);
+      w.y = -400;
+      w.step(['right']);
+      w.step(['right']);
+      expect(w.h.state).toBe(HeroState.Air);
+      expect(w.step().vx).toBeCloseTo(0);
+    }
+  });
+
   test('跑＋X 之後在收招按 Z：還在滑就帶著剩下的速度', () => {
     const w = new World();
     runRight(w);

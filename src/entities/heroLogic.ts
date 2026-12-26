@@ -460,7 +460,7 @@ function decide(h: HeroLogic, input: HeroInput): HeroOutput {
 
   // 走、跑、滑行出平台邊緣：進入空中往下掉，coyoteMs 內按 Z 還是一般跳。往下的速度擋掉剛開場、物理還沒跑過的那個 tick
   if (GROUNDED.has(h.state) && !input.onGround && input.vy > 0) {
-    takeoff(h, dir);
+    leaveGround(h, dir);
     h.coyoteTicks = ticks(HERO.coyoteMs);
   }
 
