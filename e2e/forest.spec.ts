@@ -330,10 +330,18 @@ test('平台上的毒液史萊姆：留在平台上，從高處吐球打中地�
   await pressOnce(page, '3', 's.hero.invincible');
   await shootWhen(page, `s.bullets.some((b) => b.y > 400) && s.cameraX > 1300`, 'forest-perch');
 
-  // 跳上去砍倒：在平台上倒下，不會掉到地面
+  // 引到平台右端：再一步就出去了，所以停在那裡等
+  await game(page, 'placeHero(3400)');
+  await until(page, `${find}.x > 2660`);
+  const wait = (await state(page)).tick;
+  await until(page, `s.tick > ${wait} + 90`);
+  const edge = (await state(page)).enemies.find((e: { kind: string; y: number }) => e.kind === 'poison_slime' && e.y < p.top + 60);
+  expect(edge.x).toBeLessThan(p.right);
+
+  // 跳上去從左邊砍倒：往平台外面退，還是在平台上倒下，不會掉到地面
   await watch(page, `
     const e = ${find};
-    if (e) { r.seen = true; r.feet = Math.max(r.feet ?? 0, e.bodyBottom); if (e.hp === 0) r.fell = e.state; }
+    if (e) { r.seen = true; r.feet = Math.max(r.feet ?? 0, e.bodyBottom); r.x = Math.max(r.x ?? 0, e.x); }
     else if (r.seen) r.gone = true;
     if (e && e.hp > 0 && s.hero.state === 'Idle' && !s.hero.move) {
       const x = e.x > 2520 ? e.x - 130 : e.x + 130;
@@ -343,7 +351,11 @@ test('平台上的毒液史萊姆：留在平台上，從高處吐球打中地�
     }
   `);
   await untilRec(page, 'r.gone');
-  expect(await rec(page)).toMatchObject({ feet: p.top });
+  const fall = await rec(page);
+  expect(fall.feet).toBe(p.top);
+  // 真的有往外退，但沒有離開平台
+  expect(fall.x).toBeGreaterThan(edge.x);
+  expect(fall.x).toBeLessThan(p.right);
   await pressOnce(page, '4', 's.enemies.length === 0 && s.doorOpen');
 });
 
