@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { resolveDash, type DashHero, type Span } from './dash';
+import hitboxes from '../data/hitboxes.json';
+import { dashSpan, resolveDash, type DashHero, type Span } from './dash';
+import { overlaps, toWorld } from './hitbox';
 
 // 主角的 body 寬 60、置中；牆的內側在 24 與 3816
 const BODY = { x: -30, w: 60 };
@@ -47,5 +49,26 @@ describe('裂空刃的落點', () => {
 
   test('出發點就貼著敵人、前方又沒有空間：停在原地，不往後退', () => {
     expect(resolveDash(hero(3700), [enemy(3756)], WALLS)).toBe(3700);
+  });
+});
+
+describe('衝完之後不碰到敵人', () => {
+  const KINDS = ['grunt', 'heavy', 'horned_rabbit', 'big_slime', 'rabbit_chief', 'void_rabbit', 'slime_king'] as const;
+  const CASES = KINDS.flatMap((kind) => ([1, -1] as const).flatMap((facing) => ([1, -1] as const).map((dir) => [kind, facing, dir] as const)));
+  /** 從 x 往 dir 衝到底，回傳終點和那時主角、敵人的 hurtbox 有沒有重疊 */
+  const land = (x: number, dir: 1 | -1, kind: (typeof KINDS)[number], foeX: number, facing: 1 | -1) => {
+    const foe = toWorld(hitboxes.enemies[kind].hurtbox, foeX, 0, facing);
+    const at = resolveDash({ x, dir, distance: 720, body: hitboxes.body }, [dashSpan(foe, hitboxes.body, hitboxes.hurtbox)], WALLS);
+    return { at, touching: overlaps(toWorld(hitboxes.hurtbox, at, 0, dir), foe) };
+  };
+
+  test.each(CASES)('%s（面向 %i）、往 %i 衝：終點附近的任何位置都不碰到牠的 hurtbox', (kind, facing, dir) => {
+    for (let d = 400; d <= 1100; d += 4) expect(land(1900, dir, kind, 1900 + dir * d, facing).touching).toBe(false);
+  });
+
+  test('敵人貼牆：停在牠前方，也不碰到', () => {
+    const { at, touching } = land(3000, 1, 'heavy', WALLS.right - 80, -1);
+    expect(at).toBeLessThan(WALLS.right - 80);
+    expect(touching).toBe(false);
   });
 });
