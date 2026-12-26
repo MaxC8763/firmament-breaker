@@ -18,8 +18,8 @@ describe('關卡流程', () => {
     expect(nextEntry('door', { stage: 'test', map: STAGES.test.maps.length - 1, hp: 500, mp: 50 }, { hp: 500, mp: 50 })).toBeNull();
   });
 
-  test('死亡重來：從這張的入口開始，HP／MP 是進入這張地圖時的值', () => {
-    expect(nextEntry('death', { stage: 'test', map: 1, hp: 640, mp: 120 }, { hp: 0, mp: 300 })).toEqual({ stage: 'test', map: 1, hp: 640, mp: 120 });
+  test('死亡重來：從這張的入口開始，HP 補滿，MP 是進入這張地圖時的值', () => {
+    expect(nextEntry('death', { stage: 'test', map: 1, hp: 640, mp: 120 }, { hp: 0, mp: 300 })).toEqual({ stage: 'test', map: 1, hp: HERO.hpMax, mp: 120 });
   });
 
   test('從頭目前面開始的，死亡後回到頭目前面', () => {

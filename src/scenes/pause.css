@@ -55,3 +55,13 @@
 .pause .options div { position: relative; font-size: 19px; line-height: 37px; letter-spacing: 2px; text-align: center; border-radius: 5px; }
 .pause .options .on { color: #102749; background: linear-gradient(110deg, #aff7ff, #72c6ff); }
 .pause .options .on::before { content: '✦'; position: absolute; left: 16px; }
+
+/* 遊戲結束：同一套樣式的小視窗，只有兩個選項 */
+.pause.over article { left: 400px; width: 480px; }
+/* 視窗窄：兩側的線縮短，標題才放得進一行 */
+.pause.over h1 { white-space: nowrap; }
+.pause.over h1::before, .pause.over h1::after { width: 90px; }
+.pause.over .options { position: static; width: auto; padding: 16px 40px 22px; border: none; }
+.pause.over .options div { font-size: 23px; line-height: 52px; }
+.pause.over .options .on::before { left: 24px; }
+.pause.over footer { justify-content: center; gap: 28px; height: 60px; margin: 0; }

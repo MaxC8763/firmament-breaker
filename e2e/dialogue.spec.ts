@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DIALOGUE } from '../src/data/dialogue';
 import { shotPath } from './env';
-import { pressOnce, ready, shoot, shootFailure, state, until } from './helpers';
+import { die, pressOnce, ready, retry, shoot, shootFailure, state, until } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
@@ -70,8 +70,8 @@ test('Esc 跳過整段：不會打開暫停，之後能正常操作；同一次�
   await until(page, 's.hero.x > 300');
   await page.keyboard.up('ArrowRight');
   // 死亡重來
-  await game(page, 'setHp(1)');
-  await game(page, 'placeHero(window.__game.getState().enemies[0].x)');
+  await die(page);
+  await retry(page);
   await until(page, "s.hero.hp === 1000 && s.hero.x === 240 && s.tick > 5");
   expect((await state(page)).dialogue).toBeNull();
   // 回到大地圖再進來
@@ -143,8 +143,8 @@ test('史萊姆王開戰前的對話：死亡重來不重播', async ({ page }) 
   await game(page, 'placeHero(2250)');
   await until(page, 's.dialogue !== null');
   await pressOnce(page, 'Escape', "s.dialogue === null && s.fight.state === 'on'");
-  await game(page, 'setHp(1)');
-  await game(page, 'placeHero(window.__game.getState().enemies[0].x)');
+  await die(page);
+  await retry(page);
   await until(page, "s.fight.state === 'waiting' && s.hero.hp === 1000");
   await game(page, 'placeHero(2250)');
   await until(page, "s.fight.state === 'on'");

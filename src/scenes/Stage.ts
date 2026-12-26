@@ -241,7 +241,7 @@ export class Stage extends Phaser.Scene {
   private slash: { move: Attack; attack: AttackInstance; stopped: boolean } | null;
   /** 命中停頓還剩幾個 tick：期間邏輯與物理都不前進 */
   private hitstop: number;
-  /** 已經要求重來，這一幀剩下的 tick 不再跑 */
+  /** 已經要求重來，或主角倒下、等玩家選要不要重來：這一幀剩下的 tick 不再跑 */
   private restarting: boolean;
   /** 必殺技施放中：敵人與敵方發射物靜止 */
   frozen: boolean;
@@ -623,8 +623,7 @@ export class Stage extends Phaser.Scene {
       if (next) this.leave(next);
       else this.finish();
     }
-    // 死亡動畫播完：從這張的入口重來，HP、MP 回到進入這張時的值，敵人也重置
-    if (hero.logic.wantsRestart) this.leave(nextEntry('death', this.entry, hero.logic)!);
+    if (hero.logic.wantsRestart) this.gameOver();
     if (!this.ko && this.bossBeaten()) this.startKo();
   }
 
@@ -815,6 +814,14 @@ export class Stage extends Phaser.Scene {
   private leave(entry: Entry) {
     this.restarting = true;
     this.scene.restart(entry);
+  }
+
+  /** 死亡動畫播完：關卡停住，疊上遊戲結束的視窗；這一幀剩下的 tick 不再跑，也不能暫停 */
+  private gameOver() {
+    this.restarting = true;
+    this.pauseHint.setVisible(false);
+    this.scene.launch('GameOver');
+    this.scene.pause();
   }
 
   /** 這張地圖的敵人全部 HP 歸零就開門；打倒頭目的演出播完才開 */

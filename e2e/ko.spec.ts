@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { shotPath } from './env';
-import { pressOnce, ready, rec, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
+import { pressOnce, ready, rec, retry, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
@@ -74,7 +74,7 @@ test('演出中碰到敵人不扣血；按住 Z、連按 X，結束的瞬間不�
   await pressOnce(page, 'x', "s.hero.move === 'x1'");
 });
 
-test('主角已經倒下時打倒頭目：沒有演出，照樣從入口重來', async ({ page }) => {
+test('主角已經倒下時打倒頭目：沒有演出，照樣是遊戲結束，可以從入口重來', async ({ page }) => {
   await startFight(page, 'rabbit_chief');
   await game(page, 'enemyAttacks(true)');
   await watch(page, `
@@ -83,6 +83,7 @@ test('主角已經倒下時打倒頭目：沒有演出，照樣從入口重來',
     if (r.killed && s.fight.state === 'waiting') r.again = true;
   `);
   await game(page, 'setHp(1)');
+  await retry(page);
   await untilRec(page, 'r.again');
   expect((await rec(page)).ko).toBe(false);
   expect(await state(page)).toMatchObject({ hero: { hp: 1000 }, ko: null });

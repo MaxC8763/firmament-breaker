@@ -183,7 +183,7 @@ export interface HeroLogic {
   knockDir: number;
   /** 開發模式的無敵作弊 */
   invincible: boolean;
-  /** 死亡動畫播完了，場景該重來 */
+  /** 死亡動畫播完了，場景該顯示遊戲結束 */
   wantsRestart: boolean;
 }
 

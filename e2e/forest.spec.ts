@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FOREST } from '../src/data/tuning';
 import { shotPath } from './env';
-import { pressOnce, ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, walkRightUntil, watch } from './helpers';
+import { pressOnce, ready, rec, resumeGame, retry, shoot, shootFailure, state, until, untilRec, walkRightUntil, watch } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
@@ -429,7 +429,7 @@ test('打滿 12 段破甲；打倒後血條消失、鏡頭恢復跟隨、走得�
 test('頭目戰死亡：從第 3 張開始的回到入口，從頭目前面開始的回到頭目前面；頭目與場地都重置', async ({ page }) => {
   await startFight(page);
   await game(page, 'setHp(1)');
-  await until(page, "s.hero.state === 'Dead'");
+  await retry(page);
   await until(page, "s.fight.state === 'waiting' && s.hero.x === 2100");
   expect(await state(page)).toMatchObject({ bounds: { left: 24 }, enemies: [{ kind: 'rabbit_chief', x: 3300, hp: 1800 }], hero: { hp: 1000 } });
 
@@ -442,7 +442,7 @@ test('頭目戰死亡：從第 3 張開始的回到入口，從頭目前面開�
   expect(enemies).toHaveLength(4);
   for (const e of enemies.slice(0, 3)) expect(e.x).toBeLessThan(1920);
   await game(page, 'setHp(1)');
-  await until(page, "s.hero.state === 'Dead'");
+  await retry(page);
   await until(page, "s.fight.state === 'waiting' && s.hero.x === 240 && s.enemies.length === 4");
 });
 
@@ -466,6 +466,7 @@ test('音樂：換地圖接著播、暫停時停住、重來時恢復；開戰�
   await startFight(page);
   await until(page, chief);
   await game(page, 'setHp(1)');
+  await retry(page);
   await until(page, `s.fight.state === 'waiting' && ${forest}`);
   await game(page, 'placeHero(2250)');
   await until(page, chief);

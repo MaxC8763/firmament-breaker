@@ -85,6 +85,22 @@ export async function pressOnce(page: Page, key: string, fn: string) {
   await until(page, fn);
 }
 
+/** 主角剩 1 HP、站到第一隻敵人身上，等到遊戲結束的視窗出現 */
+export async function die(page: Page) {
+  await page.evaluate(() => {
+    const g = (window as any).__game;
+    g.setHp(1);
+    g.placeHero(g.getState().enemies[0].x);
+  });
+  await until(page, 's.gameOver !== null');
+}
+
+/** 主角倒下之後：等遊戲結束的視窗出現，選「從這關重新開始」 */
+export async function retry(page: Page) {
+  await until(page, 's.gameOver !== null');
+  await page.keyboard.press('z');
+}
+
 /** 連按兩下並按住，直到跑起來：兩下之間等邏輯跑過一個 tick，免得同一幀裡的兩下被當成一下；太慢沒接上就放開重來 */
 export async function doubleTap(page: Page, key: string) {
   for (let i = 0; i < 5; i++) {

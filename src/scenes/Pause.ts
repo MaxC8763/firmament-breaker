@@ -10,11 +10,11 @@ const KEY = Phaser.Input.Keyboard.KeyCodes;
 const IMAGES = import.meta.glob<string>('../../assets/backgrounds/*_far.png', { query: '?url', import: 'default', eager: true });
 const OPTIONS = ['繼續遊戲', '回到大地圖'];
 /** 樣式用 1280×720 的座標，放大到遊戲的 1920×1080 */
-const SCALE = 1.5;
+export const SCALE = 1.5;
 
-const key = (k: string) => `<kbd${'←→↑↓'.includes(k) ? ' class="arrow"' : ''}>${k}</kbd>`;
+export const key = (k: string) => `<kbd${'←→↑↓'.includes(k) ? ' class="arrow"' : ''}>${k}</kbd>`;
 /** 空白隔開的一串按鍵；「或」「+」照字顯示 */
-const keys = (list: string) => list.split(' ').map((k) => (k === '或' || k === '+' ? `<em>${k}</em>` : key(k))).join('');
+export const keys = (list: string) => list.split(' ').map((k) => (k === '或' || k === '+' ? `<em>${k}</em>` : key(k))).join('');
 const divs = (list: readonly string[], tag = 'div') => list.map((s) => `<${tag}>${s}</${tag}>`).join('');
 
 // 暫停畫面：疊在關卡場景上面的視窗，用 HTML 排版；關卡場景停住，邏輯、物理、動畫都不前進

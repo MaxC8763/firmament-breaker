@@ -13,6 +13,7 @@ import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { shadowOf } from '../entities/slimeKing';
 import { cutinProgress, heroView, HeroState, phaseOf, type Attack, type XMoveStats } from '../entities/heroLogic';
 import type { Dialogue } from '../scenes/Dialogue';
+import type { GameOver } from '../scenes/GameOver';
 import type { Pause } from '../scenes/Pause';
 import { CUTIN_TEXTURE, FLASH_FRAME, HIT_EVENT, KO_LINES, MELT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
 import { installStageSelect, STAGE_SELECT_KEY } from './StageSelect';
@@ -141,6 +142,8 @@ export interface GameState {
   paused: boolean;
   /** 暫停畫面：有哪些分頁、目前這一頁與它的文字、選到哪個選項；沒開是 null */
   pauseMenu: ReturnType<Pause['view']> | null;
+  /** 遊戲結束的視窗：有哪些選項、選到哪一個；沒開是 null */
+  gameOver: ReturnType<GameOver['view']> | null;
   /** 選關清單開著時的項目與選到第幾項；沒開是 null */
   stageSelect: { options: string[]; selected: number } | null;
   /** 這一局播過的音效：鍵 → 每次播放時的 tick */
@@ -526,6 +529,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         complete: scene.complete,
         paused: scene.scene.isPaused(),
         pauseMenu: scene.scene.isActive('Pause') ? (scene.scene.get('Pause') as Pause).view() : null,
+        gameOver: scene.scene.isActive('GameOver') ? (scene.scene.get('GameOver') as GameOver).view() : null,
         stageSelect: scene.registry.get(STAGE_SELECT_KEY) ?? null,
         sounds,
         wind: windState(scene.sound.getAll('storm')),

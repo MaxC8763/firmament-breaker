@@ -364,10 +364,10 @@ export const levelStart = (stage: StageId): Entry => ({ stage, map: 0, hp: HERO.
 export const doorOpen = (enemyHp: number[]) => enemyHp.every((hp) => hp === 0);
 
 /**
- * 關卡場景接下來用哪些值重開：走進門到下一張的入口，HP／MP 照舊；死亡從這張的入口重來，用進入這張時的值。
+ * 關卡場景接下來用哪些值重開：走進門到下一張的入口，HP／MP 照舊；死亡從這張的入口重來，HP 補滿、MP 是進入這張時的值。
  * 最後一張的門回傳 null＝關卡完成。
  */
 export function nextEntry(event: 'door' | 'death', entry: Entry, hero: { hp: number; mp: number }): Entry | null {
-  if (event === 'death') return { ...entry };
+  if (event === 'death') return { ...entry, hp: HERO.hpMax };
   return entry.map + 1 < STAGES[entry.stage].maps.length ? { ...entry, map: entry.map + 1, hp: hero.hp, mp: hero.mp } : null;
 }
