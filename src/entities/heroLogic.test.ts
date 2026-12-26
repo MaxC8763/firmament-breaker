@@ -3,6 +3,7 @@ import { toWorld } from '../combat/hitbox';
 import type { XFoe } from '../combat/resolveXMove';
 import slashMeta from '../../art/placeholder/hero/a_slash/meta.json';
 import runMeta from '../../art/placeholder/hero/run/meta.json';
+import x3Meta from '../../art/placeholder/hero/x3/meta.json';
 import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup } from '../data/manifest';
 import { DASH, ENEMIES, GRAVITY, HERO, SFX_MIX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, X_SPACING, ticks } from '../data/tuning';
@@ -37,14 +38,17 @@ const MOVES: HeroMoves = {
     { file: 'x2_02', hold: 1, phase: 'active' },
     { file: 'x2_03', hold: 2, phase: 'recovery' },
   ]),
-  // 預備 2 格、判定 2 格、收招 4 格：10／10／20 tick
-  'hero/x3': group([
-    { file: 'x3_00', hold: 2, phase: 'startup' },
-    { file: 'x3_01', hold: 1, phase: 'active' },
-    { file: 'x3_02', hold: 1, phase: 'active' },
-    { file: 'x3_03', hold: 2, phase: 'recovery' },
-    { file: 'x3_04', hold: 2, phase: 'recovery' },
-  ]),
+  // 1 格＝1 tick：預備 10、判定 10、收招 20
+  'hero/x3': {
+    ...group([
+      { file: 'x3_00', hold: 5, phase: 'startup' },
+      { file: 'x3_01', hold: 5, phase: 'startup' },
+      { file: 'x3_02', hold: 10, phase: 'active' },
+      { file: 'x3_03', hold: 10, phase: 'recovery' },
+      { file: 'x3_04', hold: 10, phase: 'recovery' },
+    ]),
+    fps: 60,
+  },
   // 預備 1 格、判定 6 格、收招 2 格：5／30／10 tick
   'hero/c_dash': group([
     { file: 'c_dash_00', hold: 1, phase: 'startup' },
@@ -348,7 +352,7 @@ describe('X 連段', () => {
       const out = w.step([], i % 4 === 0 ? ['attack'] : []);
       if (out.spawnWave) {
         waves++;
-        expect(activeFrame(w.h)).toMatchObject({ move: 'x3', file: 'x3_01' });
+        expect(activeFrame(w.h)).toMatchObject({ move: 'x3', file: 'x3_02' });
       }
       if (move(w) === 'x3') break;
     }
@@ -1667,6 +1671,31 @@ describe('空中版的動作', () => {
 });
 
 describe('動作的圖與時間', () => {
+  /** 用真正的圖的時間打一輪 XXX，記下這一招每個 tick 的段落與顯示的圖 */
+  function shown(move: string, meta: unknown, air: boolean) {
+    const w = new World({ ...MOVES, [`hero/${move}`]: meta as ArtGroup });
+    if (air) {
+      w.step(['jump'], ['jump']);
+      for (let i = 0; i < 8; i++) w.step(['jump']);
+    }
+    const log: { phase: string | undefined; frame: string | undefined }[] = [];
+    w.step(['jump'], ['attack']);
+    for (let i = 0; i < 200 && w.h.attack && !(air && w.onGround); i++) {
+      if (w.h.attack.move === move) log.push({ phase: phaseOf(w.h), frame: heroView(w.h).frame });
+      w.step(['jump'], i % 4 === 0 && w.h.attack.move !== 'x3' ? ['attack'] : []);
+    }
+    return log;
+  }
+
+  test('X3 判定的每個 tick 都顯示揮下去的劍，地面與空中都一樣；預備 10、判定 10、收招 20 tick', () => {
+    for (const air of [false, true]) {
+      const log = shown('x3', x3Meta, air);
+      expect(log.filter((l) => l.phase === 'startup')).toHaveLength(10);
+      expect(log.filter((l) => l.phase === 'active').map((l) => l.frame)).toEqual(Array(10).fill('x3_02'));
+    }
+    expect(shown('x3', x3Meta, false).filter((l) => l.phase === 'recovery')).toHaveLength(20);
+  });
+
   test('跑步換圖時，踩著地的腳幾乎不在地上滑', () => {
     // 兩隻腳各踩 3 張：腳掌離身體中心的距離，從圖上量的（px，往前為正）
     const foot = [59, -5, -82];

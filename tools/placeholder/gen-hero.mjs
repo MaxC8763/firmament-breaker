@@ -321,13 +321,14 @@ const ACTIONS = {
     F(1, { armBack: true, ...ATK, armF: 150, armB: -30, sword: 168, lean: -4, smear: [80, 168] }, { phase: ACT }),
     F(2, { armBack: true, ...ATK, armF: 130, armB: -20, sword: 145, lean: -2 }, { phase: REC }),
   ]),
+  // 1 格＝1 tick：舉劍還是預備，判定從劍揮下去那張開始
   x3: A([
-    F(2, { armBack: true, ...ATK, armF: 175, armB: -50, sword: 205, lean: -8, squash: 0.96, swordBehind: true }, { phase: S }),
-    F(1, { ...ATK, armF: 120, armB: -60, sword: 120, lean: 14, smear: [215, 120, 182, 54] }, { phase: ACT }),
-    F(1, { ...ATK, armF: 90, armB: -60, sword: 85, lean: 18, legF: 22, legB: -22, smear: [160, 85, 182, 54] }, { phase: ACT }),
-    F(2, { ...ATK, armF: 80, armB: -50, sword: 75, lean: 16, legF: 22, legB: -22 }, { phase: REC }),
-    F(2, { ...ATK, armF: 50, armB: -30, sword: 60, lean: 8, legF: 12, legB: -12 }, { phase: REC }),
-  ]),
+    F(5, { armBack: true, ...ATK, armF: 175, armB: -50, sword: 205, lean: -8, squash: 0.96, swordBehind: true }, { phase: S }),
+    F(5, { ...ATK, armF: 120, armB: -60, sword: 120, lean: 14, smear: [215, 120, 182, 54] }, { phase: S }),
+    F(10, { ...ATK, armF: 90, armB: -60, sword: 85, lean: 18, legF: 22, legB: -22, smear: [160, 85, 182, 54] }, { phase: ACT }),
+    F(10, { ...ATK, armF: 80, armB: -50, sword: 75, lean: 16, legF: 22, legB: -22 }, { phase: REC }),
+    F(10, { ...ATK, armF: 50, armB: -30, sword: 60, lean: 8, legF: 12, legB: -12 }, { phase: REC }),
+  ], { fps: 60 }),
   c_dash: A([
     F(1, { ...ATK, squash: 0.92, lean: -10, armF: -40, armB: 40, sword: -80, swordBehind: true, legF: 20, legB: -20 }, { phase: S }),
     F(6, { ...ATK, lean: 28, armF: 90, armB: -70, sword: 90, legF: -25, legB: -55, grounded: false }, { phase: ACT }),
