@@ -599,7 +599,8 @@ const RABBIT_ACTIONS = {
     F(3, { squash: 0.85, head: [8, 8], nod: 18, feet: [[10, 0], [10, 0]] }, { phase: REC }), F(3, { squash: 0.95 }, { phase: REC }),
   ]),
   hurt: A([F(2, { lean: -14, eyes: 'hurt', nod: -12 }), F(2, { lean: -7, eyes: 'hurt' })]),
-  death: A([F(2, { lean: -14, eyes: 'hurt', nod: -12 }), F(2, { squash: 0.6, head: [6, 8], eyes: 'dead' }), F(4, { squash: 0.45, head: [14, 2], nod: 14, eyes: 'dead' })]),
+  // 手繪的最後一張耳朵垂到地平線下面，不照最下緣檢查貼地
+  death: A([F(2, { lean: -14, eyes: 'hurt', nod: -12 }), F(2, { squash: 0.6, head: [6, 8], eyes: 'dead' }), F(4, { squash: 0.45, head: [14, 2], nod: 14, eyes: 'dead' }, { grounded: false })]),
 };
 
 const VENOM_COL = { acid: '#b9dc3a', acidDark: '#8cae22' };
@@ -913,7 +914,7 @@ async function main() {
       for (const [i, fr] of act.frames.entries()) {
         const file = `${name}_${id2(i)}`;
         await put(`enemies/${id}/${name}/${file}.png`, await renderGrounded(e.C, e.svg(fr.pose), `${id}/${file}`));
-        frames.push({ file, hold: fr.hold, grounded: true, ...(fr.phase ? { phase: fr.phase } : {}) });
+        frames.push({ file, hold: fr.hold, grounded: fr.grounded ?? true, ...(fr.phase ? { phase: fr.phase } : {}) });
       }
       await putJson(`enemies/${id}/${name}/meta.json`, {
         canvas: [e.C.w, e.C.h], pivot: [e.C.px, e.C.py], scale: SCALE, fps: FPS, loop: !!act.loop, ...(e.recolor ? { void: true } : {}), frames,

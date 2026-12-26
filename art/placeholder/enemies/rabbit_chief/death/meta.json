@@ -24,7 +24,7 @@
     {
       "file": "death_02",
       "hold": 4,
-      "grounded": true
+      "grounded": false
     }
   ]
 }
