@@ -3,6 +3,8 @@ import { toWorld } from '../combat/hitbox';
 import type { XFoe } from '../combat/resolveXMove';
 import slashMeta from '../../art/placeholder/hero/a_slash/meta.json';
 import runMeta from '../../art/placeholder/hero/run/meta.json';
+import x1Meta from '../../art/placeholder/hero/x1/meta.json';
+import x2Meta from '../../art/placeholder/hero/x2/meta.json';
 import x3Meta from '../../art/placeholder/hero/x3/meta.json';
 import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup } from '../data/manifest';
@@ -25,19 +27,25 @@ const MOVES: HeroMoves = {
     { file: 'double_jump_01', hold: 1 },
     { file: 'double_jump_02', hold: 1 },
   ]),
-  // 預備 1 格、判定 2 格、收招 2 格：5／10／10 tick
-  'hero/x1': group([
-    { file: 'x1_00', hold: 1, phase: 'startup' },
-    { file: 'x1_01', hold: 1, phase: 'active' },
-    { file: 'x1_02', hold: 1, phase: 'active' },
-    { file: 'x1_03', hold: 2, phase: 'recovery' },
-  ]),
-  'hero/x2': group([
-    { file: 'x2_00', hold: 1, phase: 'startup' },
-    { file: 'x2_01', hold: 1, phase: 'active' },
-    { file: 'x2_02', hold: 1, phase: 'active' },
-    { file: 'x2_03', hold: 2, phase: 'recovery' },
-  ]),
+  // 1 格＝1 tick：預備 5、判定 10、收招 10
+  'hero/x1': {
+    ...group([
+      { file: 'x1_00', hold: 5, phase: 'startup' },
+      { file: 'x1_01', hold: 3, phase: 'active' },
+      { file: 'x1_02', hold: 7, phase: 'active' },
+      { file: 'x1_03', hold: 10, phase: 'recovery' },
+    ]),
+    fps: 60,
+  },
+  'hero/x2': {
+    ...group([
+      { file: 'x2_00', hold: 5, phase: 'startup' },
+      { file: 'x2_01', hold: 3, phase: 'active' },
+      { file: 'x2_02', hold: 7, phase: 'active' },
+      { file: 'x2_03', hold: 10, phase: 'recovery' },
+    ]),
+    fps: 60,
+  },
   // 1 格＝1 tick：預備 10、判定 10、收招 20
   'hero/x3': {
     ...group([
@@ -1671,7 +1679,7 @@ describe('空中版的動作', () => {
 });
 
 describe('動作的圖與時間', () => {
-  /** 用真正的圖的時間打一輪 XXX，記下這一招每個 tick 的段落與顯示的圖 */
+  /** 用真正的圖的時間連按 X 到這一招，記下它每個 tick 的段落與顯示的圖 */
   function shown(move: string, meta: unknown, air: boolean) {
     const w = new World({ ...MOVES, [`hero/${move}`]: meta as ArtGroup });
     if (air) {
@@ -1680,12 +1688,27 @@ describe('動作的圖與時間', () => {
     }
     const log: { phase: string | undefined; frame: string | undefined }[] = [];
     w.step(['jump'], ['attack']);
+    let last = '';
     for (let i = 0; i < 200 && w.h.attack && !(air && w.onGround); i++) {
-      if (w.h.attack.move === move) log.push({ phase: phaseOf(w.h), frame: heroView(w.h).frame });
-      w.step(['jump'], i % 4 === 0 && w.h.attack.move !== 'x3' ? ['attack'] : []);
+      const now: string = w.h.attack.move;
+      if (now === move) log.push({ phase: phaseOf(w.h), frame: heroView(w.h).frame });
+      // 每一招只按一次 X，接到這一招就停
+      w.step(['jump'], now !== last && now !== move ? ['attack'] : []);
+      last = now;
     }
     return log;
   }
+
+  test('X1、X2 的劍光從判定的第 4 個 tick 起顯示，地面與空中都一樣；預備 5、判定 10、收招 10 tick', () => {
+    for (const [move, meta] of [['x1', x1Meta], ['x2', x2Meta]] as const) {
+      for (const air of [false, true]) {
+        const log = shown(move, meta, air);
+        expect(log.filter((l) => l.phase === 'startup')).toHaveLength(5);
+        expect(log.filter((l) => l.phase === 'active').map((l) => l.frame)).toEqual([...Array(3).fill(`${move}_01`), ...Array(7).fill(`${move}_02`)]);
+      }
+      expect(shown(move, meta, false).filter((l) => l.phase === 'recovery')).toHaveLength(10);
+    }
+  });
 
   test('X3 判定的每個 tick 都顯示揮下去的劍，地面與空中都一樣；預備 10、判定 10、收招 20 tick', () => {
     for (const air of [false, true]) {
@@ -1738,8 +1761,8 @@ describe('揮劍音效的時機', () => {
   });
 
   test('預備比提前的 tick 數短：招式開始的那一 tick 就播', () => {
-    // fps 30：每格 2 tick，預備只有 2 tick
-    const w = new World({ ...MOVES, 'hero/x1': { ...MOVES['hero/x1'], fps: 30 } });
+    // fps 150：預備只有 2 tick
+    const w = new World({ ...MOVES, 'hero/x1': { ...MOVES['hero/x1'], fps: 150 } });
     expect(swings(w, [0])).toEqual([['x1', 0]]);
   });
 

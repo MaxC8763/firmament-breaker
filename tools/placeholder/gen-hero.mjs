@@ -309,18 +309,19 @@ const ACTIONS = {
     [0, 120, 240].map((s) =>
       F(1, { spin: s, oy: -90, legF: 60, legB: 40, armF: 95, armB: 120, sword: 100, squash: 0.95, grounded: false })),
   ),
+  // 1 格＝1 tick：判定的第一張短、劍光那張長，劍光早一點出來
   x1: A([
-    F(1, { armBack: true, ...ATK, armF: 135, armB: -30, sword: 165, lean: -4 }, { phase: S }),
-    F(1, { ...ATK, armF: 100, armB: -40, sword: 100, lean: 6, smear: [170, 100] }, { phase: ACT }),
-    F(1, { ...ATK, armF: 60, armB: -40, sword: 48, lean: 10, smear: [135, 48] }, { phase: ACT }),
-    F(2, { ...ATK, armF: 40, armB: -25, sword: 52, lean: 6 }, { phase: REC }),
-  ]),
+    F(5, { armBack: true, ...ATK, armF: 135, armB: -30, sword: 165, lean: -4 }, { phase: S }),
+    F(3, { ...ATK, armF: 100, armB: -40, sword: 100, lean: 6, smear: [170, 100] }, { phase: ACT }),
+    F(7, { ...ATK, armF: 60, armB: -40, sword: 48, lean: 10, smear: [135, 48] }, { phase: ACT }),
+    F(10, { ...ATK, armF: 40, armB: -25, sword: 52, lean: 6 }, { phase: REC }),
+  ], { fps: 60 }),
   x2: A([
-    F(1, { ...ATK, squash: 0.95, armF: 20, armB: -30, sword: 57, lean: 4 }, { phase: S }),
-    F(1, { ...ATK, armF: 100, armB: -40, sword: 110, smear: [57, 110] }, { phase: ACT }),
-    F(1, { armBack: true, ...ATK, armF: 150, armB: -30, sword: 168, lean: -4, smear: [80, 168] }, { phase: ACT }),
-    F(2, { armBack: true, ...ATK, armF: 130, armB: -20, sword: 145, lean: -2 }, { phase: REC }),
-  ]),
+    F(5, { ...ATK, squash: 0.95, armF: 20, armB: -30, sword: 57, lean: 4 }, { phase: S }),
+    F(3, { ...ATK, armF: 100, armB: -40, sword: 110, smear: [57, 110] }, { phase: ACT }),
+    F(7, { armBack: true, ...ATK, armF: 150, armB: -30, sword: 168, lean: -4, smear: [80, 168] }, { phase: ACT }),
+    F(10, { armBack: true, ...ATK, armF: 130, armB: -20, sword: 145, lean: -2 }, { phase: REC }),
+  ], { fps: 60 }),
   // 1 格＝1 tick：舉劍還是預備，判定從劍揮下去那張開始
   x3: A([
     F(5, { armBack: true, ...ATK, armF: 175, armB: -50, sword: 205, lean: -8, squash: 0.96, swordBehind: true }, { phase: S }),
