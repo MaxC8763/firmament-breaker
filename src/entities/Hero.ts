@@ -3,7 +3,7 @@ import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { GROUND_Y, HERO, TICK_HZ, ticks } from '../data/tuning';
 import type { InputFrame } from '../input/input';
-import { HeroState, heroView, newHero, tickHero, type HeroInput, type HeroMoves } from './heroLogic';
+import { HeroState, heroView, newHero, slideLean, tickHero, type HeroInput, type HeroMoves } from './heroLogic';
 
 // 主角的薄殼：物理 body、動畫、翻面；決策都在 heroLogic
 export class Hero extends Phaser.Physics.Arcade.Sprite {
@@ -61,6 +61,7 @@ export class Hero extends Phaser.Physics.Arcade.Sprite {
     // 待機時以腳底為基準上下伸縮，像在呼吸（定位點就是腳底，scaleY 不會讓腳離地）
     const breathing = h.state === HeroState.Idle && h.landTicks === 0;
     this.setScale(1, breathing ? 1 + HERO.breathScale * Math.sin((h.tick * 2 * Math.PI) / ticks(HERO.breathMs)) : 1);
+    this.setAngle(slideLean(h));
     // 打盹：頭上的 Z 一個一個冒出來
     const dozing = h.state === HeroState.Doze;
     this.zzz.setVisible(dozing);

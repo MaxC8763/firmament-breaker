@@ -10,7 +10,7 @@ import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup } from '../data/manifest';
 import { DASH, ENEMIES, GRAVITY, HERO, SFX_MIX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, X_SPACING, ticks } from '../data/tuning';
 import { frameOf, type Button } from '../input/input';
-import { activeFrame, casting, cutinProgress, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, phaseOf, runDirection, skipToRecovery, swingSoundDue, tickHero, type HeroLogic, type HeroMoves } from './heroLogic';
+import { activeFrame, casting, cutinProgress, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, phaseOf, runDirection, skipToRecovery, slideLean, swingSoundDue, tickHero, type HeroLogic, type HeroMoves } from './heroLogic';
 
 // 和佔位圖同樣的格數；測試只依賴這份，不讀美術檔
 const group = (frames: ArtGroup['frames']): ArtGroup => ({ canvas: [768, 512], fps: 12, loop: false, frames });
@@ -624,6 +624,38 @@ function runRight(w: World, n = 20) {
 }
 
 describe('停止奔跑的滑行', () => {
+  test('煞車時身體往面向的反方向仰，跟著速度慢慢站直；停下、起跳、出招就不仰', () => {
+    for (const [side, facing] of [['right', 1], ['left', -1]] as const) {
+      const run = () => {
+        const w = new World();
+        w.step([], [side]);
+        w.step([], [side]);
+        for (let i = 0; i < 20; i++) w.step([side]);
+        expect(slideLean(w.h)).toBe(0);
+        w.step();
+        expect(w.h.state).toBe(HeroState.Slide);
+        return w;
+      };
+      const w = run();
+      // 順時針為正：面向右時往後仰是負的
+      expect(Math.sign(slideLean(w.h))).toBe(-facing);
+      expect(Math.abs(Math.abs(slideLean(w.h)) - HERO.brakeLean)).toBeLessThanOrEqual(0.5);
+      let last = Math.abs(slideLean(w.h));
+      while ((w.step(), w.h.state === HeroState.Slide)) {
+        expect(Math.abs(slideLean(w.h))).toBeLessThan(last);
+        last = Math.abs(slideLean(w.h));
+      }
+      expect(last).toBeLessThan(0.5);
+      expect(slideLean(w.h)).toBe(0);
+      for (const key of ['jump', 'attack'] as const) {
+        const v = run();
+        v.step([key], [key]);
+        expect(v.h.state).not.toBe(HeroState.Slide);
+        expect(slideLean(v.h)).toBe(0);
+      }
+    }
+  });
+
   test('放開跑的方向就滑行，等減速滑大約一個地板方格（brakeDistance）才停', () => {
     const w = new World();
     runRight(w);

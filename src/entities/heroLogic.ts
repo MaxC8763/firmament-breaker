@@ -355,6 +355,9 @@ export const phaseOf = (h: HeroLogic) => (h.attack ? moveFrame(h, h.attack.move,
 export const runDirection = (h: HeroLogic) =>
   (h.state === HeroState.Run || h.state === HeroState.Air) && Math.abs(h.lastVx) === HERO.runSpeed ? Math.sign(h.lastVx) : 0;
 
+/** 停止奔跑的滑行中，身體往後仰的角度（順時針為正），照剩下的速度；其他時候是 0 */
+export const slideLean = (h: HeroLogic) => (h.state === HeroState.Slide ? (-h.facing * HERO.brakeLean * h.slideV) / HERO.runSpeed : 0);
+
 /** 裂空刃的突刺（判定期間）無敵 */
 const dashing = (h: HeroLogic) => h.attack?.move === 'c_dash' && phaseOf(h) === 'active';
 
