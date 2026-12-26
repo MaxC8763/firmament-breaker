@@ -85,19 +85,26 @@ export function tickForest(e: EnemyLogic, dx: number, mayAttack: boolean): Enemy
 
 const airTicks = (n: number) => Array.from({ length: n }, (_, t) => hopAir(t, n)).filter((u) => u !== null).length;
 
+/** 現在受多大的重力：飛撲在空中時照那一招的，其他都是一般重力 */
+export function gravityOf(e: EnemyLogic): number {
+  const a = current(e);
+  return a?.type === 'leap' && e.move!.phase === 'active' ? leapGravity(a) : GRAVITY;
+}
+const leapGravity = (a: { gravity?: number }) => GRAVITY * (a.gravity ?? 1);
+
 /** 跳到 height 高、落回原本高度，要幾個 tick（和物理同樣的順序：先加重力再移動） */
-function flightTicks(height: number): number {
-  let v = -launchSpeed(height, GRAVITY);
+function flightTicks(height: number, gravity: number): number {
+  let v = -launchSpeed(height, gravity);
   let n = 0;
   for (let y = 0; n === 0 || y < -0.5; n++) {
-    v += GRAVITY / TICK_HZ;
+    v += gravity / TICK_HZ;
     y += v / TICK_HZ;
   }
   return n;
 }
 
 /** 攻擊那一段幾個 tick */
-const activeTicks = (a: ForestAttack) => (a.type === 'leap' ? flightTicks(a.height) : a.type === 'dash' ? ticks(a.ms) : a.type === 'burst' ? ticks(a.riseMs) : 0);
+const activeTicks = (a: ForestAttack) => (a.type === 'leap' ? flightTicks(a.height, leapGravity(a)) : a.type === 'dash' ? ticks(a.ms) : a.type === 'burst' ? ticks(a.riseMs) : 0);
 
 /** 正在出的招；沒在出招是 undefined */
 const current = (e: EnemyLogic) => (e.state === EnemyState.Attack && e.move && isForest(e.kind) ? specOf(e).attacks[e.move.i] : undefined);
@@ -238,7 +245,7 @@ export function forestAttacking(e: EnemyLogic, dx: number): EnemyOutput {
     }
     const px = a.type === 'leap' && a.aim ? Math.min(Math.abs(dx), a.px) : a.px;
     enter('active', (e.facing * px * TICK_HZ) / activeTicks(a));
-    return a.type === 'leap' ? { vx: m.vx, vy: -launchSpeed(a.height, GRAVITY), sfx: a.sfx } : { vx: m.vx, sfx: a.sfx };
+    return a.type === 'leap' ? { vx: m.vx, vy: -launchSpeed(a.height, leapGravity(a)), sfx: a.sfx } : { vx: m.vx, sfx: a.sfx };
   }
   // 刨地：聲音跟著刨下去的那一格
   if ((a.type === 'charge' || a.type === 'burst') && m.phase === 'startup' && forestFrame(e) !== shown) return { vx: 0, sfx: a.pawSfx };

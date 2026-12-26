@@ -51,6 +51,32 @@ test('史萊姆王的飛撲：壓到起跳那一刻主角的位置、扣 150、�
   expect(r.sounds.giant_slime_body_slam).toHaveLength(1);
 });
 
+/** 網頁裡用的：press、release 直接送按鍵事件；run(方向鍵) 連按兩下並按住 */
+const KEYS = `
+  const send = (type, key, keyCode) => window.dispatchEvent(new KeyboardEvent(type, { key, code: key === 'z' ? 'KeyZ' : key, keyCode }));
+  const right = (type) => send(type, 'ArrowRight', 39);
+`;
+/** 往右跑：連按兩下並按住，每一下隔一幀 */
+const RUN = `
+  if (r.run !== undefined && r.run < 3) right(r.run++ === 1 ? 'keyup' : 'keydown');
+`;
+
+test('史萊姆王飛撲時從牠底下跑過去：沒有受傷，跑到牠的另一邊', async ({ page }) => {
+  await arena(page, 1200, 1750, false);
+  await watch(page, `${KEYS}
+    const e = s.enemies[0];
+    if (!e || r.done) return;
+    ${RUN}
+    if (e.state === 'Attack' && e.y < s.groundY) { r.run ??= 0; r.top = Math.min(r.top ?? 1e9, e.y); }
+    if (e.frame.endsWith('attack_03')) { r.done = true; r.hp = s.hero.hp; r.past = s.hero.x - e.x; r.height = s.groundY - r.top; right('keyup'); }
+  `);
+  await untilRec(page, 'r.done');
+  const r = await rec(page);
+  expect(r.hp).toBe(1000);
+  expect(r.past).toBeGreaterThan(200);
+  expect(Math.abs(r.height - 480)).toBeLessThanOrEqual(8);
+});
+
 test('三連泰山壓頂：影子固定的位置就是落點；在畫面外沒有外框、技能打不到，飛劍不把牠當目標，門不開', async ({ page }) => {
   await arena(page, 1200, 1750, true);
   await pressOnce(page, '3', 's.hero.invincible');

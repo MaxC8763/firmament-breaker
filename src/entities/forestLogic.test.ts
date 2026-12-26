@@ -12,7 +12,7 @@ import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup } from '../data/manifest';
 import { ENEMY, FOREST, GRAVITY, GROUND_Y, HERO, TICK_HZ, ticks, type ForestAttack, type ForestKind } from '../data/tuning';
 import { contact, EnemyState, hurtEnemy, newEnemy, tickEnemy, type EnemyLogic } from './enemyLogic';
-import { attackAction, bounceLift, forestFrame, hopView, hurtRect, spitBall, starTicks } from './forestLogic';
+import { attackAction, bounceLift, forestFrame, gravityOf, hopView, hurtRect, spitBall, starTicks } from './forestLogic';
 import { launchSpeed } from './heroLogic';
 
 const DEATH_TICKS = 40;
@@ -25,7 +25,7 @@ const falling = new WeakMap<EnemyLogic, number>();
 function step(e: EnemyLogic, heroX: number, mayAttack = false, frozen = false) {
   const out = tickEnemy(e, heroX, mayAttack, frozen);
   if (frozen) return out;
-  const vy = (out.vy ?? falling.get(e) ?? 0) + GRAVITY / TICK_HZ;
+  const vy = (out.vy ?? falling.get(e) ?? 0) + gravityOf(e) / TICK_HZ;
   e.x = Math.max(WALLS[0], Math.min(WALLS[1], e.x + out.vx / TICK_HZ));
   e.y = Math.min(e.floor, e.y + vy / TICK_HZ);
   falling.set(e, e.y === e.floor ? 0 : vy);
@@ -768,21 +768,58 @@ describe('史萊姆王的飛撲重壓', () => {
     expect(seen).toEqual(['attack/attack_03', 'dizzy/dizzy_00']);
   });
 
+  /** 主角離 gap，起跳後過 late 個 tick 用 speed 往外（dir＝1）或往牠底下（dir＝-1）移動：有沒有被壓到 */
+  const struck = (gap: number, dir: number, speed: number = HERO.runSpeed, late = 0) => {
+    let x = 1500 + gap;
+    const e = crouch(x);
+    until(e, x, () => phase(e) === 'active');
+    for (let t = 0; phase(e) === 'active'; step(e, x), t++) {
+      const rect = hurtRect(e)!;
+      if (contact(e) && overlaps(toWorld(hitboxes.hurtbox, x, GROUND_Y, 1), toWorld(rect, e.x, e.y, e.facing))) return true;
+      if (t >= late) x += (dir * speed) / TICK_HZ;
+    }
+    return false;
+  };
+
+  test('跳到 480 高，在空中的時間和跳 320 高的一般重力差不到 2 個 tick；其他怪的飛撲照一般重力', () => {
+    const e = crouch(2000);
+    until(e, 2000, () => phase(e) === 'active');
+    let top = e.y;
+    const n = until(e, 2000, () => ((top = Math.min(top, e.y)), phase(e) !== 'active'));
+    expect(Math.abs(GROUND_Y - top - 480)).toBeLessThanOrEqual(5);
+    expect(Math.abs(n - 2 * Math.sqrt((2 * 320) / GRAVITY) * TICK_HZ)).toBeLessThan(2);
+    // 落地後、被打斷後都回到一般重力
+    expect(gravityOf(e)).toBe(GRAVITY);
+    for (const kind of ['slime', 'big_slime'] as const) {
+      const other = foe(kind);
+      until(other, 1100, () => phase(other) === 'active');
+      expect(gravityOf(other)).toBe(GRAVITY);
+    }
+  });
+
+  test('起跳那一刻往牠底下跑就穿得過去，晚 0.1 秒也可以', () => {
+    for (const late of [0, ticks(100)])
+      for (let gap = 450; gap <= 650; gap += 10) expect({ gap, late, hit: struck(gap, -1, HERO.runSpeed, late) }).toEqual({ gap, late, hit: false });
+  });
+
+  test('起跳那一刻才往外走，躲不開', () => {
+    for (let gap = 300; gap <= 500; gap += 10) expect({ gap, hit: struck(gap, 1, HERO.walkSpeed) }).toEqual({ gap, hit: true });
+  });
+
+  test('在空中被打破霸體：回到一般重力落下', () => {
+    const e = crouch(2000);
+    until(e, 2000, () => phase(e) === 'active');
+    for (let i = 0; i < 20; i++) step(e, 2000);
+    expect(gravityOf(e)).toBe(GRAVITY * leap.gravity!);
+    for (let i = 0; i < armorHits; i++) hurtEnemy(e, 0);
+    expect(gravityOf(e)).toBe(GRAVITY);
+    until(e, 2000, () => e.y === GROUND_Y);
+  });
+
   test('起跳那一刻開始往外跑就躲得開；站著會被壓到', () => {
-    const struck = (gap: number, dir: number) => {
-      let x = 1500 + gap;
-      const e = crouch(x);
-      until(e, x, () => phase(e) === 'active');
-      for (; phase(e) === 'active'; step(e, x)) {
-        const rect = hurtRect(e)!;
-        if (contact(e) && overlaps(toWorld(hitboxes.hurtbox, x, GROUND_Y, 1), toWorld(rect, e.x, e.y, e.facing))) return true;
-        x += (dir * HERO.runSpeed) / TICK_HZ;
-      }
-      return false;
-    };
     for (let gap = 300; gap <= leap.range; gap += 20) {
       expect({ gap, hit: struck(gap, 1) }).toEqual({ gap, hit: false });
-      if (gap <= leap.px) expect({ gap, hit: struck(gap, 0) }).toEqual({ gap, hit: true });
+      if (gap <= leap.px) expect({ gap, hit: struck(gap, 1, 0) }).toEqual({ gap, hit: true });
     }
   });
 
