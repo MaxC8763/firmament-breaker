@@ -590,7 +590,7 @@ describe('角兔頭目', () => {
   });
 });
 
-describe('異空角兔的融化突襲', () => {
+describe('異空角兔頭目的融化突襲', () => {
   const { attacks, armorHits } = FOREST.void_rabbit;
   const burst = attacks.find((a) => a.type === 'burst') as Extract<ForestAttack, { type: 'burst' }>;
   const BURST = attacks.indexOf(burst);

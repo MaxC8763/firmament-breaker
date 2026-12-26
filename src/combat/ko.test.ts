@@ -77,7 +77,7 @@ describe('打倒頭目的演出', () => {
     expect(koSfx(undefined, null)).toBe('ko_creature');
   });
 
-  test('目前的頭目：角兔頭目是生物體，異空角兔與史萊姆王是異空系', () => {
+  test('目前的頭目：角兔頭目是生物體，異空角兔頭目與史萊姆王是異空系', () => {
     expect(FOREST.rabbit_chief.nature).toBe('creature');
     expect(FOREST.void_rabbit.nature).toBe('void');
     expect(FOREST.slime_king.nature).toBe('void');

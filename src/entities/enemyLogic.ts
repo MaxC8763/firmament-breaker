@@ -51,7 +51,7 @@ export interface EnemyLogic extends Target {
   charge?: ArtGroup;
   /** 暈住的動作 meta：角兔頭目是撞牆之後倒地、甩頭起身，史萊姆王是落地之後的那一張 */
   stun?: ArtGroup;
-  /** 融化突襲的動作 meta；只有異空角兔有 */
+  /** 融化突襲的動作 meta；只有異空角兔頭目有 */
   burst?: ArtGroup;
   /** 泰山壓頂的動作 meta；只有史萊姆王有 */
   slam?: ArtGroup;

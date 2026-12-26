@@ -192,7 +192,7 @@ test('異空柱生怪的預告與冒出的樣子', async ({ page }) => {
   await shootWhen(page, 's.enemies.length === 2', 'void-pillar-spawn');
 });
 
-test('異空角兔的融化突襲：刨地 → 一灘滑到主角腳下 → 竄出扣 150、只扣一次 → 成形時碰到不受傷', async ({ page }) => {
+test('異空角兔頭目的融化突襲：刨地 → 一灘滑到主角腳下 → 竄出扣 150、只扣一次 → 成形時碰到不受傷', async ({ page }) => {
   await arena(page);
   await watch(page, `
     const e = s.enemies[0];
@@ -218,7 +218,7 @@ test('異空角兔的融化突襲：刨地 → 一灘滑到主角腳下 → 竄�
   expect(r.sounds.large_monster_dash).toHaveLength(2);
 });
 
-test('異空角兔的樣子：刨地、一灘、冒泡、竄到最高、成形，倒下時融化', async ({ page }) => {
+test('異空角兔頭目的樣子：刨地、一灘、冒泡、竄到最高、成形，倒下時融化', async ({ page }) => {
   await arena(page);
   await pressOnce(page, '3', 's.hero.invincible');
   await game(page, "spawn('void_rabbit', 1850)");
@@ -242,7 +242,7 @@ test('邂逅之森第二關走完一輪：三張清光、進門 → 關卡完成
       await game(page, 'placeHero(2250)');
       await until(page, `s.fight.state === 'on' && s.cameraX === 1920 && ${music('distorted_life')}`);
       const { tick, enemies, fight } = await state(page);
-      expect(fight.name).toBe('異空角兔');
+      expect(fight.name).toBe('異空角兔頭目');
       const made = (list: { owner?: string }[]) => list.filter((e) => e.owner).length;
       await shoot(page, { path: shotPath('forest2-boss') });
       // 比生一次的間隔還久

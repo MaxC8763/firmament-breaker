@@ -62,7 +62,7 @@ export function voidGroups(group, meta) {
     .filter(([, v]) => v.from === kind && !v.skip?.includes(action))
     .map(([id, { body }]) => ({
       group: `enemies/${id}/${action}`,
-      // 異空角兔刨地之後是融化，不會真的衝出去
+      // 異空角兔頭目刨地之後是融化，不會真的衝出去
       meta: action === 'charge' ? { ...meta, frames: meta.frames.filter((f) => f.phase === 'startup') } : meta,
       body,
     }));

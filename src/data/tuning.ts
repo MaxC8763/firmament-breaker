@@ -322,7 +322,7 @@ export interface ForestFoe {
   nature?: BossNature;
 }
 export type ForestKind = 'slime' | 'poison_slime' | 'horned_rabbit' | 'big_slime' | 'rabbit_chief' | 'void_rabbit' | 'slime_king';
-/** 角兔頭目與異空角兔共用的頂角突刺 */
+/** 角兔頭目與異空角兔頭目共用的頂角突刺 */
 const CHIEF_STAB: ForestAttack = { type: 'dash', range: 260, everyMs: 2000, windupMs: 400, recoverMs: 500, damage: 80, sfx: 'large_monster_dash', px: 240, ms: 300 };
 export const FOREST: Record<ForestKind, ForestFoe> = {
   /** 史萊姆：X 斬擊一下就倒 */
@@ -362,9 +362,9 @@ export const FOREST: Record<ForestKind, ForestFoe> = {
       { type: 'charge', minRange: 400, range: 2000, firstMs: 2000, everyMs: 4000, windupMs: 800, recoverMs: 1500, damage: 150, sfx: 'large_monster_dash', speed: 900, pawSfx: 'rabbit_chief_paw', wallSfx: 'large_monster_impact', bounce: { px: 90, ms: 250, height: 24 } },
     ],
   },
-  /** 異空角兔：刨地之後不衝刺，融化滑到主角腳下再竄出來 */
+  /** 異空角兔頭目：刨地之後不衝刺，融化滑到主角腳下再竄出來 */
   void_rabbit: {
-    boss: '異空角兔',
+    boss: '異空角兔頭目',
     nature: 'void',
     hp: 2000, chaseRange: 2000, armorHits: 14, breakMs: 3000, breakStaggerMs: 1200,
     hop: { px: 120, height: 50, speed: 160 },

@@ -272,7 +272,7 @@ test('史萊姆王飛撲到空中被打倒：照正常速度落地，落地後�
   expect(r.fell).toBeLessThanOrEqual(r.landed + 6);
 });
 
-test('異空角兔竄出來的途中被打倒：馬上在地面融化', async ({ page }) => {
+test('異空角兔頭目竄出來的途中被打倒：馬上在地面融化', async ({ page }) => {
   const r = await beatWhen(page, 'void_rabbit', "b.frame.endsWith('burst_04')");
   expect(r.fell).toBeLessThanOrEqual(6);
   expect(r.fallen).toBeGreaterThanOrEqual(114);
