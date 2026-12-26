@@ -103,7 +103,12 @@ describe('地圖資料', () => {
     const { maps, music } = STAGES['forest-3'];
     expect(maps).toHaveLength(1);
     const [{ platforms, enemies, items, arena, theme }] = maps;
-    expect(platforms).toEqual([{ x: 720, top: GROUND_Y - 200, w: 480 }]);
+    // 場地左右各一個高的，以場地中央對稱
+    expect(platforms).toEqual([
+      { x: 720, top: GROUND_Y - 200, w: 480 },
+      { x: 2160, top: GROUND_Y - 400, w: 480 },
+      { x: 3120, top: GROUND_Y - 400, w: 480 },
+    ]);
     expect(enemies).toEqual([{ kind: 'slime_king', x: 3200 }]);
     expect(items).toEqual([{ kind: 'hp', x: 960, y: GROUND_Y - 200 }, { kind: 'mp', x: 1320, y: GROUND_Y }]);
     expect(arena).toEqual({ left: 1920, start: 2200, music: 'distorted_life' });
@@ -111,12 +116,12 @@ describe('地圖資料', () => {
     expect(theme).toMatchObject({ far: 'forest_void_far', mid: 'forest_void_mid', ground: 'forest_void', props: 'forest_void_props', painted: true });
   });
 
-  test.each(['forest-1', 'forest-2', 'forest-3'] as const)('%s：頭目在場地裡，場地裡沒有平台，入口在場地外', (stage) => {
+  test.each(['forest-1', 'forest-2', 'forest-3'] as const)('%s：頭目在場地裡，入口在場地外；只有史萊姆王的場地裡有平台', (stage) => {
     const { arena, enemies, platforms } = STAGES[stage].maps.at(-1)!;
     const boss = enemies.find((e) => 'boss' in ENEMIES[e.kind])!;
     expect(boss.x).toBeGreaterThan(arena!.start);
     expect(arena!.start).toBeGreaterThan(arena!.left);
-    for (const p of platforms) expect(p.x + p.w).toBeLessThanOrEqual(arena!.left);
+    if (stage !== 'forest-3') for (const p of platforms) expect(p.x + p.w).toBeLessThanOrEqual(arena!.left);
   });
 
   test('平台上的敵人真的站在某個平台的上緣；有頭目場地的地圖沒有', () => {

@@ -151,6 +151,73 @@ test('史萊姆王的樣子：飛撲的四個階段、三連泰山壓頂的深�
   await death;
 });
 
+test('場地的高平台：站在上面，史萊姆王在底下碰不到；從邊緣跑著跳一次就越過牠', async ({ page }) => {
+  await ready(page, '?stage=forest-3');
+  await until(page, "s.stage === 'forest-3' && s.hero.state === 'Idle'");
+  await game(page, 'enemyAttacks(false)');
+  await game(page, 'placeHero(2300, 500)');
+  await until(page, "s.fight.state === 'on' && s.hero.state === 'Idle'");
+  await game(page, 'placeBoss(2300)');
+  const from = (await state(page)).tick;
+  await until(page, `s.tick > ${from} + 120`);
+  const { hero, enemies } = await state(page);
+  expect(hero.hp).toBe(1000);
+  expect(hero.y).toBeCloseTo(500);
+  expect(Math.abs(enemies[0].x - 2300)).toBeLessThan(100);
+  await shoot(page, { path: shotPath('forest3-platform') });
+  // 牠到平台的邊緣，往那邊跑、快到邊緣時跳一次
+  await game(page, 'placeBoss(2640)');
+  await watch(page, `${KEYS}
+    const e = s.enemies[0];
+    if (r.done) return;
+    r.run ??= 0;
+    ${RUN}
+    if (!r.jumped && s.hero.x > 2600) { r.jumped = true; r.king = e.x; send('keydown', 'z', 90); send('keyup', 'z', 90); }
+    if (r.jumped && s.hero.y < 480) r.air = true;
+    if (r.air && [500, s.groundY].includes(Math.round(s.hero.y))) { r.done = true; r.x = s.hero.x; r.hp = s.hero.hp; right('keyup'); }
+  `);
+  await untilRec(page, 'r.done');
+  const r = await rec(page);
+  expect(r.hp).toBe(1000);
+  expect(r.x).toBeGreaterThan(r.king + 300);
+});
+
+test('史萊姆王穿過平台：在平台底下飛撲、泰山壓頂都照樣落到地面的落點', async ({ page }) => {
+  await ready(page, '?stage=forest-3');
+  await until(page, "s.stage === 'forest-3' && s.hero.state === 'Idle'");
+  await pressOnce(page, '3', 's.hero.invincible');
+  await game(page, 'placeHero(2400)');
+  await until(page, "s.fight.state === 'on' && s.hero.state === 'Idle'");
+  await game(page, 'placeBoss(2900)');
+  await watch(page, `
+    const e = s.enemies[0];
+    if (r.done) return;
+    if (e.state === 'Attack') r.top = Math.min(r.top ?? 1e9, e.y);
+    if (e.frame.endsWith('attack_03')) { r.done = true; r.x = e.x; r.y = e.bodyBottom; }
+  `);
+  await untilRec(page, 'r.done');
+  const leap = await rec(page);
+  expect(leap.x).toBeCloseTo(2400, -1);
+  expect(leap.y).toBe(900);
+  expect(Math.abs(900 - leap.top - 480)).toBeLessThanOrEqual(8);
+
+  await watch(page, `
+    const e = s.enemies[0];
+    if (r.done) return;
+    r.locks ??= []; r.lands ??= []; r.ys ??= [];
+    if (e.shadow?.locked && !r.was) r.locks.push(e.shadow.x);
+    r.was = !!e.shadow?.locked;
+    if (e.frame.endsWith('slam_03') && r.lands.length < r.locks.length) { r.lands.push(e.x); r.ys.push(e.bodyBottom); }
+    if (r.lands.length === 3) r.done = true;
+  `);
+  await game(page, 'readyAttacks()');
+  await untilRec(page, 'r.done');
+  const slam = await rec(page);
+  expect(slam.ys).toEqual([900, 900, 900]);
+  slam.lands.forEach((x: number, i: number) => expect(x).toBeCloseTo(slam.locks[i], 0));
+  expect(slam.lands.some((x: number) => x > 2160 && x < 2640)).toBe(true);
+});
+
 test('邂逅之森第三關走完：開戰、打倒、進門 → 關卡完成 → 回大地圖；音樂照順序換', async ({ page }) => {
   const music = (key: string) => `Object.keys(s.music).join() === '${key}' && s.music.${key}.state === 'playing'`;
   await ready(page, '?stage=forest-3');

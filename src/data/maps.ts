@@ -304,7 +304,12 @@ const FOREST_2: MapData[] = [
 /** 邂逅之森第三關：左半邊沒有敵人，補給完就去打史萊姆王 */
 const FOREST_3: MapData[] = [
   {
-    platforms: [{ x: 720, top: LOW, w: 480 }],
+    // 場地左右的高平台：不用二段跳也越得過史萊姆王；牠不踩，直接穿過去
+    platforms: [
+      { x: 720, top: LOW, w: 480 },
+      { x: 2160, top: HIGH, w: 480 },
+      { x: 3120, top: HIGH, w: 480 },
+    ],
     enemies: [{ kind: 'slime_king', x: 3200 }],
     items: [
       { kind: 'hp', x: 960, y: LOW },
