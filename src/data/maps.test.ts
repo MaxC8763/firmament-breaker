@@ -103,11 +103,11 @@ describe('地圖資料', () => {
     const { maps, music } = STAGES['forest-3'];
     expect(maps).toHaveLength(1);
     const [{ platforms, enemies, items, arena, theme }] = maps;
-    // 場地左右各一個高的，以場地中央對稱
+    // 場地左右各一個，以場地中央對稱
     expect(platforms).toEqual([
       { x: 720, top: GROUND_Y - 200, w: 480 },
-      { x: 2160, top: GROUND_Y - 400, w: 480 },
-      { x: 3120, top: GROUND_Y - 400, w: 480 },
+      { x: 2160, top: GROUND_Y - 280, w: 480 },
+      { x: 3120, top: GROUND_Y - 280, w: 480 },
     ]);
     expect(enemies).toEqual([{ kind: 'slime_king', x: 3200 }]);
     expect(items).toEqual([{ kind: 'hp', x: 960, y: GROUND_Y - 200 }, { kind: 'mp', x: 1320, y: GROUND_Y }]);

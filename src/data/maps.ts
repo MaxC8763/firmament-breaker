@@ -51,6 +51,9 @@ export const LOW = GROUND_Y - 200;
 /** 離地 400：要二段跳，或從低的平台再跳 */
 export const HIGH = GROUND_Y - 400;
 
+/** 離地 280：也是一段跳就上得去；史萊姆王高 340，從底下走過會碰到上面的人 */
+const KING_PLATFORM = GROUND_Y - 280;
+
 /** 出口的門：每張都在右端，x 是門的中心；主角腳底在門的寬度內按 ↑ 就進門 */
 export const DOOR = { x: WORLD_WIDTH - 160, w: 160, h: 240 };
 
@@ -304,11 +307,11 @@ const FOREST_2: MapData[] = [
 /** 邂逅之森第三關：左半邊沒有敵人，補給完就去打史萊姆王 */
 const FOREST_3: MapData[] = [
   {
-    // 場地左右的高平台：不用二段跳也越得過史萊姆王；牠不踩，直接穿過去
+    // 場地左右的平台：從上面二段跳就越得過史萊姆王；牠不踩，直接穿過去
     platforms: [
       { x: 720, top: LOW, w: 480 },
-      { x: 2160, top: HIGH, w: 480 },
-      { x: 3120, top: HIGH, w: 480 },
+      { x: 2160, top: KING_PLATFORM, w: 480 },
+      { x: 3120, top: KING_PLATFORM, w: 480 },
     ],
     enemies: [{ kind: 'slime_king', x: 3200 }],
     items: [
