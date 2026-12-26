@@ -160,6 +160,20 @@ test('空中按 X 顯示空中版的動作，地面按 X 照舊顯示地面版�
   expect(soundTicks(sounds, 'slash_hit_')).toEqual([]);
 });
 
+test('跑步中按 X：第一劍整招顯示滑步版的動作', async ({ page }) => {
+  await pressOnce(page, '3', 's.hero.invincible');
+  await page.evaluate(() => (window as any).__game.oneTickPerFrame(true));
+  await watch(page, `
+    if (s.hero.move === 'x1') (r.frames ??= {})[s.hero.frame] = true;
+    else if (r.frames) r.done = true;
+  `);
+  await doubleTap(page, 'ArrowRight');
+  await page.keyboard.press('x');
+  await untilRec(page, 'r.done');
+  await page.keyboard.up('ArrowRight');
+  expect(Object.keys((await rec(page)).frames)).toEqual([0, 1, 2, 3].map((i) => `hero/run_x1/run_x1_0${i}`));
+});
+
 test('XXX：三招依序出完，X3 生成劍氣往前飛 480 px 後消失', async ({ page }) => {
   await watch(page, `
     for (const w of s.waves) r.travel = Math.max(r.travel ?? 0, w.x - w.fromX);
