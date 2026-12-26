@@ -294,8 +294,9 @@ const ACTIONS = {
   ),
   run: A(
     [40, 18, -22, -42, -18, 22].map((lf, i) =>
-      F(1, { lean: 14, legF: lf, legB: -lf, armB: lf, armF: -25, sword: -58, headY: i % 3 === 0 ? 1 : 0 })),
-    { loop: true },
+      F([7, 8, 4][i % 3], { lean: 14, legF: lf, legB: -lf, armB: lf, armF: -25, sword: -58, headY: i % 3 === 0 ? 1 : 0 })),
+    // 1 格＝1 tick：踩著地的兩張停久一點，腳往後掃的速度才和跑速一樣
+    { loop: true, fps: 60 },
   ),
   jump: A([
     F(1, { squash: 0.86, lean: 6, legF: 12, legB: -12, armF: 10, armB: -35, sword: 57 }, { role: 'takeoff' }),
@@ -308,25 +309,27 @@ const ACTIONS = {
     [0, 120, 240].map((s) =>
       F(1, { spin: s, oy: -90, legF: 60, legB: 40, armF: 95, armB: 120, sword: 100, squash: 0.95, grounded: false })),
   ),
+  // 1 格＝1 tick：判定的第一張短、劍光那張長，劍光早一點出來
   x1: A([
-    F(1, { armBack: true, ...ATK, armF: 135, armB: -30, sword: 165, lean: -4 }, { phase: S }),
-    F(1, { ...ATK, armF: 100, armB: -40, sword: 100, lean: 6, smear: [170, 100] }, { phase: ACT }),
-    F(1, { ...ATK, armF: 60, armB: -40, sword: 48, lean: 10, smear: [135, 48] }, { phase: ACT }),
-    F(2, { ...ATK, armF: 40, armB: -25, sword: 52, lean: 6 }, { phase: REC }),
-  ]),
+    F(5, { armBack: true, ...ATK, armF: 135, armB: -30, sword: 165, lean: -4 }, { phase: S }),
+    F(3, { ...ATK, armF: 100, armB: -40, sword: 100, lean: 6, smear: [170, 100] }, { phase: ACT }),
+    F(7, { ...ATK, armF: 60, armB: -40, sword: 48, lean: 10, smear: [135, 48] }, { phase: ACT }),
+    F(10, { ...ATK, armF: 40, armB: -25, sword: 52, lean: 6 }, { phase: REC }),
+  ], { fps: 60 }),
   x2: A([
-    F(1, { ...ATK, squash: 0.95, armF: 20, armB: -30, sword: 57, lean: 4 }, { phase: S }),
-    F(1, { ...ATK, armF: 100, armB: -40, sword: 110, smear: [57, 110] }, { phase: ACT }),
-    F(1, { armBack: true, ...ATK, armF: 150, armB: -30, sword: 168, lean: -4, smear: [80, 168] }, { phase: ACT }),
-    F(2, { armBack: true, ...ATK, armF: 130, armB: -20, sword: 145, lean: -2 }, { phase: REC }),
-  ]),
+    F(5, { ...ATK, squash: 0.95, armF: 20, armB: -30, sword: 57, lean: 4 }, { phase: S }),
+    F(3, { ...ATK, armF: 100, armB: -40, sword: 110, smear: [57, 110] }, { phase: ACT }),
+    F(7, { armBack: true, ...ATK, armF: 150, armB: -30, sword: 168, lean: -4, smear: [80, 168] }, { phase: ACT }),
+    F(10, { armBack: true, ...ATK, armF: 130, armB: -20, sword: 145, lean: -2 }, { phase: REC }),
+  ], { fps: 60 }),
+  // 1 格＝1 tick：舉劍還是預備，判定從劍揮下去那張開始
   x3: A([
-    F(2, { armBack: true, ...ATK, armF: 175, armB: -50, sword: 205, lean: -8, squash: 0.96, swordBehind: true }, { phase: S }),
-    F(1, { ...ATK, armF: 120, armB: -60, sword: 120, lean: 14, smear: [215, 120, 182, 54] }, { phase: ACT }),
-    F(1, { ...ATK, armF: 90, armB: -60, sword: 85, lean: 18, legF: 22, legB: -22, smear: [160, 85, 182, 54] }, { phase: ACT }),
-    F(2, { ...ATK, armF: 80, armB: -50, sword: 75, lean: 16, legF: 22, legB: -22 }, { phase: REC }),
-    F(2, { ...ATK, armF: 50, armB: -30, sword: 60, lean: 8, legF: 12, legB: -12 }, { phase: REC }),
-  ]),
+    F(5, { armBack: true, ...ATK, armF: 175, armB: -50, sword: 205, lean: -8, squash: 0.96, swordBehind: true }, { phase: S }),
+    F(5, { ...ATK, armF: 120, armB: -60, sword: 120, lean: 14, smear: [215, 120, 182, 54] }, { phase: S }),
+    F(10, { ...ATK, armF: 90, armB: -60, sword: 85, lean: 18, legF: 22, legB: -22, smear: [160, 85, 182, 54] }, { phase: ACT }),
+    F(10, { ...ATK, armF: 80, armB: -50, sword: 75, lean: 16, legF: 22, legB: -22 }, { phase: REC }),
+    F(10, { ...ATK, armF: 50, armB: -30, sword: 60, lean: 8, legF: 12, legB: -12 }, { phase: REC }),
+  ], { fps: 60 }),
   c_dash: A([
     F(1, { ...ATK, squash: 0.92, lean: -10, armF: -40, armB: 40, sword: -80, swordBehind: true, legF: 20, legB: -20 }, { phase: S }),
     F(6, { ...ATK, lean: 28, armF: 90, armB: -70, sword: 90, legF: -25, legB: -55, grounded: false }, { phase: ACT }),
@@ -897,7 +900,7 @@ async function main() {
       rendered[name].push({ ...r, meta });
     }
     await putJson(`hero/${name}/meta.json`, {
-      canvas: [HERO.w, HERO.h], pivot: [HERO.px, HERO.py], scale: SCALE, fps: FPS, loop: !!act.loop,
+      canvas: [HERO.w, HERO.h], pivot: [HERO.px, HERO.py], scale: SCALE, fps: act.fps ?? FPS, loop: !!act.loop,
       ...(act.select ? { select: act.select } : {}), frames,
     });
   }

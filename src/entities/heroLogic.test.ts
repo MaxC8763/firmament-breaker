@@ -2,11 +2,15 @@ import { describe, expect, test } from 'vitest';
 import { toWorld } from '../combat/hitbox';
 import type { XFoe } from '../combat/resolveXMove';
 import slashMeta from '../../art/placeholder/hero/a_slash/meta.json';
+import runMeta from '../../art/placeholder/hero/run/meta.json';
+import x1Meta from '../../art/placeholder/hero/x1/meta.json';
+import x2Meta from '../../art/placeholder/hero/x2/meta.json';
+import x3Meta from '../../art/placeholder/hero/x3/meta.json';
 import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup } from '../data/manifest';
 import { DASH, ENEMIES, GRAVITY, HERO, SFX_MIX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, X_SPACING, ticks } from '../data/tuning';
 import { frameOf, type Button } from '../input/input';
-import { activeFrame, casting, cutinProgress, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, phaseOf, runDirection, skipToRecovery, swingSoundDue, tickHero, type HeroLogic, type HeroMoves } from './heroLogic';
+import { activeFrame, casting, cutinProgress, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, phaseOf, runDirection, skipToRecovery, slideLean, swingSoundDue, tickHero, type HeroLogic, type HeroMoves } from './heroLogic';
 
 // 和佔位圖同樣的格數；測試只依賴這份，不讀美術檔
 const group = (frames: ArtGroup['frames']): ArtGroup => ({ canvas: [768, 512], fps: 12, loop: false, frames });
@@ -23,27 +27,36 @@ const MOVES: HeroMoves = {
     { file: 'double_jump_01', hold: 1 },
     { file: 'double_jump_02', hold: 1 },
   ]),
-  // 預備 1 格、判定 2 格、收招 2 格：5／10／10 tick
-  'hero/x1': group([
-    { file: 'x1_00', hold: 1, phase: 'startup' },
-    { file: 'x1_01', hold: 1, phase: 'active' },
-    { file: 'x1_02', hold: 1, phase: 'active' },
-    { file: 'x1_03', hold: 2, phase: 'recovery' },
-  ]),
-  'hero/x2': group([
-    { file: 'x2_00', hold: 1, phase: 'startup' },
-    { file: 'x2_01', hold: 1, phase: 'active' },
-    { file: 'x2_02', hold: 1, phase: 'active' },
-    { file: 'x2_03', hold: 2, phase: 'recovery' },
-  ]),
-  // 預備 2 格、判定 2 格、收招 4 格：10／10／20 tick
-  'hero/x3': group([
-    { file: 'x3_00', hold: 2, phase: 'startup' },
-    { file: 'x3_01', hold: 1, phase: 'active' },
-    { file: 'x3_02', hold: 1, phase: 'active' },
-    { file: 'x3_03', hold: 2, phase: 'recovery' },
-    { file: 'x3_04', hold: 2, phase: 'recovery' },
-  ]),
+  // 1 格＝1 tick：預備 5、判定 10、收招 10
+  'hero/x1': {
+    ...group([
+      { file: 'x1_00', hold: 5, phase: 'startup' },
+      { file: 'x1_01', hold: 3, phase: 'active' },
+      { file: 'x1_02', hold: 7, phase: 'active' },
+      { file: 'x1_03', hold: 10, phase: 'recovery' },
+    ]),
+    fps: 60,
+  },
+  'hero/x2': {
+    ...group([
+      { file: 'x2_00', hold: 5, phase: 'startup' },
+      { file: 'x2_01', hold: 3, phase: 'active' },
+      { file: 'x2_02', hold: 7, phase: 'active' },
+      { file: 'x2_03', hold: 10, phase: 'recovery' },
+    ]),
+    fps: 60,
+  },
+  // 1 格＝1 tick：預備 10、判定 10、收招 20
+  'hero/x3': {
+    ...group([
+      { file: 'x3_00', hold: 5, phase: 'startup' },
+      { file: 'x3_01', hold: 5, phase: 'startup' },
+      { file: 'x3_02', hold: 10, phase: 'active' },
+      { file: 'x3_03', hold: 10, phase: 'recovery' },
+      { file: 'x3_04', hold: 10, phase: 'recovery' },
+    ]),
+    fps: 60,
+  },
   // 預備 1 格、判定 6 格、收招 2 格：5／30／10 tick
   'hero/c_dash': group([
     { file: 'c_dash_00', hold: 1, phase: 'startup' },
@@ -103,6 +116,8 @@ const MOVES: HeroMoves = {
 const WAKE = 10;
 const X1 = { startup: 5, active: 10, recovery: 10 };
 const X3 = { startup: 10, active: 10, recovery: 20 };
+/** X2 往前踏的第一個 tick 的速度：揮砍 15 tick，等減速到 0 */
+const X2_START = ((HERO.lunge.x2 * 29) / 15 ** 2) * TICK_HZ;
 const C = { startup: 5, active: 30, recovery: 10 };
 const D = { startup: 5, active: 10, recovery: 10 };
 const A = { startup: 10, active: 10, recovery: 10 };
@@ -347,7 +362,7 @@ describe('X 連段', () => {
       const out = w.step([], i % 4 === 0 ? ['attack'] : []);
       if (out.spawnWave) {
         waves++;
-        expect(activeFrame(w.h)).toMatchObject({ move: 'x3', file: 'x3_01' });
+        expect(activeFrame(w.h)).toMatchObject({ move: 'x3', file: 'x3_02' });
       }
       if (move(w) === 'x3') break;
     }
@@ -485,7 +500,7 @@ describe('空中 X', () => {
     let out = w.step(['jump']);
     while (w.h.attack?.move !== 'x2') out = w.step(['jump']);
     // X2 的揮砍（預備＋判定）是 15 tick；沒按方向，出招當下的水平速度是 0
-    expect(out.vx).toBeCloseTo((HERO.lunge.x2 / 15) * TICK_HZ);
+    expect(out.vx).toBeCloseTo(X2_START);
     expect(out.vy).toBeCloseTo(w.h.airVy - (HERO.lift.x2 / 15) * TICK_HZ);
     expect(out.gravity).toBe(false);
   });
@@ -609,6 +624,38 @@ function runRight(w: World, n = 20) {
 }
 
 describe('停止奔跑的滑行', () => {
+  test('煞車時身體往面向的反方向仰，跟著速度慢慢站直；停下、起跳、出招就不仰', () => {
+    for (const [side, facing] of [['right', 1], ['left', -1]] as const) {
+      const run = () => {
+        const w = new World();
+        w.step([], [side]);
+        w.step([], [side]);
+        for (let i = 0; i < 20; i++) w.step([side]);
+        expect(slideLean(w.h)).toBe(0);
+        w.step();
+        expect(w.h.state).toBe(HeroState.Slide);
+        return w;
+      };
+      const w = run();
+      // 順時針為正：面向右時往後仰是負的
+      expect(Math.sign(slideLean(w.h))).toBe(-facing);
+      expect(Math.abs(Math.abs(slideLean(w.h)) - HERO.brakeLean)).toBeLessThanOrEqual(0.5);
+      let last = Math.abs(slideLean(w.h));
+      while ((w.step(), w.h.state === HeroState.Slide)) {
+        expect(Math.abs(slideLean(w.h))).toBeLessThan(last);
+        last = Math.abs(slideLean(w.h));
+      }
+      expect(last).toBeLessThan(0.5);
+      expect(slideLean(w.h)).toBe(0);
+      for (const key of ['jump', 'attack'] as const) {
+        const v = run();
+        v.step([key], [key]);
+        expect(v.h.state).not.toBe(HeroState.Slide);
+        expect(slideLean(v.h)).toBe(0);
+      }
+    }
+  });
+
   test('放開跑的方向就滑行，等減速滑大約一個地板方格（brakeDistance）才停', () => {
     const w = new World();
     runRight(w);
@@ -721,6 +768,32 @@ describe('X2、X3 往前踏', () => {
     expect(HERO.lunge.x2 + HERO.lunge.x3).toBe(240);
   });
 
+  test('往前踏先快後慢：判定開始前 5 tick 才起步，之後只減不增，判定結束時剛好停下；地面與空中都一樣', () => {
+    for (const air of [false, true]) {
+      const w = new World();
+      if (air) {
+        w.step(['jump'], ['jump']);
+        for (let i = 0; i < 8; i++) w.step(['jump']);
+      }
+      const vx: Record<string, number[]> = { x1: [], x2: [], x3: [] };
+      w.step(['jump'], ['attack']);
+      for (let i = 0; i < 200 && w.h.attack && phaseOf(w.h); i++) {
+        const out = w.step(['jump'], i % 4 === 0 && w.h.attack.move !== 'x3' ? ['attack'] : []);
+        const phase = phaseOf(w.h);
+        if (w.h.attack && phase !== 'recovery') vx[w.h.attack.move].push(out.vx);
+      }
+      expect(vx.x3.slice(0, 5)).toEqual(Array(5).fill(0));
+      for (const [move, v] of [['x2', vx.x2], ['x3', vx.x3.slice(5)]] as const) {
+        expect(v).toHaveLength(15);
+        expect(v.reduce((a, b) => a + b, 0) / TICK_HZ).toBeCloseTo(HERO.lunge[move]);
+        for (let i = 1; i < v.length; i++) expect(v[i]).toBeLessThan(v[i - 1]);
+        // 停下的那個 tick 不會瞬間煞住
+        expect(v.at(-1)).toBeGreaterThan(0);
+        expect(v.at(-1)).toBeLessThanOrEqual(100);
+      }
+    }
+  });
+
   test('面向左時往左踏', () => {
     const w = new World();
     w.step([], ['left']);
@@ -764,8 +837,7 @@ describe('X2、X3 往前踏', () => {
     let out = w.step(['right']);
     while (w.h.attack?.move !== 'x2') out = w.step(['right']);
     expect(w.h.slideV).toBeGreaterThan(0);
-    // X2 的揮砍（預備＋判定）是 3 格＝15 tick
-    expect(out.vx).toBeCloseTo(w.h.slideV + (HERO.lunge.x2 / 15) * TICK_HZ);
+    expect(out.vx).toBeCloseTo(w.h.slideV + X2_START);
   });
 });
 
@@ -1665,6 +1737,60 @@ describe('空中版的動作', () => {
   });
 });
 
+describe('動作的圖與時間', () => {
+  /** 用真正的圖的時間連按 X 到這一招，記下它每個 tick 的段落與顯示的圖 */
+  function shown(move: string, meta: unknown, air: boolean) {
+    const w = new World({ ...MOVES, [`hero/${move}`]: meta as ArtGroup });
+    if (air) {
+      w.step(['jump'], ['jump']);
+      for (let i = 0; i < 8; i++) w.step(['jump']);
+    }
+    const log: { phase: string | undefined; frame: string | undefined }[] = [];
+    w.step(['jump'], ['attack']);
+    let last = '';
+    for (let i = 0; i < 200 && w.h.attack && !(air && w.onGround); i++) {
+      const now: string = w.h.attack.move;
+      if (now === move) log.push({ phase: phaseOf(w.h), frame: heroView(w.h).frame });
+      // 每一招只按一次 X，接到這一招就停
+      w.step(['jump'], now !== last && now !== move ? ['attack'] : []);
+      last = now;
+    }
+    return log;
+  }
+
+  test('X1、X2 的劍光從判定的第 4 個 tick 起顯示，地面與空中都一樣；預備 5、判定 10、收招 10 tick', () => {
+    for (const [move, meta] of [['x1', x1Meta], ['x2', x2Meta]] as const) {
+      for (const air of [false, true]) {
+        const log = shown(move, meta, air);
+        expect(log.filter((l) => l.phase === 'startup')).toHaveLength(5);
+        expect(log.filter((l) => l.phase === 'active').map((l) => l.frame)).toEqual([...Array(3).fill(`${move}_01`), ...Array(7).fill(`${move}_02`)]);
+      }
+      expect(shown(move, meta, false).filter((l) => l.phase === 'recovery')).toHaveLength(10);
+    }
+  });
+
+  test('X3 判定的每個 tick 都顯示揮下去的劍，地面與空中都一樣；預備 10、判定 10、收招 20 tick', () => {
+    for (const air of [false, true]) {
+      const log = shown('x3', x3Meta, air);
+      expect(log.filter((l) => l.phase === 'startup')).toHaveLength(10);
+      expect(log.filter((l) => l.phase === 'active').map((l) => l.frame)).toEqual(Array(10).fill('x3_02'));
+    }
+    expect(shown('x3', x3Meta, false).filter((l) => l.phase === 'recovery')).toHaveLength(20);
+  });
+
+  test('跑步換圖時，踩著地的腳幾乎不在地上滑', () => {
+    // 兩隻腳各踩 3 張：腳掌離身體中心的距離，從圖上量的（px，往前為正）
+    const foot = [59, -5, -82];
+    const step = (hold: number) => (HERO.runSpeed * hold) / runMeta.fps;
+    expect(runMeta.frames).toHaveLength(6);
+    for (const side of [0, 3])
+      for (const i of [0, 1]) {
+        const slip = step(runMeta.frames[side + i].hold) + foot[i + 1] - foot[i];
+        expect(Math.abs(slip)).toBeLessThanOrEqual(5);
+      }
+  });
+});
+
 describe('揮劍音效的時機', () => {
   /** 跑到招式結束，記下揮劍音效要播的每個 tick：[招式, 出招後第幾個 tick] */
   function swings(w: World, pressAt: number[] = [], held: Button[] = []) {
@@ -1694,8 +1820,8 @@ describe('揮劍音效的時機', () => {
   });
 
   test('預備比提前的 tick 數短：招式開始的那一 tick 就播', () => {
-    // fps 30：每格 2 tick，預備只有 2 tick
-    const w = new World({ ...MOVES, 'hero/x1': { ...MOVES['hero/x1'], fps: 30 } });
+    // fps 150：預備只有 2 tick
+    const w = new World({ ...MOVES, 'hero/x1': { ...MOVES['hero/x1'], fps: 150 } });
     expect(swings(w, [0])).toEqual([['x1', 0]]);
   });
 
@@ -2144,7 +2270,7 @@ describe('X 連段中轉向', () => {
     const out = turnInto(w, 14, ['jump']);
     expect(w.h.attack).toMatchObject({ move: 'x2', air: true });
     expect(w.h.facing).toBe(-1);
-    expect(out.vx).toBeCloseTo(-HERO.airTurnSpeed - (HERO.lunge.x2 / 15) * TICK_HZ);
+    expect(out.vx).toBeCloseTo(-HERO.airTurnSpeed - X2_START);
   });
 });
 
@@ -2415,7 +2541,7 @@ describe('滑行中反方向出 X：立刻轉身，動能留著', () => {
     }
     expect(w.h.facing).toBe(-1);
     expect(w.h.slideV).toBeLessThan(0);
-    expect(out.vx).toBeCloseTo(-(HERO.lunge.x2 / 15) * TICK_HZ - w.h.slideV);
+    expect(out.vx).toBeCloseTo(-X2_START - w.h.slideV);
   });
 
   test('動能還沒滑完時按著滑的方向取消收招：不滑了，轉回去走', () => {

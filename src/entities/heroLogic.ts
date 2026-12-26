@@ -355,6 +355,9 @@ export const phaseOf = (h: HeroLogic) => (h.attack ? moveFrame(h, h.attack.move,
 export const runDirection = (h: HeroLogic) =>
   (h.state === HeroState.Run || h.state === HeroState.Air) && Math.abs(h.lastVx) === HERO.runSpeed ? Math.sign(h.lastVx) : 0;
 
+/** 停止奔跑的滑行中，身體往後仰的角度（順時針為正），照剩下的速度；其他時候是 0 */
+export const slideLean = (h: HeroLogic) => (h.state === HeroState.Slide ? (-h.facing * HERO.brakeLean * h.slideV) / HERO.runSpeed : 0);
+
 /** 裂空刃的突刺（判定期間）無敵 */
 const dashing = (h: HeroLogic) => h.attack?.move === 'c_dash' && phaseOf(h) === 'active';
 
@@ -701,9 +704,11 @@ function attackOutput(h: HeroLogic, input: HeroInput): HeroOutput {
     return a.air && !a.landed ? { vx: 0, vy: 0, gravity: false, spawnBeam } : { vx: 0, vy: null, gravity: true, spawnBeam };
   }
   const spawnWave = a.move === 'x3' && activeStarts(h, a);
-  // X2、X3 在揮砍期間（預備＋判定）均勻往前，距離照格數換成速度
   const swinging = frame !== undefined && frame.phase !== 'recovery';
-  const lunge = swinging ? (HERO.lunge[a.move] / swingTicks(g)) * TICK_HZ : 0;
+  // X2、X3 往前踏：判定開始前一點起步，等減速到判定結束剛好停下（left＝還剩幾個 tick）；每個 tick 的位移加起來就是 lunge
+  const lungeTicks = Math.min(swingTicks(g), phaseTicks(g, ['active']) + ticks(HERO.lungeLeadMs));
+  const left = swingTicks(g) - a.t;
+  const lunge = swinging && left <= lungeTicks ? ((HERO.lunge[a.move] * (2 * left - 1)) / lungeTicks ** 2) * TICK_HZ : 0;
   const inAir = a.air && !a.landed;
   // 空中保持出招當下的水平速度、地面的滑行，都和往前相加，再一起和前方的敵人保持間距
   const vx = xMove(h, input, lunge, inAir ? h.facing * h.carryVx : h.slideV, inAir);
