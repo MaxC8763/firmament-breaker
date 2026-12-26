@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { DOOR, doorOpen, FIRST_STAGE, levelStart, MAPS, nextEntry, STAGES } from './maps';
+import { DOOR, doorOpen, FIRST_STAGE, levelStart, MAPS, nextEntry, STAGES, type MapData } from './maps';
 import { ENEMIES, GROUND_Y, HERO } from './tuning';
 
 describe('關卡流程', () => {
@@ -48,7 +48,7 @@ describe('地圖資料', () => {
   test('邂逅之森：平台、敵人、道具照關卡設計', () => {
     const layout = STAGES['forest-1'].maps.map((m) => ({
       platforms: m.platforms.map((p) => [p.x, GROUND_Y - p.top, p.w]),
-      enemies: m.enemies.map((e) => `${e.kind} ${e.x}`),
+      enemies: m.enemies.map((e) => `${e.kind} ${e.x}${e.y === undefined ? '' : ` 離地 ${GROUND_Y - e.y}`}`),
       items: m.items.map((i) => [i.kind, i.x, GROUND_Y - i.y]),
     }));
     expect(layout).toEqual([
@@ -59,7 +59,7 @@ describe('地圖資料', () => {
       },
       {
         platforms: [[720, 200, 480], [1200, 400, 240], [2040, 200, 240], [2280, 400, 480], [3000, 200, 480]],
-        enemies: ['poison_slime 1300', 'slime 1600', 'horned_rabbit 2000', 'poison_slime 2600', 'big_slime 3200'],
+        enemies: ['slime 1300', 'poison_slime 1600', 'horned_rabbit 2000', 'poison_slime 2600 離地 400', 'big_slime 3200'],
         items: [['hp', 1320, 400], ['mp', 2520, 400]],
       },
       {
@@ -117,6 +117,16 @@ describe('地圖資料', () => {
     expect(boss.x).toBeGreaterThan(arena!.start);
     expect(arena!.start).toBeGreaterThan(arena!.left);
     for (const p of platforms) expect(p.x + p.w).toBeLessThanOrEqual(arena!.left);
+  });
+
+  test('平台上的敵人真的站在某個平台的上緣；有頭目場地的地圖沒有', () => {
+    const maps: MapData[] = Object.values(STAGES).flatMap((s) => s.maps);
+    for (const { enemies, platforms, arena } of maps)
+      for (const { x, y } of enemies) {
+        if (y === undefined) continue;
+        expect(platforms.some((p) => p.top === y && p.x < x && x < p.x + p.w)).toBe(true);
+        expect(arena).toBeUndefined();
+      }
   });
 
   test('手繪的平台只有 480 和 240 兩種寬度', () => {

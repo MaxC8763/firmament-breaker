@@ -174,7 +174,7 @@ test('異空柱生怪：預告之後從靠主角的那一側冒出，站 500 ms 
   await untilRec(page, 'r.done', 90_000);
   const r = await rec(page);
   const born = Object.values(r.born) as { kind: string; x: number; tick: number; mimic: boolean; side: number; moved?: number }[];
-  expect(born.map((b) => b.kind)).toEqual(['poison_slime', 'slime', 'horned_rabbit']);
+  expect(born.map((b) => b.kind)).toEqual(['slime', 'poison_slime', 'horned_rabbit']);
   expect(r.most).toBe(3);
   for (const b of born) expect(b).toMatchObject({ mimic: true, side: 95 });
   expect(born[0].tick - r.warned).toBeGreaterThanOrEqual(25);

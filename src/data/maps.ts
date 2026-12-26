@@ -153,7 +153,7 @@ const FOREST_1: MapData[] = [
       { kind: 'rocks', x: 3240 },
     ],
   },
-  // 第 2 張：毒液史萊姆站在平台後面，要靠近、反射或走位；最後是有霸體的大史萊姆
+  // 第 2 張：毒液史萊姆一隻躲在史萊姆後面、一隻從高的平台上往下吐，要靠近、反射或走位；最後是有霸體的大史萊姆
   {
     platforms: [
       { x: 720, top: LOW, w: 480 },
@@ -163,10 +163,10 @@ const FOREST_1: MapData[] = [
       { x: 3000, top: LOW, w: 480 },
     ],
     enemies: [
-      { kind: 'poison_slime', x: 1300 },
-      { kind: 'slime', x: 1600 },
+      { kind: 'slime', x: 1300 },
+      { kind: 'poison_slime', x: 1600 },
       { kind: 'horned_rabbit', x: 2000 },
-      { kind: 'poison_slime', x: 2600 },
+      { kind: 'poison_slime', x: 2600, y: HIGH },
       { kind: 'big_slime', x: 3200 },
     ],
     items: [

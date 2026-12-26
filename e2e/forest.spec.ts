@@ -303,6 +303,50 @@ test('邂逅之森走完一輪：三張地圖清光敵人、進門 → 關卡完
   await until(page, 's.worldMap !== null');
 });
 
+test('平台上的毒液史萊姆：留在平台上，從高處吐球打中地面的主角；在平台上被打倒，全部清光門會開', async ({ page }) => {
+  await ready(page, '?stage=forest-1&map=2');
+  const p = { left: 2280, right: 2760, top: 500 };
+  const find = `s.enemies.find((e) => e.kind === 'poison_slime' && e.y < ${p.top + 60})`;
+  // 主角站在平台左半邊底下的地面：離大史萊姆夠遠，球落地時角兔也還沒衝到；被別的怪打到就補滿再等，直到剛好被球扣 60
+  await watch(page, `
+    const e = ${find};
+    if (!e || r.done) return;
+    (r.feet ??= new Set()).add(Math.round(e.bodyBottom));
+    r.stands = [...r.feet];
+    r.min = Math.min(r.min ?? Infinity, e.x); r.max = Math.max(r.max ?? 0, e.x);
+    for (const b of s.bullets) r.top = Math.min(r.top ?? Infinity, b.y);
+    if (r.hp - s.hero.hp === 60) { r.done = true; return; }
+    if (s.hero.hp < 1000) window.__game.setHp(1000);
+    r.hp = 1000;
+    if (s.hero.state === 'Idle' && Math.abs(s.hero.x - 2430) > 1) window.__game.placeHero(2430);
+  `);
+  await untilRec(page, 'r.done');
+  const r = await rec(page);
+  expect(r.stands).toEqual([p.top]);
+  expect(r.min).toBeGreaterThanOrEqual(p.left);
+  expect(r.max).toBeLessThanOrEqual(p.right);
+  // 出手點在平台上方 80，再往上飛 260
+  expect(r.top).toBeLessThan(p.top - 80 - 200);
+  await pressOnce(page, '3', 's.hero.invincible');
+  await shootWhen(page, `s.bullets.some((b) => b.y > 400) && s.cameraX > 1300`, 'forest-perch');
+
+  // 跳上去砍倒：在平台上倒下，不會掉到地面
+  await watch(page, `
+    const e = ${find};
+    if (e) { r.seen = true; r.feet = Math.max(r.feet ?? 0, e.bodyBottom); if (e.hp === 0) r.fell = e.state; }
+    else if (r.seen) r.gone = true;
+    if (e && e.hp > 0 && s.hero.state === 'Idle' && !s.hero.move) {
+      const x = e.x > 2520 ? e.x - 130 : e.x + 130;
+      if (Math.abs(s.hero.x - x) > 10 || s.hero.y !== ${p.top}) return window.__game.placeHero(x, ${p.top});
+      const key = (e.x - s.hero.x) * s.hero.facing > 0 ? ['x', 'KeyX', 88] : e.x > s.hero.x ? ['ArrowRight', 'ArrowRight', 39] : ['ArrowLeft', 'ArrowLeft', 37];
+      for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { key: key[0], code: key[1], keyCode: key[2] }));
+    }
+  `);
+  await untilRec(page, 'r.gone');
+  expect(await rec(page)).toMatchObject({ feet: p.top });
+  await pressOnce(page, '4', 's.enemies.length === 0 && s.doorOpen');
+});
+
 test('角兔頭目長衝刺：刨地 → 壓低身體衝到牆 → 暈住，這段時間碰到不受傷', async ({ page }) => {
   await arena(page);
   await watch(page, `
