@@ -18,26 +18,36 @@
     },
     {
       "file": "run_01",
-      "hold": 8,
+      "hold": 2,
       "grounded": true
     },
     {
       "file": "run_02",
-      "hold": 4,
+      "hold": 6,
       "grounded": true
     },
     {
       "file": "run_03",
-      "hold": 7,
+      "hold": 4,
       "grounded": true
     },
     {
       "file": "run_04",
-      "hold": 8,
+      "hold": 7,
       "grounded": true
     },
     {
       "file": "run_05",
+      "hold": 2,
+      "grounded": true
+    },
+    {
+      "file": "run_06",
+      "hold": 6,
+      "grounded": true
+    },
+    {
+      "file": "run_07",
       "hold": 4,
       "grounded": true
     }

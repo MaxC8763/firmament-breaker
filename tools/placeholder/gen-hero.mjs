@@ -293,9 +293,9 @@ const ACTIONS = {
     { loop: true },
   ),
   run: A(
-    [40, 18, -22, -42, -18, 22].map((lf, i) =>
-      F([7, 8, 4][i % 3], { lean: 14, legF: lf, legB: -lf, armB: lf, armF: -25, sword: -58, headY: i % 3 === 0 ? 1 : 0 })),
-    // 1 格＝1 tick：踩著地的兩張停久一點，腳往後掃的速度才和跑速一樣
+    [40, 18, 2, -22, -42, -18, -2, 22].map((lf, i) =>
+      F([7, 2, 6, 4][i % 4], { lean: 14, legF: lf, legB: -lf, armB: lf, armF: -25, sword: -58, headY: i % 4 === 0 ? 1 : 0 })),
+    // 1 格＝1 tick：每張停多久照踩著地的腳往後掃的距離算，掃的速度才和跑速一樣
     { loop: true, fps: 60 },
   ),
   jump: A([

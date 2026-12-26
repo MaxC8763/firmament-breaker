@@ -2175,12 +2175,12 @@ describe('動作的圖與時間', () => {
   });
 
   test('跑步換圖時，踩著地的腳幾乎不在地上滑', () => {
-    // 兩隻腳各踩 3 張：腳掌離身體中心的距離，從圖上量的（px，往前為正）
-    const foot = [59, -5, -82];
+    // 兩隻腳各踩 4 張：腳掌離身體中心的距離，從圖上量的（px，往前為正）
+    const foot = [59, -5, -25, -82];
     const step = (hold: number) => (HERO.runSpeed * hold) / runMeta.fps;
-    expect(runMeta.frames).toHaveLength(6);
-    for (const side of [0, 3])
-      for (const i of [0, 1]) {
+    expect(runMeta.frames).toHaveLength(8);
+    for (const side of [0, 4])
+      for (const i of [0, 1, 2]) {
         const slip = step(runMeta.frames[side + i].hold) + foot[i + 1] - foot[i];
         expect(Math.abs(slip)).toBeLessThanOrEqual(5);
       }
