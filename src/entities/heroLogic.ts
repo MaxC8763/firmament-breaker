@@ -83,6 +83,8 @@ export interface Attack {
   queuedJump: boolean;
   /** 裂空刃判定期間的速度（沿著面向，px/s）：判定開始時照落點算 */
   dashV?: number;
+  /** 突刺中按了 C：不碰到敵人的那個 tick 就停下 */
+  stop?: boolean;
   /** 空中出招、收招中落地：剩下的收招在地面繼續，顯示落地格 */
   landed: boolean;
   /** X 連段：和前方的敵人保持間距的位移紀錄 */
@@ -194,6 +196,8 @@ export interface HeroInput {
   blocked: { left: boolean; right: boolean };
   /** 從目前的位置往 dir 出裂空刃，實際能突進多遠（場景照牆與敵人算） */
   dashReach: (dir: 1 | -1) => number;
+  /** 主角的 hurtbox 碰著裂空刃不能停在牠身上的敵人 */
+  touching: () => boolean;
   /** 畫面內（鏡頭看得到）有不是待死亡的敵人：御劍術才能發動 */
   enemyInView: boolean;
   /** 御劍術的飛劍不在場上（飛回手上、或中止瞬間回到手上）：接劍顯示接住格 */
@@ -380,7 +384,7 @@ export function skipToRecovery(h: HeroLogic): void {
 /** 忘掉還沒用到的按鍵：預先輸入，和出招中記下來的下一招 */
 export function dropInputs(h: HeroLogic): void {
   h.buffer.length = 0;
-  if (h.attack) Object.assign(h.attack, { queued: false, queuedSkill: null, queuedJump: false });
+  if (h.attack) Object.assign(h.attack, { queued: false, queuedSkill: null, queuedJump: false, stop: false });
 }
 
 /** 被打：無敵中不受傷；否則扣血、打斷出招、硬直並往 dir 擊退，之後無敵；HP 歸零就死亡。回傳有沒有受傷 */
@@ -601,6 +605,7 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
   }
   // 接劍：第一次看到飛劍回到手上，從這個 tick 起顯示接住格
   if (a.move === 's_catch' && input.swordHome) a.homeAt ??= a.t;
+  if (a.move === 'c_dash') stopDash(h, a, input);
   const frame = moveFrame(h, a.move, a.t);
   const recovering = !frame || frame.phase === 'recovery';
   const inAir = a.air && !a.landed && !input.onGround;
@@ -663,6 +668,21 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
   if (frame) return attackOutput(h, input);
   endAttack(h, a, input);
   return null;
+}
+
+/**
+ * 突刺中按 C：跳到收招停下；碰著敵人就照樣突刺，穿過去才停。至少突刺 1 個 tick。
+ * 預備中按的不算，連點兩下才不會一出招就停
+ */
+function stopDash(h: HeroLogic, a: Attack, input: HeroInput) {
+  const g = h.moves['hero/c_dash'];
+  const start = phaseTicks(g, ['startup']);
+  const end = swingTicks(g);
+  if (a.t >= end) return;
+  const pressed = takeBuffered(h.buffer, 'dash', h.tick);
+  if (a.t <= start) return;
+  a.stop ||= pressed;
+  if (a.stop && !input.touching()) a.t = end;
 }
 
 /** 招式結束或收招被取消：回到空中、滑行或待機 */

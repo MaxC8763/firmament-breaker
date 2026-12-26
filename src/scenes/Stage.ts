@@ -553,6 +553,7 @@ export class Stage extends Phaser.Scene {
   private tick(frame: InputFrame) {
     const out = this.hero.step(frame, {
       dashReach: (dir) => this.dashReach(dir),
+      touching: () => this.dashFoes().some((e) => overlaps(this.heroHurtbox(), e.hurtbox())),
       enemyInView: this.enemiesInView().length > 0,
       swordHome: this.sword === null,
       swordReturning: this.sword?.s.returning === true,

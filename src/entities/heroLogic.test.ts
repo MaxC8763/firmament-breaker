@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { toWorld } from '../combat/hitbox';
+import { overlaps, toWorld, type Box } from '../combat/hitbox';
 import type { XFoe } from '../combat/resolveXMove';
 import slashMeta from '../../art/placeholder/hero/a_slash/meta.json';
 import runMeta from '../../art/placeholder/hero/run/meta.json';
@@ -10,7 +10,7 @@ import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup } from '../data/manifest';
 import { DASH, ENEMIES, GRAVITY, HERO, SFX_MIX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, X_SPACING, ticks } from '../data/tuning';
 import { frameOf, type Button } from '../input/input';
-import { activeFrame, casting, cutinProgress, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, phaseOf, runDirection, skipToRecovery, slideLean, swingSoundDue, tickHero, type HeroLogic, type HeroMoves } from './heroLogic';
+import { activeFrame, casting, cutinProgress, dropInputs, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, phaseOf, runDirection, skipToRecovery, slideLean, swingSoundDue, tickHero, type HeroLogic, type HeroMoves } from './heroLogic';
 
 // 和佔位圖同樣的格數；測試只依賴這份，不讀美術檔
 const group = (frames: ArtGroup['frames']): ArtGroup => ({ canvas: [768, 512], fps: 12, loop: false, frames });
@@ -147,6 +147,8 @@ class World {
   swordHome = false;
   /** 御劍術的飛劍不再攻擊、正在飛回手上 */
   swordReturning = false;
+  /** 裂空刃不能停在牠身上的範圍（世界座標的 hurtbox）；預設是空地 */
+  foe: Box | null = null;
   /** 會擋主角的敵人（X 出招時保持間距用）；預設是空地 */
   enemies: XFoe[] = [];
 
@@ -167,6 +169,7 @@ class World {
       vy: this.vy,
       blocked: this.blocked,
       dashReach,
+      touching: () => this.foe !== null && overlaps(toWorld(hitboxes.hurtbox, this.x, this.y, this.h.facing), this.foe),
       enemyInView: this.enemyInView,
       swordHome: this.swordHome,
       swordReturning: this.swordReturning,
@@ -1287,6 +1290,106 @@ describe('C 裂空刃', () => {
     const moves = trace(x, [], { [at]: ['attack'] });
     // 收招結束時預先輸入還沒過期才接 X1
     expect(moves.indexOf('x1')).toBe(C.startup + C.active + C.recovery - 1);
+  });
+});
+
+describe('突刺中按 C 停下', () => {
+  const PER_TICK = DASH.distance / C.active;
+  /** 出 C，做到突刺已經往前 n 個 tick */
+  const dashed = (n: number, w = new World()) => {
+    w.h.mp = 100;
+    w.step([], ['dash']);
+    while (w.h.attack!.t < C.startup + n - 1) w.step();
+    return w;
+  };
+
+  test('突刺的每個 tick 按 C：當下停住，收招照做，不會再出一次 C', () => {
+    for (let n = 1; n < C.active; n++) {
+      const w = dashed(n);
+      const from = w.x;
+      expect(from).toBeCloseTo(n * PER_TICK);
+      expect(w.step([], ['dash']).vx).toBe(0);
+      expect(phaseOf(w.h)).toBe('recovery');
+      for (let i = 1; i < C.recovery; i++) {
+        w.step();
+        expect(move(w)).toBe('c_dash');
+      }
+      w.step();
+      expect(w.h.state).toBe(HeroState.Idle);
+      idle(w, 15);
+      expect(w.h.attack).toBeNull();
+      expect(w.x).toBeCloseTo(from);
+      expect(w.h.mp).toBeLessThanOrEqual(100 - DASH.cost + 2);
+    }
+  });
+
+  test('預備中按 C 不算：照樣衝完全程', () => {
+    for (let at = 1; at <= C.startup; at++) {
+      const w = new World();
+      w.h.mp = 100;
+      w.step([], ['dash']);
+      for (let t = 1; w.h.attack; t++) w.step([], t === at ? ['dash'] : []);
+      expect(w.x).toBeCloseTo(DASH.distance);
+    }
+  });
+
+  test('按跳、必殺技、反方向都停不下突刺', () => {
+    for (const keys of [['jump'], ['superA'], ['superS'], ['superD'], ['left']] as Button[][]) {
+      const w = dashed(5);
+      w.step([], keys);
+      while (move(w) === 'c_dash') w.step();
+      expect(w.x).toBeCloseTo(DASH.distance);
+    }
+  });
+
+  test('碰著敵人時按 C：照原速、保持無敵穿過去，不碰到了才停', () => {
+    for (const { hurtbox } of [hitboxes.enemies.grunt, hitboxes.enemies.rabbit_chief, hitboxes.enemies.slime_king]) {
+      let early = 0;
+      for (let n = 1; n < C.active; n++) {
+        const w = new World();
+        w.foe = toWorld(hurtbox, 100 - hurtbox.x, 0, 1);
+        dashed(n, w);
+        w.step([], ['dash']);
+        while (phaseOf(w.h) === 'active') {
+          expect(hurtHero(w.h, 50, -1)).toBe(false);
+          expect(w.h.lastVx).toBeCloseTo(PER_TICK * TICK_HZ);
+          w.step();
+        }
+        // 走得完全程時落點由場景保證不碰到敵人；這裡只看提早停下的
+        if (w.x > DASH.distance - 1) continue;
+        early++;
+        expect(overlaps(toWorld(hitboxes.hurtbox, w.x, w.y, w.h.facing), w.foe)).toBe(false);
+      }
+      expect(early).toBeGreaterThan(C.active / 2);
+    }
+  });
+
+  test('空中按 C 停下：收招期間往下掉、不往前，同一次離地不能再出 C', () => {
+    const w = new World();
+    w.h.mp = 100;
+    w.step(['jump'], ['jump']);
+    for (let i = 0; i < 12; i++) w.step(['jump']);
+    dashed(5, w);
+    const { x, y } = w;
+    w.step([], ['dash']);
+    for (let i = 0; i < 5; i++) w.step();
+    expect(w.x).toBeCloseTo(x);
+    expect(w.y).toBeGreaterThan(y);
+    while (w.h.attack) w.step();
+    expect(w.h.state).toBe(HeroState.Air);
+    w.step([], ['dash']);
+    expect(w.h.attack).toBeNull();
+  });
+
+  test('還沒停下就清掉按鍵（打倒頭目時）：照樣衝完', () => {
+    const w = new World();
+    w.foe = toWorld(hitboxes.enemies.slime_king.hurtbox, 200, 0, 1);
+    dashed(8, w);
+    w.step([], ['dash']);
+    dropInputs(w.h);
+    w.foe = null;
+    while (w.h.attack) w.step();
+    expect(w.x).toBeCloseTo(DASH.distance);
   });
 });
 
