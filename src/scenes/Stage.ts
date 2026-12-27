@@ -13,8 +13,8 @@ import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, t
 import hitboxes from '../data/hitboxes.json';
 import { DIALOGUE, STAGE_TALK, type DialogueId } from '../data/dialogue';
 import type { Manifest } from '../data/manifest';
-import { DOOR, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, type Entry, type MapData, type StageData } from '../data/maps';
-import { CAMERA, DASH, ENEMIES, FOREST, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, WORLD_WIDTH, ticks, type EnemyKind, type ForestKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
+import { DOOR, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, widthOf, type Entry, type MapData, type StageData } from '../data/maps';
+import { CAMERA, DASH, ENEMIES, FOREST, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, ticks, type EnemyKind, type ForestKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
 import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/enemyLogic';
@@ -299,6 +299,10 @@ export class Stage extends Phaser.Scene {
     return STAGES[this.entry.stage].maps[this.entry.map];
   }
 
+  private get mapWidth() {
+    return widthOf(this.map);
+  }
+
   private get manifest(): Manifest {
     return this.cache.json.get('manifest');
   }
@@ -332,7 +336,7 @@ export class Stage extends Phaser.Scene {
     this.maxDeltaMs = MAX_DELTA_MS;
     this.dropY = null;
     this.hudShown = '';
-    this.bounds = { left: WALL, right: WORLD_WIDTH - WALL };
+    this.bounds = { left: WALL, right: this.mapWidth - WALL };
     this.fight = null;
     this.ko = null;
     this.finisher = null;
@@ -341,7 +345,7 @@ export class Stage extends Phaser.Scene {
   create() {
     const { map } = this;
     this.drawBackground(map);
-    this.physics.world.setBounds(WALL, 0, WORLD_WIDTH - WALL * 2, GROUND_Y, true, true, false, true);
+    this.physics.world.setBounds(WALL, 0, this.mapWidth - WALL * 2, GROUND_Y, true, true, false, true);
     // 物理不自己跟著幀跑：每個邏輯 tick 跑一步，邏輯讀到的永遠是上一步的結果（場景重來會重新連上，所以每次都關）
     this.physics.disableUpdate();
 
@@ -406,6 +410,7 @@ export class Stage extends Phaser.Scene {
     this.pauseHint = keyHint(this, 0, HUD.hpY, ['ENTER'], '操作說明').setScrollFactor(0).setDepth(900);
     this.pauseHint.setX(this.scale.width - HUD.x - this.pauseHint.getBounds().right);
     this.drawHud();
+    this.showHud(true);
     // A 的 cut-in：整張畫在場景自己的畫布上，貼著畫面底部、等比放大到畫面寬，蓋在 HUD 上面；面向左時整張左右鏡射，平常藏起來
     const layers = Object.fromEntries(CUTIN_PARTS.map((part) => [part, this.unpackFrame(`cutin/cutin_${part}`)])) as CutinLayers;
     const texture = this.textures.createCanvas(CUTIN_TEXTURE, CUTIN_SIZE.width, CUTIN_SIZE.height)!;
@@ -419,7 +424,7 @@ export class Stage extends Phaser.Scene {
     this.cutin = { texture, image, layers, shown: null, draws: 0, totalMs: 0, maxMs: 0 };
 
     // 鏡頭只水平跟隨
-    this.cameras.main.setBounds(0, 0, WORLD_WIDTH, this.scale.height);
+    this.cameras.main.setBounds(0, 0, this.mapWidth, this.scale.height);
     this.cameras.main.startFollow(this.hero, false, CAMERA.follow, 0);
 
     this.keys = this.input.keyboard!.addKeys(KEYS) as Record<Button, Phaser.Input.Keyboard.Key>;
@@ -492,7 +497,13 @@ export class Stage extends Phaser.Scene {
   }
 
   private showHud(on: boolean) {
-    for (const o of [this.hud, this.mpText, this.bossName, this.pauseHint, ...this.startHints]) o.setVisible(on);
+    for (const o of [this.pauseHint, ...this.startHints]) o.setVisible(on);
+    this.showBars(on && !this.map.town);
+  }
+
+  /** HP、MP 條與頭目的血條；城鎮裡不顯示 */
+  private showBars(on: boolean) {
+    for (const o of [this.hud, this.mpText, this.bossName]) o.setVisible(on);
   }
 
   update(_time: number, delta: number) {
@@ -511,10 +522,7 @@ export class Stage extends Phaser.Scene {
     if (this.complete) {
       if (!this.pressed.jump || this.restarting) return;
       if (!this.onRoute) this.leave(levelStart(this.entry.stage));
-      else {
-        this.restarting = true;
-        this.scene.start('WorldMap');
-      }
+      else this.toMap();
       return;
     }
     // 每幀只在這裡讀一次鍵盤；剛按下的鍵存到被 tick 讀到為止
@@ -620,13 +628,16 @@ export class Stage extends Phaser.Scene {
       e.destroy();
     }
     this.enemies = this.enemies.filter((e) => e.logic.state !== EnemyState.Gone);
-    // 站在開著的門前按 ↑：進下一張的入口；最後一張的門是關卡完成。打盹中按 ↑ 只會驚醒
+    // 站在開著的門前按 ↑：進下一張的入口；最後一張的門是關卡完成，城鎮的門回大地圖。打盹中按 ↑ 只會驚醒
     const hero = this.hero;
     const awake = ![HeroState.Dead, HeroState.Doze, HeroState.Wake].includes(hero.logic.state);
     if (frame.pressed.up && awake && hero.body.blocked.down && Math.abs(hero.x - DOOR.x) <= DOOR.w / 2 && this.isDoorOpen()) {
-      const next = nextEntry('door', this.entry, hero.logic);
-      if (next) this.leave(next);
-      else this.finish();
+      if (this.map.town) this.toMap();
+      else {
+        const next = nextEntry('door', this.entry, hero.logic);
+        if (next) this.leave(next);
+        else this.finish();
+      }
     }
     if (hero.logic.wantsRestart) this.gameOver();
     if (!this.ko && this.bossBeaten()) this.startKo();
@@ -710,8 +721,8 @@ export class Stage extends Phaser.Scene {
     const box = boss.hurtbox();
     const half = width / 2 / zoom;
     // 慢動作結束後要拉回去的地方：鏡頭跟著主角時的中心
-    const home = t > ticks(KO.slowMs) ? Clamp(this.hero.x, width / 2, WORLD_WIDTH - width / 2) : from;
-    const cx = Clamp(Linear(home, boss.x, focus), half, WORLD_WIDTH - half);
+    const home = t > ticks(KO.slowMs) ? Clamp(this.hero.x, width / 2, this.mapWidth - width / 2) : from;
+    const cx = Clamp(Linear(home, boss.x, focus), half, this.mapWidth - half);
     const x = focus === 1 ? Clamp(cx + push.x / zoom, box.right - half, box.left + half) : cx + push.x / zoom;
     const room = Math.min(height / 2, (height / 2 + shake) / zoom);
     const cy = Clamp(Linear(height / 2, (box.top + box.bottom) / 2, focus), room, height - room);
@@ -767,7 +778,7 @@ export class Stage extends Phaser.Scene {
       const { logic } = fight.boss;
       if (isForest(logic.kind)) logic.cool = openingCool(logic.kind);
       playMusic(this, arena.music);
-      this.bounds = { left: arena.left + WALL, right: WORLD_WIDTH - WALL };
+      this.bounds = { left: arena.left + WALL, right: this.mapWidth - WALL };
       const rect = (left: number, right: number) => new Phaser.Geom.Rectangle(left, 0, right - left, GROUND_Y);
       const inside = rect(this.bounds.left, this.bounds.right);
       const outside = rect(WALL, arena.left);
@@ -779,7 +790,7 @@ export class Stage extends Phaser.Scene {
   private endFight() {
     const fight = this.fight!;
     if (fight.state === 'on') {
-      this.bounds = { left: WALL, right: WORLD_WIDTH - WALL };
+      this.bounds = { left: WALL, right: this.mapWidth - WALL };
       for (const { body } of [this.hero, ...this.enemies]) body.setBoundsRectangle();
       this.cameras.main.startFollow(this.hero, false, CAMERA.follow, 0);
       playMusic(this, this.stageMusic);
@@ -819,6 +830,12 @@ export class Stage extends Phaser.Scene {
   private leave(entry: Entry) {
     this.restarting = true;
     this.scene.restart(entry);
+  }
+
+  /** 回大地圖；這一幀剩下的 tick 不再跑 */
+  private toMap() {
+    this.restarting = true;
+    this.scene.start('WorldMap');
   }
 
   /** 死亡動畫播完：關卡停住，疊上遊戲結束的視窗；這一幀剩下的 tick 不再跑，也不能暫停 */
@@ -1355,7 +1372,7 @@ export class Stage extends Phaser.Scene {
     const { width, height } = this.scale;
     const { far, farTint, mid, midTint, ground, painted, props = 'forest_props' } = map.theme;
     // 捲動係數 f 的圖層要涵蓋的寬度：畫面寬，加上鏡頭捲到底時這一層跟著移動的距離
-    const span = (f: number) => width + (WORLD_WIDTH - width) * f;
+    const span = (f: number) => width + (this.mapWidth - width) * f;
     const imageHeight = (key: string) => this.textures.get(key).getSourceImage().height;
     const back = this.add.tileSprite(0, 0, span(0.5), GROUND_Y, far).setOrigin(0).setScrollFactor(0.5).setTileScale(painted ? GROUND_Y / imageHeight(far) : BACKDROP.farScale);
     if (farTint !== undefined) back.setTint(farTint);
@@ -1368,7 +1385,7 @@ export class Stage extends Phaser.Scene {
       for (const p of map.props ?? []) this.add.image(p.x, GROUND_Y, props, p.kind).setOrigin(0.5, propBase / 512).setScale(propScale);
       const above = tuft * groundScale;
       this.add
-        .tileSprite(0, GROUND_Y - above, WORLD_WIDTH, height - GROUND_Y + above, `${ground}_ground`)
+        .tileSprite(0, GROUND_Y - above, this.mapWidth, height - GROUND_Y + above, `${ground}_ground`)
         .setOrigin(0)
         .setTileScale(groundScale)
         .setTilePosition(0, groundSurface - tuft);
@@ -1377,8 +1394,8 @@ export class Stage extends Phaser.Scene {
     }
 
     const top = imageHeight(`ground_top_${ground}`) * BACKDROP.groundScale;
-    this.add.tileSprite(0, GROUND_Y, WORLD_WIDTH, top, `ground_top_${ground}`).setOrigin(0).setTileScale(BACKDROP.groundScale);
-    this.add.tileSprite(0, GROUND_Y + top, WORLD_WIDTH, height - GROUND_Y - top, `ground_fill_${ground}`).setOrigin(0).setTileScale(BACKDROP.groundScale);
+    this.add.tileSprite(0, GROUND_Y, this.mapWidth, top, `ground_top_${ground}`).setOrigin(0).setTileScale(BACKDROP.groundScale);
+    this.add.tileSprite(0, GROUND_Y + top, this.mapWidth, height - GROUND_Y - top, `ground_fill_${ground}`).setOrigin(0).setTileScale(BACKDROP.groundScale);
     for (const p of map.platforms) {
       this.add.tileSprite(p.x, p.top, p.w, PLATFORM_THICKNESS, `platform_${ground}`).setOrigin(0).setTileScale(PLATFORM_THICKNESS / BACKDROP.platformBoard);
     }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { DOOR, doorOpen, FIRST_STAGE, levelStart, MAPS, nextEntry, STAGES, type MapData } from './maps';
-import { ENEMIES, GROUND_Y, HERO } from './tuning';
+import { DOOR, doorOpen, FIRST_STAGE, levelStart, MAPS, nextEntry, STAGES, widthOf, type MapData } from './maps';
+import { ENEMIES, GROUND_Y, HERO, WORLD_WIDTH } from './tuning';
 
 describe('關卡流程', () => {
   test('敵人全部 HP 歸零才開門', () => {
@@ -145,6 +145,22 @@ describe('地圖資料', () => {
     for (const { props = [] } of Object.values(STAGES).flatMap((s) => s.maps)) {
       for (const p of props) expect(p.x).toBeLessThan(DOOR.x - DOOR.w);
     }
+  });
+
+  test('薩爾吉亞：一張 3840 寬的平地，沒有敵人與道具，有自己的音樂', () => {
+    const { name, region, music, maps } = STAGES.salgia;
+    expect({ name, region, music }).toEqual({ name: '薩爾吉亞', region: 'salgia', music: 'rabbit_revel' });
+    expect(maps).toHaveLength(1);
+    expect(maps[0]).toMatchObject({ town: true, platforms: [], enemies: [], items: [] });
+    expect(widthOf(maps[0])).toBe(3840);
+  });
+
+  test('戰鬥的關卡都是 3840 寬，也不是城鎮', () => {
+    for (const stage of ['forest-1', 'forest-2', 'forest-3', 'test'] as const)
+      for (const map of STAGES[stage].maps as MapData[]) {
+        expect(widthOf(map)).toBe(WORLD_WIDTH);
+        expect(map.town).toBeUndefined();
+      }
   });
 
   test('正式站從邂逅之森開始', () => {

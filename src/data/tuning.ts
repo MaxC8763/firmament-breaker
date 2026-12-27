@@ -4,7 +4,7 @@ import type { BossNature } from '../combat/ko';
 
 /** 地平線的 y：主角腳底踩在這條線上 */
 export const GROUND_Y = 900;
-/** 地圖寬：兩個畫面，兩端是牆 */
+/** 一般的地圖寬：兩個畫面，兩端是牆 */
 export const WORLD_WIDTH = 3840;
 
 /** 戰鬥邏輯固定每秒 60 個 tick */
@@ -192,7 +192,7 @@ export const SLASH = {
 export const SOUND = { hitGapMs: 80, windFadeMs: 150 };
 
 /** 每首音樂（assets/music/ 的檔名）的音量（0～1）：原檔的響度不同，調到聽起來差不多大聲 */
-export const MUSIC_GAIN = { gemlight: 0.7, berry_trail: 0.55, sunbeam_dash: 0.6, horn_rush: 0.6, distorted_life: 0.34, obsidian_pulse: 0.42 };
+export const MUSIC_GAIN = { gemlight: 0.7, berry_trail: 0.55, sunbeam_dash: 0.6, horn_rush: 0.6, distorted_life: 0.34, obsidian_pulse: 0.42, rabbit_revel: 0.54 };
 /** 音樂，整首循環 */
 export type Music = keyof typeof MUSIC_GAIN;
 export const MUSIC = Object.keys(MUSIC_GAIN) as Music[];

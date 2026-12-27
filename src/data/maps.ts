@@ -28,6 +28,10 @@ export interface Theme {
 export const PROPS = ['bush', 'bush_small', 'sign', 'log', 'rocks', 'fern'] as const;
 
 export interface MapData {
+  /** 地圖寬；沒給就是 WORLD_WIDTH */
+  width?: number;
+  /** 城鎮：不顯示 HP、MP，門一直開著、直接回大地圖 */
+  town?: true;
   platforms: Platform[];
   /**
    * 敵人的腳底 x；平常只走地面，給了 y（平台的上緣）就站在那個平台上、不離開。mimic＝換成異空擬體。
@@ -42,6 +46,8 @@ export interface MapData {
   /** 地面上的擺設：只是畫面，在角色後面 */
   props?: { kind: (typeof PROPS)[number]; x: number }[];
 }
+
+export const widthOf = (map: MapData) => map.width ?? WORLD_WIDTH;
 
 /** 平台的厚度：畫出來的樣子，也是 ↓＋Z 往下穿時要掉過的距離 */
 export const PLATFORM_THICKNESS = 24;
@@ -331,8 +337,11 @@ const FOREST_3: MapData[] = [
   },
 ];
 
+/** 薩爾吉亞：城鎮 */
+const SALGIA: MapData[] = [{ town: true, platforms: [], enemies: [], items: [], theme: FOREST_THEME }];
+
 /** 有關卡的地區 */
-export type RegionId = 'forest';
+export type RegionId = 'forest' | 'salgia';
 
 /** 一關：顯示的名稱、音樂（沒有就是安靜的）與照順序走的小地圖 */
 export interface StageData {
@@ -348,6 +357,7 @@ export const STAGES = {
   'forest-1': { name: '邂逅之森 第一關', region: 'forest', music: 'sunbeam_dash', maps: FOREST_1 },
   'forest-2': { name: '邂逅之森 第二關', region: 'forest', music: 'sunbeam_dash', maps: FOREST_2 },
   'forest-3': { name: '邂逅之森 第三關', region: 'forest', music: 'obsidian_pulse', maps: FOREST_3 },
+  salgia: { name: '薩爾吉亞', region: 'salgia', music: 'rabbit_revel', maps: SALGIA },
   test: { name: '測試關', maps: MAPS },
 } satisfies Record<string, StageData>;
 export type StageId = keyof typeof STAGES;
