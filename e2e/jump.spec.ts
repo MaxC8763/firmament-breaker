@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { DEMO, DEMO_KEYS } from '../src/data/demo';
 import { DIALOGUE } from '../src/data/dialogue';
 import { STAGES } from '../src/data/maps';
 import { JUMP_NPCS, SALGIA_NPCS } from '../src/data/npcs';
@@ -112,7 +113,10 @@ test('從鎮上進挑戰、摘野莓、回鎮上拿派：記進存檔，可以�
   await until(page, 's.dialogue === null');
   expect((await state(page)).stage).toBe('salgia');
   await askBoy(page, boy.talks[1].lines[0].text, 0);
-  await until(page, inJump);
+  // 第一次進來：少年先說話；Esc 跳過整段，直接在入口開始
+  await until(page, `s.dialogue?.text === '${DIALOGUE.jumpAsk[0].text}'`);
+  await page.keyboard.press('Escape');
+  await until(page, `${inJump} && !s.fading && s.dialogue === null && s.hero.x === 240`);
   const { goal } = STAGES['salgia-jump'].maps[0];
   await game(page, `placeHero(${goal!.x - 150}, ${goal!.y})`);
   await until(page, `s.hero.y === ${goal!.y} && s.hero.state === 'Idle'`);
@@ -131,9 +135,12 @@ test('從鎮上進挑戰、摘野莓、回鎮上拿派：記進存檔，可以�
   }
   await until(page, "s.food === 'pie' && s.dialogue === null && s.tick > 5");
   expect((await state(page)).hero.x).toBe(boy.x - 70);
-  // 再去一次
+  // 再去一次：只問要不要看示範，直接開始
   await askBoy(page, boy.talks[1].lines[0].text, 0);
-  await until(page, inJump);
+  await until(page, `s.dialogue?.text === '${DIALOGUE.jumpAgain[0].text}'`);
+  expect((await state(page)).dialogue.choices).toEqual(['開始', '再看一次示範']);
+  await page.keyboard.press('z');
+  await until(page, `${inJump} && s.dialogue === null`);
   // 找少年：再試一下就留著，回鎮上就回到他旁邊；帶著的派還在
   const [guide] = JUMP_NPCS;
   for (const down of [1, 0]) {
@@ -145,3 +152,72 @@ test('從鎮上進挑戰、摘野莓、回鎮上拿派：記進存檔，可以�
   }
   expect(await state(page)).toMatchObject({ food: 'pie', hero: { x: boy.x - 70 }, dialogue: null });
 });
+
+/** 進挑戰看示範：從 ?stage=salgia 找少年 */
+async function meet(page: Page, first: string) {
+  await ready(page, '?stage=salgia');
+  await askBoy(page, first, 0);
+  await until(page, "s.stage === 'salgia-jump' && s.dialogue !== null && !s.fading");
+}
+
+test('示範：小悠照頭上的按鍵跳到第 2 個平台，玩家的按鍵沒有作用；說完話回到入口，藥水都在；之後可以再看一次', async ({ page }) => {
+  await meet(page, boy.talks[0].lines[0].text);
+  await shoot(page, { path: shotPath('demo-ask') });
+  const [first, second] = platforms;
+  expect((await state(page)).hero.x).toBe(DEMO.x);
+  // 定格在二段跳、第一下 X、落地三個時候拍；一幀只跑一個 tick，才停得在那一格
+  await game(page, 'oneTickPerFrame(true)');
+  await watch(page, `
+    if (!s.demo) return;
+    const on = s.demo.lit.map((l, i) => (l ? i : '')).join('');
+    if (on && !(r.lit ??= []).includes(on)) r.lit.push(on);
+    r.stop ??= [${DEMO_KEYS[3].at + 6}, ${DEMO_KEYS[4].at + 8}, 160];
+    if (s.demo.t >= r.stop[0]) { r.stop.shift(); r.held = (r.held ?? 0) + 1; window.__game.pause(); }
+  `);
+  await pressOnce(page, 'z', "s.dialogue?.name === '小悠'");
+  await page.keyboard.press('z');
+  await page.keyboard.down('ArrowLeft');
+  for (const n of [1, 2, 3]) {
+    await untilRec(page, `r.held === ${n}`);
+    await shoot(page, { path: shotPath(`demo-${n}`) });
+    await resumeGame(page);
+  }
+  await until(page, `s.dialogue?.text === '${DIALOGUE.jumpPraise[0].text}'`);
+  await page.keyboard.up('ArrowLeft');
+  expect((await rec(page)).lit).toEqual(['0', '1', '12', '13', '14', '15', '16', '6']);
+  const { hero } = await state(page);
+  expect(hero.y).toBe(second.top);
+  expect(hero.x).toBeGreaterThan(second.x);
+  expect(first.top).toBeGreaterThan(second.top);
+  for (const { text } of DIALOGUE.jumpPraise) {
+    await until(page, `s.dialogue?.text === '${text}'`);
+    await page.keyboard.press('z');
+  }
+  const start = "s.stage === 'salgia-jump' && s.dialogue === null && s.demo === null && !s.fading && s.tick > 5 && s.hero.x === 240";
+  await until(page, start);
+  const s = await state(page);
+  expect(s.items).toHaveLength(14);
+  expect(s.hero).toMatchObject({ hp: 1000, y: 900, state: 'Idle' });
+  expect(s.hero.mp).toBeLessThan(5);
+  // 再進來一次，選「再看一次示範」；示範中按 Esc 直接開始
+  await meet2(page);
+  await until(page, 's.demo && s.demo.t > 20');
+  await page.keyboard.press('Escape');
+  await until(page, start);
+  await page.keyboard.down('ArrowRight');
+  await until(page, 's.hero.x > 260');
+  await page.keyboard.up('ArrowRight');
+});
+
+/** 不重新整理，回鎮上再進來一次，選「再看一次示範」 */
+async function meet2(page: Page) {
+  const [guide] = JUMP_NPCS;
+  await game(page, `placeHero(${guide.x - 60})`);
+  await until(page, `s.hero.x === ${guide.x - 60} && s.hero.state === 'Idle'`);
+  await pressOnce(page, 'ArrowUp', `s.dialogue?.text === '${guide.talks[0].lines[0].text}'`);
+  await choose(page, 0);
+  await until(page, inTown);
+  await askBoy(page, boy.talks[1].lines[0].text, 0);
+  await until(page, `s.dialogue?.text === '${DIALOGUE.jumpAgain[0].text}'`);
+  await choose(page, 1);
+}

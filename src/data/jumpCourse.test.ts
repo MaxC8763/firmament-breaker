@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { newHero, tickHero, type HeroMoves } from '../entities/heroLogic';
-import { frameOf, type Button } from '../input/input';
+import { HeroState, newHero, tickHero, type HeroMoves } from '../entities/heroLogic';
+import { frameOf, type Button, type InputFrame } from '../input/input';
+import { DEMO, DEMO_KEYS, demoFrame, litCaps } from './demo';
 import hitboxes from './hitboxes.json';
 import type { ArtGroup } from './manifest';
 import { STAGES, widthOf } from './maps';
@@ -30,8 +31,12 @@ class Sim {
   }
 
   step(held: Button[], pressed: Button[] = []) {
+    this.play(frameOf(held, pressed));
+  }
+
+  play(frame: InputFrame) {
     const out = tickHero(this.logic, {
-      frame: frameOf(held, pressed),
+      frame,
       onGround: this.ground,
       onPlatform: this.ground && this.y < GROUND_Y,
       vy: this.vy,
@@ -165,5 +170,35 @@ describe('跳躍挑戰的平台', () => {
       expect(some(jumps, (jump) => some(later, (dash) => reach(4, off, { jump, dash })))).toBe(false);
     }
     expect(some(range(30, 60, 6), (jump) => some(range(40, 100, 6), (attack) => some(range(80, 160, 6), (dash) => reach(4, 0, { jump, attack, dash }))))).toBe(true);
+  });
+});
+
+describe('示範', () => {
+  test('照按鍵清單重播：二段跳、三段斬，落在第二個平台上站好，離兩端都還有距離', () => {
+    const s = new Sim(DEMO.x);
+    expect(s.y).toBe(platforms[0].top);
+    const moves: string[] = [];
+    let doubleJumped = false;
+    for (let t = -DEMO.wait; t < DEMO.end; t++) {
+      s.play(demoFrame(t));
+      const move = s.logic.attack?.move;
+      if (move && moves.at(-1) !== move) moves.push(move);
+      doubleJumped ||= s.logic.doubleJumped;
+    }
+    expect([moves, doubleJumped]).toEqual([['x1', 'x2', 'x3'], true]);
+    expect([s.y, s.ground, s.logic.state]).toEqual([platforms[1].top, true, HeroState.Idle]);
+    expect(s.x).toBeGreaterThan(platforms[1].x + 60);
+    expect(s.x).toBeLessThan(platforms[1].x + platforms[1].w - 60);
+  });
+
+  test('鍵帽是 → → Z Z X X X，照順序按下，按著哪個就亮哪個', () => {
+    expect(DEMO_KEYS.map((k) => k.cap)).toEqual(['→', '→', 'Z', 'Z', 'X', 'X', 'X']);
+    const at = DEMO_KEYS.map((k) => k.at);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    for (const [i, k] of DEMO_KEYS.entries()) {
+      expect(litCaps(k.at)[i]).toBe(true);
+      expect(litCaps(k.at - 1)[i]).toBe(false);
+      expect(litCaps(k.until)[i]).toBe(false);
+    }
   });
 });

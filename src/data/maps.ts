@@ -423,6 +423,8 @@ export interface Entry {
   x?: number;
   /** 摘了野莓回來：少年把派給小悠 */
   pie?: true;
+  /** 進跳躍挑戰：talk＝少年先說話（第一次接著示範），demo＝直接示範 */
+  intro?: 'talk' | 'demo';
 }
 
 /** 關卡開頭：那一關的第 1 張、HP 全滿、MP 0 */

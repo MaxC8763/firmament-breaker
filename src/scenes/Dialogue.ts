@@ -14,7 +14,8 @@ const FILL = 0x1c1633;
 
 export interface DialogueData extends Talk {
   /** 最後一句按完、或整段跳過；有選項的，pick＝選了第幾項 */
-  done: (pick: number) => void;
+  /** pick＝選了第幾項，skipped＝按 Esc 跳過的 */
+  done: (pick: number, skipped: boolean) => void;
 }
 
 // 對話：疊在關卡上面，立繪加對話框。關卡自己停住（不是暫停場景，音樂才會照播），Esc 與 Enter 由關卡收到之後叫 skip、next
@@ -115,11 +116,11 @@ export class Dialogue extends Phaser.Scene {
 
   /** 跳過整段；有選項的等於選最後一項 */
   skip() {
-    this.close(this.choices ? this.choices.length - 1 : 0);
+    this.close(this.choices ? this.choices.length - 1 : 0, true);
   }
 
-  private close(pick: number) {
+  private close(pick: number, skipped = false) {
     this.scene.stop();
-    this.done(pick);
+    this.done(pick, skipped);
   }
 }

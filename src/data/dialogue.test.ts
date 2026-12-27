@@ -12,6 +12,9 @@ describe('對話', () => {
       ['king', 3],
       ['forestEnd', 4],
       ['salgia', 7],
+      ['jumpAsk', 2],
+      ['jumpPraise', 4],
+      ['jumpAgain', 1],
       ['berries', 1],
       ['pie', 2],
     ]);

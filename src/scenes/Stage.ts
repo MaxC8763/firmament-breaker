@@ -13,6 +13,7 @@ import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, t
 import hitboxes from '../data/hitboxes.json';
 import { DIALOGUE, STAGE_TALK, type DialogueId, type Talk } from '../data/dialogue';
 import type { Manifest } from '../data/manifest';
+import { DEMO, DEMO_KEYS, demoFrame, litCaps } from '../data/demo';
 import { FOOD_KEY, take, type Food } from '../data/food';
 import { newItem, tickItem, type ItemState } from '../data/items';
 import { DOOR, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, widthOf, type Entry, type MapData, type StageData } from '../data/maps';
@@ -30,7 +31,7 @@ import { noButtons, snapFrame, TICK_MS, type Button, type InputFrame } from '../
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
-import { keyHint } from './keyHint';
+import { keyHint, lightCaps } from './keyHint';
 import { FADE_MS, fadeOut } from './Title';
 
 const HITBOXES = hitboxes as unknown as HitboxData;
@@ -263,6 +264,8 @@ export class Stage extends Phaser.Scene {
   maxDeltaMs: number;
   /** ↓＋Z 往下穿時腳底的 y：腳底掉過平台的厚度之前，上緣在這個高度的平台都不擋 */
   private dropY: number | null;
+  /** 跳躍挑戰的示範：t＝第幾個 tick，row＝頭上的鍵帽，skip＝右上角的「ESC 跳過」；沒在示範是 null */
+  demo: { t: number; row: Phaser.GameObjects.Container; skip: Phaser.GameObjects.Container; then: () => void } | null;
   /** 終點的野莓上面的「↑」 */
   goalHint: Phaser.GameObjects.Text | null;
   private door: Phaser.GameObjects.Image;
@@ -352,6 +355,7 @@ export class Stage extends Phaser.Scene {
     this.fight = null;
     this.ko = null;
     this.finisher = null;
+    this.demo = null;
   }
 
   create() {
@@ -399,6 +403,9 @@ export class Stage extends Phaser.Scene {
     this.hero = new Hero(this, manifest);
     if (this.entry.boss) this.hero.setX(map.arena!.start - 100);
     if (this.entry.x !== undefined) this.hero.setX(this.entry.x);
+    const asked = played.has('jumpAsk') || cleared().includes(this.entry.stage);
+    const demo = this.entry.intro === 'demo' || (this.entry.intro === 'talk' && !asked);
+    if (demo) this.hero.body.reset(DEMO.x, map.platforms[0].top);
     playMusic(this, this.stageMusic);
     this.hero.logic.hp = this.entry.hp;
     this.hero.logic.mp = this.entry.mp;
@@ -423,9 +430,7 @@ export class Stage extends Phaser.Scene {
       .setOrigin(0.5, 0)
       .setScrollFactor(0)
       .setDepth(900);
-    // 離右邊和 HP 條離左邊一樣遠：字寬每台電腦不同，先畫再靠右
-    this.pauseHint = keyHint(this, 0, HUD.hpY, ['ENTER'], '操作說明').setScrollFactor(0).setDepth(900);
-    this.pauseHint.setX(this.scale.width - HUD.x - this.pauseHint.getBounds().right);
+    this.pauseHint = this.cornerHint('ENTER', '操作說明');
     this.drawHud();
     this.showHud(true);
     // A 的 cut-in：整張畫在場景自己的畫布上，貼著畫面底部、等比放大到畫面寬，蓋在 HUD 上面；面向左時整張左右鏡射，平常藏起來
@@ -439,7 +444,7 @@ export class Stage extends Phaser.Scene {
       .setDepth(960)
       .setVisible(false);
     this.cutin = { texture, image, layers, shown: null, draws: 0, totalMs: 0, maxMs: 0 };
-    for (const o of [this.hud, this.mpText, this.bossName, this.pauseHint, image]) this.pin(o);
+    for (const o of [this.hud, this.mpText, this.bossName, image]) this.pin(o);
 
     // 鏡頭只水平跟隨；縮小的時候，多看到的都在上面
     const { top } = this.view;
@@ -457,6 +462,8 @@ export class Stage extends Phaser.Scene {
       onKey(this, code, () => {
         if (this.talking) return inDialogue(this.scene.get('Dialogue') as Dialogue);
         if (this.complete || this.restarting) return;
+        // 示範中不能暫停，只能用 Esc 跳過
+        if (this.demo) return code === Phaser.Input.Keyboard.KeyCodes.ESC ? this.startCourse() : undefined;
         this.scene.launch('Pause');
         this.scene.pause();
       });
@@ -487,6 +494,8 @@ export class Stage extends Phaser.Scene {
     this.drawDoor(this.isDoorOpen());
     // 城鎮沒有過關：第一次進城的對話播完就算來過
     if (this.entry.pie) this.say({ lines: DIALOGUE.pie }, () => this.takeFood('pie'));
+    else if (demo) this.introduce(this.entry.intro === 'talk');
+    else if (this.entry.intro) this.askAgain();
     else if (this.entry.map === 0) this.talk('enter', () => map.town && saveClear(this.entry.stage));
 
     if (import.meta.env.DEV) installDevTools(this, manifest);
@@ -507,25 +516,25 @@ export class Stage extends Phaser.Scene {
   }
 
   /**
-   * 播一段對話，關掉之後做 then（有選項的，pick＝選了第幾項）。
+   * 播一段對話，關掉之後做 then（有選項的，pick＝選了第幾項；skipped＝按 Esc 跳過的）。
    * 不用 scene.pause()：那會連音樂一起停。風聲與 HUD 在對話中收起來
    */
-  say(talk: Talk, then: (pick: number) => void = () => {}) {
+  say(talk: Talk, then: (pick: number, skipped: boolean) => void = () => {}) {
     const winds = STAGE_SOUNDS.flatMap((key) => this.sound.getAll(key)).filter((s) => !s.pendingRemove);
     winds.forEach((s) => s.pause());
     this.showHud(false);
-    let pick = 0;
+    let result: [number, boolean] = [0, false];
     const talking = {
       over: false,
       then: () => {
         winds.forEach((s) => s.pendingRemove || s.resume());
         this.showHud(true);
-        then(pick);
+        then(...result);
       },
     };
     this.talking = talking;
-    const done = (n: number) => {
-      pick = n;
+    const done = (...r: typeof result) => {
+      result = r;
       talking.over = true;
     };
     this.scene.launch('Dialogue', { ...talk, done } satisfies DialogueData);
@@ -544,7 +553,7 @@ export class Stage extends Phaser.Scene {
     this.say(talk, (pick) => {
       if (!talk.choices || pick !== 0) return;
       if (job === 'food') this.takeFood('skewer');
-      if (job === 'jump') this.fadeTo(levelStart('salgia-jump'));
+      if (job === 'jump') this.fadeTo({ ...levelStart('salgia-jump'), intro: 'talk' });
       if (job === 'back') this.fadeTo(this.backInTown);
     });
   }
@@ -561,6 +570,46 @@ export class Stage extends Phaser.Scene {
     this.sfx('pickup');
     if (!this.registry.get(PRACTICE_KEY)) saveClear(this.entry.stage);
     this.say({ lines: DIALOGUE.berries }, () => this.fadeTo({ ...this.backInTown, pie: true }));
+  }
+
+  /** 第一次進跳躍挑戰：少年先說話，小悠示範，再說話；talk＝false 是只看示範。任何時候按 Esc 都直接開始 */
+  private introduce(talk: boolean) {
+    if (!talk) return this.startDemo(() => this.startCourse());
+    played.add('jumpAsk');
+    this.say({ lines: DIALOGUE.jumpAsk }, (_, skipped) => {
+      if (skipped) this.startCourse();
+      else this.startDemo(() => this.say({ lines: DIALOGUE.jumpPraise }, () => this.startCourse()));
+    });
+  }
+
+  /** 之後再進來：直接開始，或再看一次示範 */
+  private askAgain() {
+    this.say({ lines: DIALOGUE.jumpAgain, choices: ['開始', '再看一次示範'] }, (pick, skipped) => {
+      if (pick === 1 && !skipped) this.fadeTo({ ...this.entry, intro: 'demo' });
+    });
+  }
+
+  /** 從入口開始：重開這張圖，示範時吃掉的藥水都回來 */
+  private startCourse() {
+    this.fadeTo(levelStart(this.entry.stage));
+  }
+
+  /** 示範：接下來的 tick 用按鍵清單代替鍵盤，演完做 then */
+  private startDemo(then: () => void) {
+    this.pauseHint.setVisible(false);
+    const row = keyHint(this, 0, 0, DEMO_KEYS.map((k) => k.cap), '').setScale(1 / this.zoom);
+    this.demo = { t: -DEMO.wait, row, skip: this.cornerHint('ESC', '跳過'), then };
+  }
+
+  /** 示範的一個 tick：頭上的鍵帽跟著主角走，按著的亮起來 */
+  private tickDemo(demo: NonNullable<Stage['demo']>) {
+    this.tick(demoFrame(demo.t));
+    lightCaps(demo.row, litCaps(demo.t));
+    if (++demo.t < DEMO.end) return;
+    demo.row.destroy();
+    demo.skip.destroy();
+    this.demo = null;
+    demo.then();
   }
 
   /** 淡出，再用 entry 重開關卡場景、淡入；淡出中關卡停住 */
@@ -627,6 +676,11 @@ export class Stage extends Phaser.Scene {
         this.hitstop--;
         continue;
       }
+      if (this.demo) {
+        this.pressed = noButtons();
+        this.tickDemo(this.demo);
+        continue;
+      }
       const frame: InputFrame = { held: { ...held }, pressed: this.pressed };
       // 剛按就放開的鍵，這個 tick 也算按著
       for (const b of Object.keys(KEYS) as Button[]) frame.held[b] ||= this.pressed[b];
@@ -634,6 +688,7 @@ export class Stage extends Phaser.Scene {
       this.tick(frame);
     }
     this.hero.show();
+    if (this.demo) this.demo.row.setPosition(this.hero.x - this.demo.row.getBounds().width / 2, this.hero.y - 380);
     for (const e of this.enemies) e.show();
     // 靜止中敵方彈丸的動畫也停住
     for (const b of this.bullets) {
@@ -1481,6 +1536,14 @@ export class Stage extends Phaser.Scene {
   private get view() {
     const { width, height } = this.scale;
     return { width: width / this.zoom, top: height - height / this.zoom };
+  }
+
+  /** 右上角的按鍵提示：離右邊和 HP 條離左邊一樣遠。字寬每台電腦不同，先畫再靠右 */
+  private cornerHint(key: string, text: string) {
+    const hint = keyHint(this, 0, HUD.hpY, [key], text).setScrollFactor(0).setDepth(900);
+    hint.setX(this.scale.width - HUD.x - hint.getBounds().right);
+    this.pin(hint);
+    return hint;
   }
 
   /** 不跟鏡頭捲動的東西照畫面座標擺好之後呼叫：鏡頭以畫面中心縮小，這裡放大回來、從中心推開，畫面上的位置與大小不變 */
