@@ -496,7 +496,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
           angle: e.angle,
         })),
         npcs: scene.npcs.map((n) => ({ name: n.who.name, x: n.x, facing: n.flipX ? -1 : 1, hint: n.hint.visible })),
-        items: scene.items.map((i) => ({ kind: i.kind, x: i.sprite.x, y: i.sprite.y })),
+        items: scene.items.filter((i) => i.state.gone === 0).map((i) => ({ kind: i.kind, x: i.sprite.x, y: i.sprite.y })),
         mpFromHits,
         splashes: playing('enemies/poison_slime/splash').map(({ x, y }) => ({ x, y })),
         melts: playing(MELT.group).map(({ x, y, frame, scale }) => ({ x, y, frame: frame.name, scale })),

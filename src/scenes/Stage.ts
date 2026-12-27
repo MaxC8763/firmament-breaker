@@ -14,6 +14,7 @@ import hitboxes from '../data/hitboxes.json';
 import { DIALOGUE, STAGE_TALK, type DialogueId, type Talk } from '../data/dialogue';
 import type { Manifest } from '../data/manifest';
 import { FOOD_KEY, take, type Food } from '../data/food';
+import { newItem, tickItem, type ItemState } from '../data/items';
 import { DOOR, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, widthOf, type Entry, type MapData, type StageData } from '../data/maps';
 import { talkOf } from '../data/npcs';
 import { CAMERA, DASH, ENEMIES, FOREST, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, ticks, type EnemyKind, type ForestKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
@@ -222,8 +223,8 @@ export class Stage extends Phaser.Scene {
   private spawnKinds: ForestKind[];
   /** 開場之後加進來幾隻敵人：編號用 */
   private added: number;
-  /** 地圖上還沒被吃掉的道具 */
-  items: { kind: 'hp' | 'mp'; sprite: Phaser.GameObjects.Sprite }[];
+  /** 地圖上的道具；吃掉的藏起來，會再生的時間到了再出現 */
+  items: { kind: 'hp' | 'mp'; sprite: Phaser.GameObjects.Sprite; state: ItemState }[];
   waves: Wave[];
   /** 這一局生成過幾道劍氣 */
   wavesSpawned: number;
@@ -374,7 +375,7 @@ export class Stage extends Phaser.Scene {
       const g = manifest.groups[`items/${kind}`];
       const [cw, ch] = g.canvas;
       const [px, py] = g.pivot ?? [cw / 2, ch];
-      return { kind, sprite: this.add.sprite(x, y, 'art', `items/${kind}/${g.frames?.[0]?.file}`).setOrigin(px / cw, py / ch) };
+      return { kind, state: newItem(), sprite: this.add.sprite(x, y, 'art', `items/${kind}/${g.frames?.[0]?.file}`).setOrigin(px / cw, py / ch) };
     });
     const isBoss = (kind: EnemyKind) => 'boss' in ENEMIES[kind];
     this.enemies = map.enemies.filter((e) => !this.entry.boss || isBoss(e.kind)).map((e, i) => {
@@ -950,12 +951,15 @@ export class Stage extends Phaser.Scene {
   /** 主角的 hurtbox 碰到道具就吃掉：平台上的道具從底下跳起來，上半身碰到也算 */
   private pickItems() {
     const box = this.heroHurtbox();
-    this.items = this.items.filter(({ kind, sprite }) => {
-      if (!overlaps(box, toWorld(ITEM_BOX, sprite.x, sprite.y, 1)) || !eatItem(this.hero.logic, kind)) return true;
-      this.sfx('pickup');
-      sprite.destroy();
-      return false;
-    });
+    const alive = this.hero.logic.state !== HeroState.Dead;
+    for (const { kind, sprite, state } of this.items) {
+      const event = tickItem(state, alive && overlaps(box, toWorld(ITEM_BOX, sprite.x, sprite.y, 1)), !!this.map.respawn);
+      if (event === 'eat') {
+        eatItem(this.hero.logic, kind);
+        this.sfx('pickup');
+      }
+      sprite.setVisible(state.gone === 0);
+    }
   }
 
   /** 重甲兵揮擊的判定格碰到主角：一次揮擊只打中一次（主角無敵就不算打中） */

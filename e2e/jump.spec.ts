@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { STAGES } from '../src/data/maps';
+import { ITEM } from '../src/data/tuning';
 import { shotPath } from './env';
-import { ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
+import { pressOnce, ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
@@ -58,4 +59,24 @@ test('跳躍挑戰：跑到每個平台的邊緣，都看得到下一個平台�
     expect(r.right, `第 ${i} 個，主角在 ${r.x}`).toBeGreaterThan(platforms[i + 1].x);
     await resumeGame(page);
   }
+});
+
+test('MP 藥水：吃掉就不見，5 秒後長回來；暫停的時候不計時', async ({ page }) => {
+  await ready(page, JUMP);
+  const all = (await state(page)).items.length;
+  expect(all).toBe(14);
+  await watch(page, `
+    if (s.items.length < ${all}) r.gone ??= s.tick;
+    else if (r.gone) r.back ??= s.tick;
+  `);
+  await game(page, 'placeHero(1500)');
+  await untilRec(page, 'r.gone');
+  expect((await state(page)).hero.mp).toBeGreaterThanOrEqual(ITEM.mp);
+  await game(page, 'placeHero(1900)');
+  await pressOnce(page, 'Enter', 's.pauseMenu');
+  await page.waitForTimeout(1000);
+  await pressOnce(page, 'Enter', '!s.pauseMenu');
+  await untilRec(page, 'r.back', 20_000);
+  const { gone, back } = await rec(page);
+  expect(Math.abs(back - gone - 300)).toBeLessThan(12);
 });

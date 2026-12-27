@@ -49,6 +49,8 @@ export interface MapData {
   enemies: { kind: EnemyKind; x: number; y?: number; mimic?: true }[];
   /** 道具的腳底：放在地面（GROUND_Y）或平台的上緣 */
   items: { kind: 'hp' | 'mp'; x: number; y: number }[];
+  /** 道具吃掉後會長回來 */
+  respawn?: true;
   theme: Theme;
   /** 頭目的場地：從 left 到地圖右端，剛好一個畫面寬。主角走到 start 就開戰：左邊封住、鏡頭鎖定、換成 music，打倒頭目才解除 */
   arena?: { left: number; start: number; music: Music };
@@ -350,22 +352,28 @@ const FOREST_3: MapData[] = [
 const SALGIA: MapData[] = [{ town: true, npcs: SALGIA_NPCS, practice: { left: 2750, right: 3300 }, platforms: [], enemies: [{ kind: 'dummy', x: 3050 }], items: [], theme: FOREST_THEME }];
 
 /** 薩爾吉亞的跳躍挑戰：平台越來越遠，第 1 個以後的都要在空中出招才到得了（jumpCourse.test.ts 用主角邏輯驗證） */
+const JUMP_PLATFORMS: Platform[] = [
+  { x: 600, top: HIGH, w: 480 },
+  { x: 2230, top: GROUND_Y - 560, w: 480 },
+  { x: 3860, top: GROUND_Y - 640, w: 480 },
+  { x: 5740, top: GROUND_Y - 560, w: 240 },
+  { x: 7230, top: GROUND_Y - 700, w: 480 },
+  { x: 9560, top: GROUND_Y - 620, w: 480 },
+  { x: 11340, top: GROUND_Y - 700, w: 480 },
+];
 const SALGIA_JUMP: MapData[] = [
   {
     width: 12000,
     camera: { zoom: 0.6, lead: 400 },
     noDoor: true,
-    platforms: [
-      { x: 600, top: HIGH, w: 480 },
-      { x: 2230, top: GROUND_Y - 560, w: 480 },
-      { x: 3860, top: GROUND_Y - 640, w: 480 },
-      { x: 5740, top: GROUND_Y - 560, w: 240 },
-      { x: 7230, top: GROUND_Y - 700, w: 480 },
-      { x: 9560, top: GROUND_Y - 620, w: 480 },
-      { x: 11340, top: GROUND_Y - 700, w: 480 },
-    ],
+    platforms: JUMP_PLATFORMS,
     enemies: [],
-    items: [],
+    // 每個平台中間一瓶，地面每 1500 px 一瓶：掉下來不管走到哪都補得到
+    items: [
+      ...JUMP_PLATFORMS.map((p) => ({ kind: 'mp' as const, x: p.x + p.w / 2, y: p.top })),
+      ...[1500, 3000, 4500, 6000, 7500, 9000, 10500].map((x) => ({ kind: 'mp' as const, x, y: GROUND_Y })),
+    ],
+    respawn: true,
     theme: FOREST_THEME,
   },
 ];
