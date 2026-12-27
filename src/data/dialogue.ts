@@ -66,7 +66,6 @@ export const DIALOGUE = {
     { text: '「哇——！真是太厲害了！」', who: '採莓少年' },
     { text: '「在空中揮劍會往前飄，裂空刃也行。就這樣。」', face: 'normal' },
     { text: '「掉下來就從第一個草台再爬。想回去的話，跟我說一聲！」', who: '採莓少年' },
-    { text: '「剛剛那次不算嗎……」', face: 'uncomfortable' },
   ],
   /** 之後再進來 */
   jumpAgain: [{ text: '「野莓又長出來了喔！」', who: '採莓少年' }],
