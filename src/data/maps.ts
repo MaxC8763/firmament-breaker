@@ -1,5 +1,5 @@
 // 每一關的小地圖與關卡流程：座標是世界座標，地面 y＝GROUND_Y，地圖兩端是牆，入口在左端、門在右端
-import { JUMP_NPCS, SALGIA_NPCS, type Npc } from './npcs';
+import { JUMP_NPCS, PRACTICE_NPCS, SALGIA_NPCS, type Npc } from './npcs';
 import { GROUND_Y, HERO, WORLD_WIDTH, type EnemyKind, type Music } from './tuning';
 
 /** 單向平台：只有上緣擋得住，從下面跳得上去。x 是左緣、top 是上緣的 y，寬是一個地板方格（240）的倍數 */
@@ -31,14 +31,14 @@ export const PROPS = ['bush', 'bush_small', 'sign', 'log', 'rocks', 'fern'] as c
 export interface MapData {
   /** 地圖寬；沒給就是 WORLD_WIDTH */
   width?: number;
-  /** 城鎮：不顯示 HP、MP，門一直開著、直接回大地圖 */
+  /** 城鎮：不顯示 HP、MP，走到左右兩端就回大地圖 */
   town?: true;
   /** 鏡頭：zoom＝縮放幾倍，lead＝跑步時往前移幾 px；沒給就是原大小與 CAMERA.lead */
   camera?: { zoom: number; lead: number };
   /** 沒有出口的門：打光敵人也不會過關 */
   noDoor?: true;
-  /** 練習場：主角在這個範圍裡顯示 HP、MP，MP 一直是滿的 */
-  practice?: { left: number; right: number };
+  /** MP 一直是滿的 */
+  fullMp?: true;
   /** 城鎮的房屋與擺設：assets/town/ 的檔名、中心的 x；照順序畫，後面的蓋住前面的 */
   decor?: [art: string, x: number][];
   /** 站在地面上、可以對話的人 */
@@ -53,8 +53,6 @@ export interface MapData {
   items: { kind: 'hp' | 'mp'; x: number; y: number }[];
   /** 終點的野莓：站在這裡按 SPACE 摘下，回到鎮上 */
   goal?: { x: number; y: number };
-  /** 道具吃掉後會長回來 */
-  respawn?: true;
   theme: Theme;
   /** 頭目的場地：從 left 到地圖右端，剛好一個畫面寬。主角走到 start 就開戰：左邊封住、鏡頭鎖定、換成 music，打倒頭目才解除 */
   arena?: { left: number; start: number; music: Music };
@@ -356,13 +354,13 @@ const FOREST_3: MapData[] = [
 const SALGIA: MapData[] = [
   {
     town: true,
+    noDoor: true,
     npcs: SALGIA_NPCS,
-    practice: { left: 2750, right: 3300 },
     platforms: [],
-    enemies: [{ kind: 'dummy', x: 3050 }],
+    enemies: [],
     items: [],
     theme: { far: 'salgia_far', mid: 'salgia_mid', ground: 'salgia', painted: true },
-    // 旅店 → 藥草舖 → 廣場的井、烤肉攤、長椅 → 民房與練習場 → 往森林的門
+    // 旅店 → 藥草舖 → 廣場的井、烤肉攤、長椅 → 民房
     decor: [
       ['inn', 480],
       ['planter', 870],
@@ -374,6 +372,26 @@ const SALGIA: MapData[] = [
       ['lamp', 2400],
       ['house_yellow', 3390],
       ['berry_baskets', 3520],
+    ],
+  },
+];
+
+/** 薩爾吉亞的練習場：一個畫面寬，找教練進出 */
+const SALGIA_PRACTICE: MapData[] = [
+  {
+    width: 1920,
+    noDoor: true,
+    fullMp: true,
+    npcs: PRACTICE_NPCS,
+    platforms: [],
+    enemies: [{ kind: 'dummy', x: 1100 }],
+    items: [],
+    theme: { far: 'salgia_far', mid: 'salgia_mid', ground: 'salgia', painted: true },
+    decor: [
+      ['house_blue', 330],
+      ['lamp', 640],
+      ['bench', 1560],
+      ['planter', 1760],
     ],
   },
 ];
@@ -394,16 +412,12 @@ const SALGIA_JUMP: MapData[] = [
     width: 11820,
     camera: { zoom: 0.6, lead: 400 },
     noDoor: true,
+    fullMp: true,
     platforms: JUMP_PLATFORMS,
     npcs: JUMP_NPCS,
     goal: { x: 11740, y: GROUND_Y - 700 },
     enemies: [],
-    // 每個平台中間一瓶，地面每 1500 px 一瓶：掉下來不管走到哪都補得到
-    items: [
-      ...JUMP_PLATFORMS.map((p) => ({ kind: 'mp' as const, x: p.x + p.w / 2, y: p.top })),
-      ...[1500, 3000, 4500, 6000, 7500, 9000, 10500].map((x) => ({ kind: 'mp' as const, x, y: GROUND_Y })),
-    ],
-    respawn: true,
+    items: [],
     theme: FOREST_THEME,
   },
 ];
@@ -426,6 +440,7 @@ export const STAGES = {
   'forest-2': { name: '邂逅之森 第二關', region: 'forest', music: 'sunbeam_dash', maps: FOREST_2 },
   'forest-3': { name: '邂逅之森 第三關', region: 'forest', music: 'obsidian_pulse', maps: FOREST_3 },
   salgia: { name: '薩爾吉亞', region: 'salgia', music: 'rabbit_revel', maps: SALGIA },
+  'salgia-practice': { name: '薩爾吉亞 練習場', region: 'salgia', music: 'rabbit_revel', maps: SALGIA_PRACTICE },
   'salgia-jump': { name: '薩爾吉亞 跳躍挑戰', region: 'salgia', music: 'sunbeam_dash', maps: SALGIA_JUMP },
   test: { name: '測試關', maps: MAPS },
 } satisfies Record<string, StageData>;

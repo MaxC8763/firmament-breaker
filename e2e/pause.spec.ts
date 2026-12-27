@@ -13,11 +13,11 @@ const menu = async (page: Page) => (await state(page)).pauseMenu;
 const boxes = (page: Page) => page.locator('.pause').count();
 const START = { tab: '操作說明', option: '繼續遊戲' };
 
-test('Enter、Esc 打開暫停畫面，Enter、X、Esc 解除；關卡與音樂停住，之後接著播；每次打開都從頭', async ({ page }) => {
+test('Enter、Esc 打開暫停畫面，X、Esc 解除；關卡與音樂停住，之後接著播；每次打開都從頭', async ({ page }) => {
   await ready(page, '?stage=forest-1');
   await until(page, "s.tick > 5 && s.music.sunbeam_dash?.state === 'playing'");
   expect(await menu(page)).toBeNull();
-  for (const [open, close] of [['Enter', 'Enter'], ['Enter', 'x'], ['Escape', 'Escape']]) {
+  for (const [open, close] of [['Enter', 'x'], ['Escape', 'Escape']]) {
     await pressOnce(page, open, "s.paused && s.music.sunbeam_dash.state === 'paused'");
     const { tick, pauseMenu } = await state(page);
     expect(pauseMenu).toMatchObject(START);
@@ -42,15 +42,18 @@ test('打開、換頁換選項、按 Z、離開各有自己的音效，每一下
   await pressOnce(page, 'ArrowDown', "s.pauseMenu.option === '回到大地圖'");
   await pressOnce(page, 'ArrowUp', "s.pauseMenu.option === '繼續遊戲'");
   expect(await played()).toEqual([1, 4, 0, 0]);
-  // 選「繼續遊戲」只有選取的聲音，不疊離開的
+  // 選「繼續遊戲」只有選取的聲音，不疊離開的；Enter 和 Z 一樣是選取
   await pressOnce(page, 'z', '!s.paused');
   expect(await played()).toEqual([1, 4, 1, 0]);
-  let n = 1;
-  for (const key of ['x', 'Enter', 'Escape']) {
-    await pressOnce(page, key === 'Escape' ? 'Escape' : 'Enter', 's.paused');
-    await pressOnce(page, key, '!s.paused');
-    expect(await played()).toEqual([n + 1, 4, 1, n++]);
-  }
+  await pressOnce(page, 'Enter', 's.paused');
+  await pressOnce(page, 'Enter', '!s.paused');
+  expect(await played()).toEqual([2, 4, 2, 0]);
+  await pressOnce(page, 'Enter', 's.paused');
+  await pressOnce(page, 'x', '!s.paused');
+  expect(await played()).toEqual([3, 4, 2, 1]);
+  await pressOnce(page, 'Escape', 's.paused');
+  await pressOnce(page, 'Escape', '!s.paused');
+  expect(await played()).toEqual([4, 4, 2, 2]);
   // 測試關只有一頁，←→ 沒有作用也不出聲
   await ready(page);
   await pressOnce(page, 'Enter', 's.paused');
@@ -82,7 +85,7 @@ for (const key of ['x', 'z', 'Enter'])
     expect([...new Set((await rec(page)).seen)]).toEqual(['Idle,,false']);
   });
 
-test('回到大地圖：再進同一關是第 1 張、HP 全滿、MP 0', async ({ page }) => {
+for (const key of ['z', 'Enter']) test(`按 ${key} 選「回到大地圖」：再進同一關是第 1 張、HP 全滿、MP 0`, async ({ page }) => {
   await ready(page, '?stage=forest-1');
   await game(page, 'enter(1, 400, 250)');
   await until(page, 's.map === 1');
@@ -91,7 +94,7 @@ test('回到大地圖：再進同一關是第 1 張、HP 全滿、MP 0', async (
   await pressOnce(page, 'ArrowUp', "s.pauseMenu.option === '回到大地圖'");
   await pressOnce(page, 'ArrowUp', "s.pauseMenu.option === '繼續遊戲'");
   await pressOnce(page, 'ArrowDown', "s.pauseMenu.option === '回到大地圖'");
-  await pressOnce(page, 'z', 's.worldMap?.selected === 0');
+  await pressOnce(page, key, 's.worldMap?.selected === 0');
   expect(await boxes(page)).toBe(0);
   await pressOnce(page, 'z', "s.stage === 'forest-1' && s.map === 0 && s.hero.hp === 1000 && s.hero.mp === 0");
 });

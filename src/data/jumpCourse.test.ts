@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { HeroState, newHero, tickHero, type HeroMoves } from '../entities/heroLogic';
 import { frameOf, type Button, type InputFrame } from '../input/input';
-import { DEMO, DEMO_KEYS, demoFrame, litCaps } from './demo';
+import { DEMO, DEMO_ROWS, demoFrame, litCaps } from './demo';
 import hitboxes from './hitboxes.json';
 import type { ArtGroup } from './manifest';
 import { STAGES, widthOf } from './maps';
@@ -104,7 +104,7 @@ const range = (from: number, to: number, step: number) => Array.from({ length: M
 const some = <T>(list: T[], ok: (v: T) => boolean) => list.some(ok);
 
 describe('跳躍挑戰的平台', () => {
-  test('7 個平台，最後一個接到地圖右端的牆，沒有敵人也沒有門', () => {
+  test('7 個平台，最後一個接到地圖右端的牆，沒有敵人、門和道具，MP 一直是滿的', () => {
     expect(maps).toHaveLength(1);
     expect(platforms.map((p) => [p.x, GROUND_Y - p.top, p.w])).toEqual([
       [600, 400, 480],
@@ -117,7 +117,7 @@ describe('跳躍挑戰的平台', () => {
     ]);
     // 右端的牆緊接著平台：跳過頭也不會掉下去
     expect(widthOf(COURSE)).toBe(platforms.at(-1)!.x + platforms.at(-1)!.w);
-    expect(COURSE).toMatchObject({ enemies: [], noDoor: true });
+    expect(COURSE).toMatchObject({ enemies: [], items: [], noDoor: true, fullMp: true });
     // 野莓在最後一個平台上
     const { goal } = COURSE;
     const last = platforms.at(-1)!;
@@ -175,28 +175,33 @@ describe('跳躍挑戰的平台', () => {
 });
 
 describe('示範', () => {
-  test('照按鍵清單重播：二段跳、三段斬，落在第二個平台上站好，離兩端都還有距離', () => {
+  test('照按鍵清單重播：二段跳、三段斬到第二個平台，二段跳、裂空刃回第一個；都站好了，離兩端還有距離', () => {
     const s = new Sim(DEMO.x);
     expect(s.y).toBe(platforms[0].top);
-    const moves: string[] = [];
-    let doubleJumped = false;
-    for (let t = -DEMO.wait; t < DEMO.end; t++) {
-      s.play(demoFrame(t));
-      const move = s.logic.attack?.move;
-      if (move && moves.at(-1) !== move) moves.push(move);
-      doubleJumped ||= s.logic.doubleJumped;
+    for (const [from, to, expected, at] of [
+      [-DEMO.wait, DEMO.turn, ['x1', 'x2', 'x3'], platforms[1]],
+      [DEMO.turn, DEMO.end, ['c_dash'], platforms[0]],
+    ] as const) {
+      const moves: string[] = [];
+      let doubleJumped = false;
+      for (let t = from; t < to; t++) {
+        s.play(demoFrame(t));
+        const move = s.logic.attack?.move;
+        if (move && moves.at(-1) !== move) moves.push(move);
+        doubleJumped ||= s.logic.state === HeroState.Air && s.logic.doubleJumped;
+      }
+      expect([moves, doubleJumped]).toEqual([expected, true]);
+      expect([s.y, s.ground, s.logic.state]).toEqual([at.top, true, HeroState.Idle]);
+      expect(s.x).toBeGreaterThan(at.x + 60);
+      expect(s.x).toBeLessThan(at.x + at.w - 60);
     }
-    expect([moves, doubleJumped]).toEqual([['x1', 'x2', 'x3'], true]);
-    expect([s.y, s.ground, s.logic.state]).toEqual([platforms[1].top, true, HeroState.Idle]);
-    expect(s.x).toBeGreaterThan(platforms[1].x + 60);
-    expect(s.x).toBeLessThan(platforms[1].x + platforms[1].w - 60);
   });
 
-  test('鍵帽是 → → Z Z X X X，照順序按下，按著哪個就亮哪個', () => {
-    expect(DEMO_KEYS.map((k) => k.cap)).toEqual(['→', '→', 'Z', 'Z', 'X', 'X', 'X']);
-    const at = DEMO_KEYS.map((k) => k.at);
+  test('鍵帽是 → → Z Z X X X，再來 ← ← Z Z C；照順序按下，按著哪個就亮哪個', () => {
+    expect(DEMO_ROWS.map((row) => row.map((k) => k.cap).join(''))).toEqual(['→→ZZXXX', '←←ZZC']);
+    const at = DEMO_ROWS.flat().map((k) => k.at);
     expect(at).toEqual([...at].sort((a, b) => a - b));
-    for (const [i, k] of DEMO_KEYS.entries()) {
+    for (const [i, k] of DEMO_ROWS.flatMap((row) => [...row.entries()])) {
       expect(litCaps(k.at)[i]).toBe(true);
       expect(litCaps(k.at - 1)[i]).toBe(false);
       expect(litCaps(k.until)[i]).toBe(false);

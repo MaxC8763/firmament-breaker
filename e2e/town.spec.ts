@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DIALOGUE } from '../src/data/dialogue';
-import { DOOR } from '../src/data/maps';
-import { SALGIA_NPCS } from '../src/data/npcs';
+import { PRACTICE_NPCS, SALGIA_NPCS } from '../src/data/npcs';
 import { shotPath } from './env';
 import { doubleTap, pressOnce, ready, rec, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
 
@@ -17,11 +16,11 @@ async function stand(page: Page, x: number) {
   await until(page, `s.hero.x === ${x} && s.hero.state === 'Idle'`);
 }
 
-test('薩爾吉亞：走、跑、跳、出招都照常，沒有 HP、MP 條；有自己的音樂', async ({ page }) => {
+test('薩爾吉亞：走、跑、跳、出招都照常，沒有 HP、MP 條，也沒有門；有自己的音樂', async ({ page }) => {
   await ready(page, TOWN);
   await until(page, "Object.keys(s.music).join() === 'rabbit_revel' && s.music.rabbit_revel.state === 'playing'");
   const s = await state(page);
-  expect(s).toMatchObject({ stage: 'salgia', hud: false, enemies: [{ kind: 'dummy', x: 3050 }], items: [], bounds: { left: 24, right: 3816 } });
+  expect(s).toMatchObject({ stage: 'salgia', hud: false, doorOpen: false, enemies: [], items: [], bounds: { left: 24, right: 3816 } });
   expect(s.hints.pause).not.toBeNull();
   await page.keyboard.down('ArrowRight');
   await until(page, "s.hero.state === 'Walk' && s.hero.x > 260");
@@ -39,15 +38,27 @@ test('薩爾吉亞：走、跑、跳、出招都照常，沒有 HP、MP 條；�
   expect((await rec(page)).move).toBe('x1');
 });
 
-test('薩爾吉亞的門一直開著，按 ↑ 直接回大地圖，不出現關卡完成', async ({ page }) => {
-  await ready(page, TOWN);
-  await stand(page, DOOR.x);
-  expect((await state(page)).doorOpen).toBe(true);
-  await watch(page, 'if (s.complete) r.complete = true');
-  await pressOnce(page, 'ArrowUp', 's.worldMap');
-  expect(await rec(page)).toEqual({});
-  await until(page, "s.music.berry_trail?.state === 'playing'");
-});
+for (const [side, key, far, near, i] of [
+  ['左', 'ArrowLeft', 440, 360, 0],
+  ['右', 'ArrowRight', 3400, 3480, 1],
+] as const)
+  test(`走近城鎮的${side}端會提示「離開城鎮」，走到底就回大地圖，不出現關卡完成`, async ({ page }) => {
+    await ready(page, TOWN);
+    await stand(page, far);
+    await until(page, '!s.exitHints.some(Boolean)');
+    await stand(page, near);
+    await until(page, `s.exitHints[${i}] && !s.exitHints[${1 - i}] && ${i ? 's.camera.view.right > 3839' : 's.camera.view.left < 1'}`);
+    await shoot(page, { path: shotPath(`town-exit-${i}`) });
+    // 只是站在提示旁邊不會離開
+    const { tick } = await state(page);
+    await until(page, `s.tick > ${tick + 60}`);
+    await watch(page, 'if (s.complete) r.complete = true');
+    await page.keyboard.down(key);
+    await until(page, 's.worldMap');
+    await page.keyboard.up(key);
+    expect(await rec(page)).toEqual({});
+    await until(page, "s.music.berry_trail?.state === 'playing'");
+  });
 
 test('薩爾吉亞的暫停畫面有地區簡介', async ({ page }) => {
   await ready(page, TOWN);
@@ -139,10 +150,12 @@ async function visit(page: Page) {
   await page.keyboard.press('z');
   await until(page, "s.stage === 'salgia' && s.hero.state === 'Idle' && s.tick > 5");
 }
-/** 走出門回大地圖 */
+/** 走出右端回大地圖 */
 async function goOut(page: Page) {
-  await stand(page, DOOR.x);
-  await pressOnce(page, 'ArrowUp', 's.worldMap');
+  await stand(page, 3700);
+  await page.keyboard.down('ArrowRight');
+  await until(page, 's.worldMap');
+  await page.keyboard.up('ArrowRight');
 }
 const [GIVE, FULL] = SALGIA_NPCS[3].talks;
 
@@ -180,40 +193,38 @@ test('食物攤：領一份角兔燒烤，大地圖寫得出來；進戰鬥的�
   expect((await state(page)).hero.mp).toBeLessThan(100);
 });
 
-/** 站到木樁左邊、面向它；S 要木樁在畫面裡才放得出來，等鏡頭跟上 */
+/** 站到木樁左邊、面向它 */
 async function face(page: Page, x: number) {
-  await game(page, `placeHero(${x})`);
-  await until(page, `s.hero.x === ${x} && s.hero.state === 'Idle' && s.hero.mp === 300 && s.cameraX > 1500`);
+  await stand(page, x);
   if ((await state(page)).hero.facing < 0) await pressOnce(page, 'ArrowRight', 's.hero.facing === 1');
   await until(page, "s.hero.state === 'Idle'");
 }
 
-test('練習場：走進去 HP、MP 出現、MP 是滿的，離開就收起來', async ({ page }) => {
+const coach = SALGIA_NPCS[5];
+test('練習場：找教練進去，HP、MP 都看得到、MP 是滿的；找他回鎮上，站回他旁邊', async ({ page }) => {
   await ready(page, TOWN);
-  await stand(page, 2700);
+  await talk(page, coach.x - 60, coach.talks[0].lines[0].text);
+  await pressOnce(page, 'Space', "s.stage === 'salgia-practice' && !s.fading && s.tick > 5");
+  expect(await state(page)).toMatchObject({ hud: true, doorOpen: false, exitHints: [], hero: { x: 240, mp: 300 }, enemies: [{ kind: 'dummy' }] });
+  await until(page, "Object.keys(s.music).join() === 'rabbit_revel' && s.music.rabbit_revel.state === 'playing'");
+  await shoot(page, { path: shotPath('practice') });
+  const [guide] = PRACTICE_NPCS;
+  await talk(page, guide.x - 60, guide.talks[0].lines[0].text);
+  await pressOnce(page, 'Space', `s.stage === 'salgia' && !s.fading && s.hero.x === ${coach.x - 70}`);
   expect((await state(page)).hud).toBe(false);
-  await page.keyboard.down('ArrowRight');
-  await until(page, 's.hud && s.hero.mp === 300 && s.hero.x >= 2750');
-  await page.keyboard.up('ArrowRight');
-  await stand(page, 3290);
-  expect((await state(page)).hud).toBe(true);
-  await stand(page, 3320);
-  await until(page, '!s.hud');
-  // 在練習場裡說完話，HP、MP 還在
-  await talk(page, 2850, SALGIA_NPCS[5].talks[0].lines[0].text);
-  expect((await state(page)).hud).toBe(false);
-  await pressOnce(page, 'z', 's.dialogue === null && s.hud');
 });
 
+/** 木樁的 x */
+const DUMMY = 1100;
 for (const [name, keys, from] of [
-  ['X 三段', ['x', 'x', 'x'], 2930],
-  ['C', ['c'], 2860],
-  ['A', ['a'], 2850],
-  ['S', ['s'], 2850],
-  ['D', ['d'], 2850],
+  ['X 三段', ['x', 'x', 'x'], DUMMY - 120],
+  ['C', ['c'], DUMMY - 190],
+  ['A', ['a'], DUMMY - 200],
+  ['S', ['s'], DUMMY - 200],
+  ['D', ['d'], DUMMY - 200],
 ] as const)
   test(`木樁：${name}打得中、會晃、有音效；不會倒、不後退、碰到不受傷`, async ({ page }) => {
-    await ready(page, TOWN);
+    await ready(page, '?stage=salgia-practice');
     await face(page, from);
     await watch(page, 'const d = s.enemies[0]; if (d.flash !== null) r.flash = true; r.sway = Math.max(r.sway ?? 0, Math.abs(d.angle)); r.x = d.x; r.hp = s.hero.hp');
     for (const key of keys) {
@@ -225,7 +236,6 @@ for (const [name, keys, from] of [
     await until(page, "s.hero.state === 'Idle' && !s.frozen && s.hero.move === null");
     const s = await state(page);
     expect(Object.keys(s.sounds).some((k) => /hit|cut|stab/.test(k))).toBe(true);
-    expect(s.enemies).toMatchObject([{ kind: 'dummy', x: 3050, state: 'Idle', hp: 9999 }]);
-    expect(await rec(page)).toMatchObject({ x: 3050, hp: 1000 });
-    expect(s.doorOpen).toBe(true);
+    expect(s.enemies).toMatchObject([{ kind: 'dummy', x: DUMMY, state: 'Idle', hp: 9999 }]);
+    expect(await rec(page)).toMatchObject({ x: DUMMY, hp: 1000 });
   });

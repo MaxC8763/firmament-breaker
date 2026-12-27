@@ -39,7 +39,7 @@ export class Pause extends Phaser.Scene {
     this.box.innerHTML = `<article><h1>遊戲暫停</h1>
       <nav>${key('←')}${divs(this.pages.map((p) => p.tab), 'span')}${key('→')}</nav>
       <div class="content"></div>
-      <footer><span>${keys('← →')} 換頁</span><span>${keys('↑ ↓')} 選擇</span><span>${key('Z')} 確認</span><span>${key('X')} 或 ${key('ENTER')} 解除暫停</span></footer>
+      <footer><span>${keys('← →')} 換頁</span><span>${keys('↑ ↓')} 選擇</span><span>${key('Z')} 或 ${key('ENTER')} 確認</span><span>${key('X')} 或 ${key('ESC')} 解除暫停</span></footer>
       <div class="options">${divs(OPTIONS)}</div></article>`;
     // 場景關閉時連同裡面的 HTML 一起拿掉
     this.add.dom(0, 0, this.box).setOrigin(0).setScale(SCALE);
@@ -59,8 +59,8 @@ export class Pause extends Phaser.Scene {
     }
     on(KEY.UP, 'pause_move', () => this.choose(-1));
     on(KEY.DOWN, 'pause_move', () => this.choose(1));
-    on(KEY.Z, 'pause_select', () => (this.option === 0 ? this.resumeStage() : this.toMap()));
-    for (const code of [KEY.X, KEY.ENTER, KEY.ESC]) on(code, 'pause_close', () => this.resumeStage());
+    for (const code of [KEY.Z, KEY.ENTER]) on(code, 'pause_select', () => (this.option === 0 ? this.resumeStage() : this.toMap()));
+    for (const code of [KEY.X, KEY.ESC]) on(code, 'pause_close', () => this.resumeStage());
   }
 
   /** 播一個音效；開發模式和關卡的音效記在一起 */

@@ -64,7 +64,7 @@ export const DIALOGUE = {
   /** 示範之後 */
   jumpPraise: [
     { text: '「哇——！真是太厲害了！」', who: '採莓少年' },
-    { text: '「在空中揮劍，人會往前飄。就這樣。」', face: 'normal' },
+    { text: '「在空中揮劍會往前飄，裂空刃也行。就這樣。」', face: 'normal' },
     { text: '「掉下來就從第一個草台再爬。想回去的話，跟我說一聲！」', who: '採莓少年' },
     { text: '「剛剛那次不算嗎……」', face: 'uncomfortable' },
   ],

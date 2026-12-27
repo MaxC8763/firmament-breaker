@@ -2,23 +2,43 @@
 import { frameOf, type Button, type InputFrame } from '../input/input';
 
 /** 第 at 個 tick 按下、第 until 個 tick 放開；cap＝鍵帽上的字 */
-export const DEMO_KEYS: { button: Button; cap: string; at: number; until: number }[] = [
-  { button: 'right', cap: '→', at: 0, until: 3 },
-  { button: 'right', cap: '→', at: 8, until: 138 },
-  { button: 'jump', cap: 'Z', at: 46, until: 70 },
-  { button: 'jump', cap: 'Z', at: 76, until: 86 },
-  { button: 'attack', cap: 'X', at: 88, until: 102 },
-  { button: 'attack', cap: 'X', at: 110, until: 124 },
-  { button: 'attack', cap: 'X', at: 132, until: 146 },
+interface DemoKey {
+  button: Button;
+  cap: string;
+  at: number;
+  until: number;
+}
+/** 兩段示範，頭上一次顯示一段：用三段斬跳到第二個平台，再用裂空刃跳回第一個 */
+export const DEMO_ROWS: DemoKey[][] = [
+  [
+    { button: 'right', cap: '→', at: 0, until: 3 },
+    { button: 'right', cap: '→', at: 8, until: 138 },
+    { button: 'jump', cap: 'Z', at: 46, until: 70 },
+    { button: 'jump', cap: 'Z', at: 76, until: 86 },
+    { button: 'attack', cap: 'X', at: 88, until: 102 },
+    { button: 'attack', cap: 'X', at: 110, until: 124 },
+    { button: 'attack', cap: 'X', at: 132, until: 146 },
+  ],
+  [
+    { button: 'left', cap: '←', at: 230, until: 233 },
+    { button: 'left', cap: '←', at: 238, until: 320 },
+    { button: 'jump', cap: 'Z', at: 250, until: 274 },
+    { button: 'jump', cap: 'Z', at: 280, until: 290 },
+    { button: 'dash', cap: 'C', at: 314, until: 326 },
+  ],
 ];
-/** x＝站在第一個平台的哪裡開始；wait＝開始前先站著幾個 tick；end＝落地、站好，示範結束 */
-export const DEMO = { x: 700, wait: 40, end: 200 };
+/** x＝站在第一個平台的哪裡開始；wait＝開始前先站著幾個 tick；turn＝落在第二個平台站好，換第二段；end＝回到第一個平台站好，示範結束 */
+export const DEMO = { x: 700, wait: 40, turn: 200, end: 420 };
 
+/** 第 t 個 tick 演到第幾段 */
+export const rowAt = (t: number) => (t < DEMO.turn ? 0 : 1);
 /** 示範的第 t 個 tick 按著、剛按下哪些鍵 */
-export const demoFrame = (t: number): InputFrame =>
-  frameOf(
-    DEMO_KEYS.filter((k) => k.at <= t && t < k.until).map((k) => k.button),
-    DEMO_KEYS.filter((k) => k.at === t).map((k) => k.button),
+export function demoFrame(t: number): InputFrame {
+  const keys = DEMO_ROWS[rowAt(t)];
+  return frameOf(
+    keys.filter((k) => k.at <= t && t < k.until).map((k) => k.button),
+    keys.filter((k) => k.at === t).map((k) => k.button),
   );
-/** 每個鍵帽亮不亮：按著的時候亮 */
-export const litCaps = (t: number) => DEMO_KEYS.map((k) => k.at <= t && t < k.until);
+}
+/** 這一段的每個鍵帽亮不亮：按著的時候亮 */
+export const litCaps = (t: number) => DEMO_ROWS[rowAt(t)].map((k) => k.at <= t && t < k.until);
