@@ -66,6 +66,46 @@ test('跳上低平台站穩，按 ↓＋Z 往下穿回地面、不會起跳', as
   expect((await rec(page)).top).toBeGreaterThanOrEqual(p.top - 1);
 });
 
+test('往下穿之後馬上二段跳：落下時照樣踩得住同一個平台', async ({ page }) => {
+  const p = MAPS[0].platforms[0];
+  await game(page, 'enemyAttacks(false)');
+  await game(page, `placeHero(${p.x + 120}, ${p.top})`);
+  await until(page, `s.hero.state === 'Idle' && Math.abs(s.hero.y - ${p.top}) < 1`);
+  await game(page, 'oneTickPerFrame(true)');
+  // 二段跳要在掉過平台的厚度之前按：在網頁裡每幀看狀態，按住到落地
+  const landed = await page.evaluate(
+    (top) =>
+      new Promise<{ peak: number; y: number }>((done) => {
+        const w = window as any;
+        const send = (type: string, key: string, code: string, keyCode: number) =>
+          window.dispatchEvent(new KeyboardEvent(type, { key, code, keyCode } as KeyboardEventInit));
+        const z = (type: string) => send(type, 'z', 'KeyZ', 90);
+        const down = (type: string) => send(type, 'ArrowDown', 'ArrowDown', 40);
+        // 依序：按住 ↓ → 按 Z 往下穿 → 掉下去就全放開 → 按住 Z 二段跳 → 落地；一步至少隔一幀，太久沒落地就不等了
+        const steps = [
+          () => (down('keydown'), true),
+          () => (z('keydown'), true),
+          (y: number) => y > top && (z('keyup'), down('keyup'), true),
+          () => (z('keydown'), true),
+          (_y: number, state: string) => state === 'Idle' && (z('keyup'), true),
+        ];
+        let peak = Infinity;
+        let frames = 0;
+        const loop = () => {
+          const { state, y } = w.__game.getState().hero;
+          peak = Math.min(peak, y);
+          if (steps[0](y, state)) steps.shift();
+          if (!steps.length || ++frames > 600) return done({ peak, y });
+          requestAnimationFrame(loop);
+        };
+        requestAnimationFrame(loop);
+      }),
+    p.top,
+  );
+  expect(landed.peak).toBeLessThan(p.top - 100);
+  expect(Math.abs(landed.y - p.top)).toBeLessThan(1);
+});
+
 test('清光第 1 張（作弊鍵 4）→ 門打開 → 站到門前按 ↑ → 進第 2 張，HP／MP 和離開時一樣', async ({ page }) => {
   await shootMap(page, 'level-map1');
   expect((await state(page)).doorOpen).toBe(false);
