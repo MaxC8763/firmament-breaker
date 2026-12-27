@@ -112,6 +112,12 @@ describe('跳躍挑戰的平台', () => {
     ]);
     expect(widthOf(COURSE)).toBe(12000);
     expect(COURSE).toMatchObject({ enemies: [], noDoor: true });
+    // 野莓在最後一個平台上
+    const { goal } = COURSE;
+    const last = platforms.at(-1)!;
+    expect(goal!.y).toBe(last.top);
+    expect(goal!.x).toBeGreaterThan(last.x);
+    expect(goal!.x).toBeLessThan(last.x + last.w);
   });
 
   test('第 1 個平台從地面二段跳上得去，一段跳不行', () => {

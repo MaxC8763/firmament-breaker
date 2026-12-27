@@ -1,5 +1,5 @@
 // 每一關的小地圖與關卡流程：座標是世界座標，地面 y＝GROUND_Y，地圖兩端是牆，入口在左端、門在右端
-import { SALGIA_NPCS, type Npc } from './npcs';
+import { JUMP_NPCS, SALGIA_NPCS, type Npc } from './npcs';
 import { GROUND_Y, HERO, WORLD_WIDTH, type EnemyKind, type Music } from './tuning';
 
 /** 單向平台：只有上緣擋得住，從下面跳得上去。x 是左緣、top 是上緣的 y，寬是一個地板方格（240）的倍數 */
@@ -49,6 +49,8 @@ export interface MapData {
   enemies: { kind: EnemyKind; x: number; y?: number; mimic?: true }[];
   /** 道具的腳底：放在地面（GROUND_Y）或平台的上緣 */
   items: { kind: 'hp' | 'mp'; x: number; y: number }[];
+  /** 終點的野莓：站在這裡按 ↑ 摘下，回到鎮上 */
+  goal?: { x: number; y: number };
   /** 道具吃掉後會長回來 */
   respawn?: true;
   theme: Theme;
@@ -367,6 +369,8 @@ const SALGIA_JUMP: MapData[] = [
     camera: { zoom: 0.6, lead: 400 },
     noDoor: true,
     platforms: JUMP_PLATFORMS,
+    npcs: JUMP_NPCS,
+    goal: { x: 11740, y: GROUND_Y - 700 },
     enemies: [],
     // 每個平台中間一瓶，地面每 1500 px 一瓶：掉下來不管走到哪都補得到
     items: [
@@ -415,6 +419,10 @@ export interface Entry {
   mp: number;
   /** 從頭目的場地前開始，只有頭目（開發模式的選關用） */
   boss?: true;
+  /** 從哪裡開始；沒給就是入口 */
+  x?: number;
+  /** 摘了野莓回來：少年把派給小悠 */
+  pie?: true;
 }
 
 /** 關卡開頭：那一關的第 1 張、HP 全滿、MP 0 */

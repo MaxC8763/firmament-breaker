@@ -24,13 +24,14 @@ import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/
 import { airborne, isForest, openingCool, spitBall } from '../entities/forestLogic';
 import { isPillar, maySpawn, spawnKinds } from '../entities/pillarLogic';
 import { Hero } from '../entities/Hero';
-import { Npc } from '../entities/Npc';
+import { Npc, TALK_RANGE } from '../entities/Npc';
 import { activeFrame, casting, cutinProgress, dropInputs, eatItem, frameAt, HeroState, hurtHero, runDirection, skipToRecovery, standFor, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
 import { noButtons, snapFrame, TICK_MS, type Button, type InputFrame } from '../input/input';
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
 import { keyHint } from './keyHint';
+import { FADE_MS, fadeOut } from './Title';
 
 const HITBOXES = hitboxes as unknown as HitboxData;
 const { storm } = SUPER_D;
@@ -60,6 +61,9 @@ const ITEM_BOX = { x: -32, y: -88, w: 64, h: 88 };
 const BACKDROP = { farScale: 1.45, midScale: 0.7, groundScale: 1.5, platformBoard: 40 };
 /** 手繪那一套的大小：地面與平台的圖上方有突出的草，surface＝草皮上緣在圖上的 y；擺設的底部在每格由上往下 460 */
 const PAINTED = { groundScale: 0.7, groundSurface: 300, tuft: 11, platformScale: 0.4, platformSurface: 7, propScale: 0.45, propBase: 460 };
+
+/** 門與野莓上面的「↑」 */
+const UP = { fontFamily: 'sans-serif', fontSize: '72px', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 8 };
 
 /** 頭目的血條：畫面上方中央 */
 const BOSS_BAR = { y: 40, w: 800, h: 26 };
@@ -259,6 +263,8 @@ export class Stage extends Phaser.Scene {
   maxDeltaMs: number;
   /** ↓＋Z 往下穿時腳底的 y：腳底掉過平台的厚度之前，上緣在這個高度的平台都不擋 */
   private dropY: number | null;
+  /** 終點的野莓上面的「↑」 */
+  goalHint: Phaser.GameObjects.Text | null;
   private door: Phaser.GameObjects.Image;
   private doorHint: Phaser.GameObjects.Text;
   /** 第一關起點的三行操作提示；其他地圖是空的 */
@@ -368,9 +374,12 @@ export class Stage extends Phaser.Scene {
     // 門畫在角色後面
     this.door = this.add.image(DOOR.x, GROUND_Y, 'common_door', 'closed').setOrigin(0.5, 1).setDisplaySize(DOOR.w, DOOR.h).setVisible(!map.noDoor);
     this.doorHint = this.add
-      .text(DOOR.x, GROUND_Y - DOOR.h - 56, '↑', { fontFamily: 'sans-serif', fontSize: '72px', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 8 })
+      .text(DOOR.x, GROUND_Y - DOOR.h - 56, '↑', UP)
       .setOrigin(0.5);
     this.npcs = (map.npcs ?? []).map((n) => new Npc(this, n));
+    const { goal } = map;
+    this.goalHint = goal ? this.add.text(goal.x, goal.y - 200, '↑', UP).setOrigin(0.5).setVisible(false) : null;
+    if (goal) this.add.image(goal.x, goal.y, 'forest_props', 'bush').setOrigin(0.5, PAINTED.propBase / 512).setScale(PAINTED.propScale);
     this.items = map.items.map(({ kind, x, y }) => {
       const g = manifest.groups[`items/${kind}`];
       const [cw, ch] = g.canvas;
@@ -389,6 +398,7 @@ export class Stage extends Phaser.Scene {
     if (boss) this.fight = { boss, state: 'waiting' };
     this.hero = new Hero(this, manifest);
     if (this.entry.boss) this.hero.setX(map.arena!.start - 100);
+    if (this.entry.x !== undefined) this.hero.setX(this.entry.x);
     playMusic(this, this.stageMusic);
     this.hero.logic.hp = this.entry.hp;
     this.hero.logic.mp = this.entry.mp;
@@ -473,8 +483,11 @@ export class Stage extends Phaser.Scene {
       this.scene.stop('Dialogue');
     });
 
+    // 進場就說話的時候關卡停住，門要先畫好
+    this.drawDoor(this.isDoorOpen());
     // 城鎮沒有過關：第一次進城的對話播完就算來過
-    if (this.entry.map === 0) this.talk('enter', () => map.town && saveClear(this.entry.stage));
+    if (this.entry.pie) this.say({ lines: DIALOGUE.pie }, () => this.takeFood('pie'));
+    else if (this.entry.map === 0) this.talk('enter', () => map.town && saveClear(this.entry.stage));
 
     if (import.meta.env.DEV) installDevTools(this, manifest);
 
@@ -527,9 +540,35 @@ export class Stage extends Phaser.Scene {
     const times = talked.get(name) ?? 0;
     talked.set(name, times + 1);
     const food: Food | null = this.registry.get(FOOD_KEY) ?? null;
-    const talk = talkOf(npc.who, times, food !== null);
+    const talk = talkOf(npc.who, times, { food: food !== null, jumped: cleared().includes('salgia-jump') });
     this.say(talk, (pick) => {
-      if (talk.choices && pick === 0 && job === 'food') this.takeFood('skewer');
+      if (!talk.choices || pick !== 0) return;
+      if (job === 'food') this.takeFood('skewer');
+      if (job === 'jump') this.fadeTo(levelStart('salgia-jump'));
+      if (job === 'back') this.fadeTo(this.backInTown);
+    });
+  }
+
+  /** 從跳躍挑戰回到鎮上：站在採莓少年旁邊 */
+  private get backInTown(): Entry {
+    const boy = STAGES.salgia.maps[0].npcs!.find((n) => n.job === 'jump')!;
+    return { ...levelStart('salgia'), x: boy.x - 70 };
+  }
+
+  /** 摘下野莓：當下就記成完成，說完話回鎮上拿派 */
+  private pickBerries() {
+    if (!standFor(this.hero.logic, this.map.goal!.x - this.hero.x)) return;
+    this.sfx('pickup');
+    if (!this.registry.get(PRACTICE_KEY)) saveClear(this.entry.stage);
+    this.say({ lines: DIALOGUE.berries }, () => this.fadeTo({ ...this.backInTown, pie: true }));
+  }
+
+  /** 淡出，再用 entry 重開關卡場景、淡入；淡出中關卡停住 */
+  private fadeTo(entry: Entry) {
+    this.restarting = true;
+    fadeOut(this, () => {
+      this.events.once(Phaser.Scenes.Events.CREATE, () => this.cameras.main.fadeIn(FADE_MS));
+      this.leave(entry);
     });
   }
 
@@ -685,6 +724,10 @@ export class Stage extends Phaser.Scene {
     for (const n of this.npcs) n.step(hero.logic.tick, hero.x);
     const npc = interact && this.npcs.find((n) => n.near(hero.x));
     if (npc) this.talkTo(npc);
+    const { goal } = this.map;
+    const atGoal = !!goal && hero.body.blocked.down && Math.abs(hero.body.bottom - goal.y) < 1 && Math.abs(hero.x - goal.x) <= TALK_RANGE;
+    this.goalHint?.setVisible(atGoal);
+    if (interact && atGoal) this.pickBerries();
     if (interact && Math.abs(hero.x - DOOR.x) <= DOOR.w / 2 && this.isDoorOpen()) {
       if (this.map.town) this.toMap();
       else {

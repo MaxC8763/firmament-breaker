@@ -7,6 +7,7 @@ import type { XMoveMode } from '../combat/resolveXMove';
 import hitboxes from '../data/hitboxes.json';
 import type { Talk } from '../data/dialogue';
 import type { Manifest } from '../data/manifest';
+import { FOOD_KEY, type Food } from '../data/food';
 import { GROUND_Y, HERO, KO, KO_SFX, MUSIC, TICK_HZ, X_SPACING, ticks, type EnemyKind } from '../data/tuning';
 import type { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
@@ -98,6 +99,12 @@ export interface GameState {
   items: { kind: string; x: number; y: number }[];
   /** 居民：看著左邊還是右邊、頭上有沒有「↑」 */
   npcs: { name: string; x: number; facing: 1 | -1; hint: boolean }[];
+  /** 站在終點的野莓前面，看得到「↑」 */
+  goalHint: boolean;
+  /** 換圖的淡出、淡入還在進行 */
+  fading: boolean;
+  /** 帶著的食物 */
+  food: Food | null;
   /** 這張地圖打中敵人回了多少 MP（不含自然回復與道具；超過上限捨去的也算） */
   mpFromHits: number;
   /** 飛行中的彈丸（中心）；reflected＝被主角反射、改成主角陣營 */
@@ -496,6 +503,9 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
           angle: e.angle,
         })),
         npcs: scene.npcs.map((n) => ({ name: n.who.name, x: n.x, facing: n.flipX ? -1 : 1, hint: n.hint.visible })),
+        goalHint: !!scene.goalHint?.visible,
+        fading: scene.cameras.main.fadeEffect.isRunning,
+        food: scene.registry.get(FOOD_KEY) ?? null,
         items: scene.items.filter((i) => i.state.gone === 0).map((i) => ({ kind: i.kind, x: i.sprite.x, y: i.sprite.y })),
         mpFromHits,
         splashes: playing('enemies/poison_slime/splash').map(({ x, y }) => ({ x, y })),

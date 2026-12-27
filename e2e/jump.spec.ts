@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { DIALOGUE } from '../src/data/dialogue';
 import { STAGES } from '../src/data/maps';
+import { JUMP_NPCS, SALGIA_NPCS } from '../src/data/npcs';
 import { ITEM } from '../src/data/tuning';
 import { shotPath } from './env';
 import { pressOnce, ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
@@ -79,4 +81,67 @@ test('MP 藥水：吃掉就不見，5 秒後長回來；暫停的時候不計時
   await untilRec(page, 'r.back', 20_000);
   const { gone, back } = await rec(page);
   expect(Math.abs(back - gone - 300)).toBeLessThan(12);
+});
+
+const boy = SALGIA_NPCS[6];
+const saved = (page: Page) => page.evaluate(() => localStorage.getItem('firmament-breaker:cleared'));
+const CAME = '["forest-1","forest-2","forest-3","salgia"]';
+/** 從大地圖進城，走到採莓少年旁邊說話，停在選項；choose＝↓ 幾次再按 Z */
+async function askBoy(page: Page, first: string, down: number) {
+  await game(page, `placeHero(${boy.x - 60})`);
+  await until(page, `s.hero.x === ${boy.x - 60} && s.hero.state === 'Idle'`);
+  await pressOnce(page, 'ArrowUp', `s.dialogue?.text === '${first}'`);
+  await choose(page, down);
+}
+/** 按 Z 到最後一句的選項，選第 down 項 */
+async function choose(page: Page, down: number) {
+  while (!(await state(page)).dialogue.choices) await page.keyboard.press('z');
+  if (down) await pressOnce(page, 'ArrowDown', 's.dialogue.picked === 1');
+  await page.keyboard.press('z');
+}
+const inTown = "s.stage === 'salgia' && s.tick > 5";
+const inJump = "s.stage === 'salgia-jump' && s.tick > 5";
+
+test('從鎮上進挑戰、摘野莓、回鎮上拿派：記進存檔，可以再去一次', async ({ page }) => {
+  await page.addInitScript((came) => localStorage.getItem('firmament-breaker:cleared') ?? localStorage.setItem('firmament-breaker:cleared', came), CAME);
+  await ready(page, '?stage=map');
+  await page.keyboard.press('z');
+  await until(page, inTown);
+  // 下次再說：留在鎮上
+  await askBoy(page, boy.talks[0].lines[0].text, 1);
+  await until(page, 's.dialogue === null');
+  expect((await state(page)).stage).toBe('salgia');
+  await askBoy(page, boy.talks[1].lines[0].text, 0);
+  await until(page, inJump);
+  const { goal } = STAGES['salgia-jump'].maps[0];
+  await game(page, `placeHero(${goal!.x - 150}, ${goal!.y})`);
+  await until(page, `s.hero.y === ${goal!.y} && s.hero.state === 'Idle'`);
+  expect((await state(page)).goalHint).toBe(false);
+  await game(page, `placeHero(${goal!.x - 60}, ${goal!.y})`);
+  await until(page, `s.goalHint && !s.fading && s.hero.state === 'Idle' && s.camera.view.right > ${goal!.x + 200}`);
+  await shoot(page, { path: shotPath('jump-goal') });
+  await pressOnce(page, 'ArrowUp', `s.dialogue?.text === '${DIALOGUE.berries[0].text}'`);
+  expect(await saved(page)).toBe(CAME.replace(']', ',"salgia-jump"]'));
+  await page.keyboard.press('z');
+  for (const { text } of DIALOGUE.pie) {
+    await until(page, `s.stage === 'salgia' && !s.fading && s.dialogue?.text === '${text}'`);
+    expect((await state(page)).doorOpen).toBe(true);
+    if (text === DIALOGUE.pie[1].text) await shoot(page, { path: shotPath('jump-pie') });
+    await page.keyboard.press('z');
+  }
+  await until(page, "s.food === 'pie' && s.dialogue === null && s.tick > 5");
+  expect((await state(page)).hero.x).toBe(boy.x - 70);
+  // 再去一次
+  await askBoy(page, boy.talks[1].lines[0].text, 0);
+  await until(page, inJump);
+  // 找少年：再試一下就留著，回鎮上就回到他旁邊；帶著的派還在
+  const [guide] = JUMP_NPCS;
+  for (const down of [1, 0]) {
+    await game(page, `placeHero(${guide.x - 60})`);
+    await until(page, `s.hero.x === ${guide.x - 60} && s.hero.state === 'Idle'`);
+    await pressOnce(page, 'ArrowUp', `s.dialogue?.text === '${guide.talks[0].lines[0].text}'`);
+    await choose(page, down);
+    await until(page, down ? `s.dialogue === null && ${inJump}` : inTown);
+  }
+  expect(await state(page)).toMatchObject({ food: 'pie', hero: { x: boy.x - 70 }, dialogue: null });
 });

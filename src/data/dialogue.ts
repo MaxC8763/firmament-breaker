@@ -56,6 +56,13 @@ export const DIALOGUE = {
     { text: '「往東的路上就是。急著走嗎？先在鎮上歇歇吧。」', who: '旅店老闆娘' },
     { text: '「好麻煩……休息完就去看看。」', face: 'talk' },
   ],
+  /** 跳躍挑戰的終點：摘到野莓 */
+  berries: [{ text: '「摘到了。……回去等派。」', face: 'happy' }],
+  /** 帶著野莓回到鎮上 */
+  pie: [
+    { text: '「好多野莓！奶奶已經在烤了，這塊給你！」', who: '採莓少年' },
+    { text: '「……好吃。值得跳。」', face: 'happy' },
+  ],
 } satisfies Record<string, Line[]>;
 /** 開場：一張圖（assets/backgrounds/ 的檔名）配一段話 */
 export const OPENING: { image: string; lines: Line[] }[] = [

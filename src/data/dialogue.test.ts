@@ -12,6 +12,8 @@ describe('對話', () => {
       ['king', 3],
       ['forestEnd', 4],
       ['salgia', 7],
+      ['berries', 1],
+      ['pie', 2],
     ]);
     for (const { text } of lines) {
       expect(text).toMatch(/^「.+」$/);

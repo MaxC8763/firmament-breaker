@@ -8,12 +8,17 @@ export interface Npc {
   x: number;
   /** 每次對話播一段，輪流；有工作的居民照 talkOf 選 */
   talks: Talk[];
-  /** food＝食物攤：第一段給一份，已經帶著食物就說第二段 */
-  job?: 'food';
+  /** food＝食物攤：給一份食物；jump＝帶路去跳躍挑戰；back＝從挑戰回鎮上。都是選第一項才做 */
+  job?: 'food' | 'jump' | 'back';
 }
 
-/** 這次說哪一段：times＝這次開遊戲和他說過幾次，food＝帶著食物 */
-export const talkOf = ({ talks, job }: Npc, times: number, food: boolean): Talk => talks[job === 'food' ? Number(food) : times % talks.length];
+/** 現在說哪一段：times＝開遊戲後和他說過幾次，food＝帶著食物，jumped＝完成過跳躍挑戰 */
+export function talkOf({ talks, job }: Npc, times: number, { food, jumped }: { food: boolean; jumped: boolean }): Talk {
+  if (job === 'food') return talks[Number(food)];
+  // 帶路的只有第一次說來龍去脈，之後只問要不要去
+  if (job === 'jump') return talks[Number(times > 0 || jumped)];
+  return talks[times % talks.length];
+}
 
 const yuu = (text: string, face: Face): Line => ({ text, face });
 /** 居民：字串是他自己說的 */
@@ -63,5 +68,8 @@ export const SALGIA_NPCS: Npc[] = [
       choices: ['去看看', '下次再說'],
     },
     { lines: ['「姊姊，要去摘野莓嗎？」'], choices: ['去看看', '下次再說'] },
-  ]),
+  ], 'jump'),
 ];
+
+/** 跳躍挑戰的入口：少年在這裡等，想回去就找他 */
+export const JUMP_NPCS: Npc[] = [npc('採莓少年', 'npc_berry_boy', 360, [{ lines: ['「要回鎮上了嗎？」'], choices: ['回鎮上', '再試一下'] }], 'back')];
