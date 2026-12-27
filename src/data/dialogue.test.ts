@@ -13,7 +13,7 @@ describe('對話', () => {
       ['forestEnd', 4],
       ['salgia', 7],
       ['jumpAsk', 2],
-      ['jumpPraise', 4],
+      ['jumpPraise', 3],
       ['jumpAgain', 1],
       ['berries', 1],
       ['pie', 2],
