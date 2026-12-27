@@ -575,6 +575,62 @@ describe('主角受擊與死亡', () => {
     expect(w.h.state).toBe(HeroState.Idle);
   });
 
+  test('在平台上被打、擊退掉出邊緣：照一般的樣子往下掉，不沿用上一次跑跳與二段跳的速度和圖', () => {
+    const w = new World();
+    // 先跑跳、二段跳一次，跳回平台上站好
+    w.y = w.floorY = -400;
+    w.step([], ['right']);
+    w.step();
+    w.step(['right'], ['right']);
+    expect(w.h.state).toBe(HeroState.Run);
+    w.step(['right', 'jump'], ['jump']);
+    for (let i = 0; i < 10; i++) w.step(['right', 'jump']);
+    w.step(['right']);
+    w.step(['right', 'jump'], ['jump']);
+    w.untilLanded();
+    idle(w, 60);
+    expect(w.h.state).toBe(HeroState.Idle);
+
+    hurtHero(w.h, 50, 1);
+    w.floorY = 0;
+    while (w.h.state === HeroState.Hurt) w.step(['right']);
+    expect(w.h.state).toBe(HeroState.Air);
+    expect(w.step(['right']).vx).toBe(HERO.walkSpeed);
+    expect(heroView(w.h).anim).toBe('hero/jump');
+  });
+
+  test('在平台上跑著被打、掉出邊緣：空中也是走路的速度', () => {
+    const w = new World();
+    w.y = w.floorY = -400;
+    w.step([], ['right']);
+    w.step();
+    w.step(['right'], ['right']);
+    expect(w.h.state).toBe(HeroState.Run);
+    hurtHero(w.h, 50, 1);
+    w.floorY = 0;
+    while (w.h.state === HeroState.Hurt) w.step(['right']);
+    expect(w.h.state).toBe(HeroState.Air);
+    expect(w.step(['right']).vx).toBe(HERO.walkSpeed);
+  });
+
+  test('在空中被打：這次跳躍的二段跳用過就是用過，速度照舊', () => {
+    const w = new World();
+    w.step([], ['right']);
+    w.step();
+    w.step(['right'], ['right']);
+    w.step(['right', 'jump'], ['jump']);
+    for (let i = 0; i < 10; i++) w.step(['right', 'jump']);
+    w.step(['right']);
+    w.step(['right', 'jump'], ['jump']);
+    hurtHero(w.h, 50, 1);
+    while (w.h.state === HeroState.Hurt) w.step(['right']);
+    expect(w.h.state).toBe(HeroState.Air);
+    expect(w.step(['right']).vx).toBe(HERO.runSpeed);
+    const { vy } = w;
+    w.step(['right', 'jump'], ['jump']);
+    expect(w.vy).toBeGreaterThan(vy);
+  });
+
   test('被打會打斷出招', () => {
     const w = new World();
     w.step([], ['attack']);

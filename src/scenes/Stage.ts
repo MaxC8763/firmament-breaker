@@ -262,7 +262,7 @@ export class Stage extends Phaser.Scene {
   enemyAttacks: boolean;
   /** 一幀最多補跑多少毫秒的邏輯。只有開發模式的除錯函式會改成一個 tick 的長度：瀏覽器測試逐 tick 取樣、定格在指定的 tick */
   maxDeltaMs: number;
-  /** ↓＋Z 往下穿時腳底的 y：腳底掉過平台的厚度之前，上緣在這個高度的平台都不擋 */
+  /** ↓＋Z 往下穿時腳底的 y：腳底掉過平台的厚度、或又回到上面之前，上緣在這個高度的平台都不擋 */
   private dropY: number | null;
   /** 跳躍挑戰的示範：t＝第幾個 tick，row＝頭上的鍵帽，skip＝右上角的「ESC 跳過」；沒在示範是 null */
   demo: { t: number; row: Phaser.GameObjects.Container; skip: Phaser.GameObjects.Container; then: () => void } | null;
@@ -744,8 +744,10 @@ export class Stage extends Phaser.Scene {
     });
     for (const [pillar, n] of spawns) this.spawnMimic(pillar, n);
     this.physics.world.singleStep();
-    // 腳底掉過平台的下緣，那個平台的上緣已經離得夠遠，物理不會再把主角推回上面
-    if (this.dropY !== null && this.hero.body.bottom > this.dropY + PLATFORM_THICKNESS) this.dropY = null;
+    // 腳底掉過平台的下緣，那個平台的上緣已經離得夠遠，物理不會再把主角推回上面；
+    // 還沒掉過就二段跳回到上面，也不算往下穿了，落下時才踩得住
+    const { bottom } = this.hero.body;
+    if (this.dropY !== null && (bottom < this.dropY || bottom > this.dropY + PLATFORM_THICKNESS)) this.dropY = null;
     // 打倒頭目的演出中：做到一半的招式只剩動作，不再打人、不再生成劍氣
     if (!this.ko) {
       if (out.spawnWave) this.spawnWave();

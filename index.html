@@ -7,10 +7,13 @@
     <style>
       html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
       #game { width: 100%; height: 100%; }
+      #loading { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; font: 28px sans-serif; color: #201a33; pointer-events: none; background: #cfe3ef; }
     </style>
   </head>
   <body>
     <div id="game"></div>
+    <!-- 遊戲的程式還沒下載完就看得到；Boot 更新進度，載完拿掉 -->
+    <p id="loading">載入中…</p>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
