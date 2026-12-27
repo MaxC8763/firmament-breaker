@@ -3,6 +3,7 @@ import { BEAM, beamTexture } from '../combat/beam';
 import type { Manifest } from '../data/manifest';
 import { PROPS } from '../data/maps';
 import { entryFromQuery } from '../dev/stageList';
+import { versioned } from '../update';
 import { PRACTICE_KEY } from './Stage';
 
 // 背景與地形的圖不進 atlas：用 Vite 的 ?url 拿到建置後的網址（已經含正式站的子路徑），鍵是檔名（不含副檔名）
@@ -24,10 +25,10 @@ export class Boot extends Phaser.Scene {
     this.load.on(Phaser.Loader.Events.PROGRESS, (done: number) => void (loading.textContent = `載入中… ${Math.floor(done * 100)}%`));
     // 正式站在子路徑底下，路徑要從 BASE_URL 開始
     this.load.setPath(import.meta.env.BASE_URL);
-    this.load.atlas('art', 'atlas.png', 'atlas.json');
-    this.load.atlas('foes', 'foes.png', 'foes.json');
-    this.load.atlas('void', 'void.png', 'void.json');
-    this.load.json('manifest', 'manifest.json');
+    this.load.atlas('art', versioned('atlas.png'), versioned('atlas.json'));
+    this.load.atlas('foes', versioned('foes.png'), versioned('foes.json'));
+    this.load.atlas('void', versioned('void.png'), versioned('void.json'));
+    this.load.json('manifest', versioned('manifest.json'));
     // ?url 的網址已經是完整路徑，不再加前綴
     this.load.setPath('');
     for (const [path, url] of Object.entries(IMAGES)) this.load.image(fileKey(path), url);
