@@ -10,6 +10,8 @@ const IMAGES = import.meta.glob<string>(['../../assets/backgrounds/*', '../../as
 const SOUNDS = import.meta.glob<string>(['../../assets/sfx/*', '../../assets/music/*'], { query: '?url', import: 'default', eager: true });
 // 長條劍氣的圖集頁（npm run art:beam 產生；source/ 底下的原檔不載入）
 const BEAM_PAGES = import.meta.glob<string>('../../art/a_beam/*.webp', { query: '?url', import: 'default', eager: true });
+/** index.html 裡蓋在畫面上的「載入中」 */
+const loading = document.querySelector('#loading')!;
 const fileKey = (path: string) => path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.'));
 
 // 載入美術管線產出的 atlas（主角等一張、怪物一張、異空系一張）與 manifest，替每個有格的資料夾建好動畫
@@ -19,6 +21,7 @@ export class Boot extends Phaser.Scene {
   }
 
   preload() {
+    this.load.on(Phaser.Loader.Events.PROGRESS, (done: number) => void (loading.textContent = `載入中… ${Math.floor(done * 100)}%`));
     // 正式站在子路徑底下，路徑要從 BASE_URL 開始
     this.load.setPath(import.meta.env.BASE_URL);
     this.load.atlas('art', 'atlas.png', 'atlas.json');
@@ -33,6 +36,9 @@ export class Boot extends Phaser.Scene {
   }
 
   create() {
+    // 少了任何一個檔案，後面都會出錯
+    if (this.load.totalFailed) return void (loading.textContent = '載入失敗，請重新整理網頁');
+    loading.remove();
     const manifest: Manifest = this.cache.json.get('manifest');
     for (const [group, meta] of Object.entries(manifest.groups)) {
       if (!meta.frames) continue;
