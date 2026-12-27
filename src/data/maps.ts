@@ -18,7 +18,7 @@ export interface Theme {
   farTint?: number;
   mid: string;
   midTint?: number;
-  ground: 'grass' | 'sand' | 'stone' | 'common_grass' | 'forest_void';
+  ground: 'grass' | 'sand' | 'stone' | 'common_grass' | 'forest_void' | 'salgia';
   /** 手繪的整套圖：遠景與中景剛好一個畫面高，地面是一整條，平台是整塊（只有 480 和 240 寬） */
   painted?: true;
   /** 擺設用哪一張圖；沒給就是 forest_props */
@@ -39,6 +39,8 @@ export interface MapData {
   noDoor?: true;
   /** 練習場：主角在這個範圍裡顯示 HP、MP，MP 一直是滿的 */
   practice?: { left: number; right: number };
+  /** 城鎮的房屋與擺設：assets/town/ 的檔名、中心的 x；照順序畫，後面的蓋住前面的 */
+  decor?: [art: string, x: number][];
   /** 站在地面上、可以對話的人 */
   npcs?: Npc[];
   platforms: Platform[];
@@ -351,7 +353,30 @@ const FOREST_3: MapData[] = [
 ];
 
 /** 薩爾吉亞：城鎮 */
-const SALGIA: MapData[] = [{ town: true, npcs: SALGIA_NPCS, practice: { left: 2750, right: 3300 }, platforms: [], enemies: [{ kind: 'dummy', x: 3050 }], items: [], theme: FOREST_THEME }];
+const SALGIA: MapData[] = [
+  {
+    town: true,
+    npcs: SALGIA_NPCS,
+    practice: { left: 2750, right: 3300 },
+    platforms: [],
+    enemies: [{ kind: 'dummy', x: 3050 }],
+    items: [],
+    theme: { far: 'salgia_far', mid: 'salgia_mid', ground: 'salgia', painted: true },
+    // 旅店 → 藥草舖 → 廣場的井、烤肉攤、長椅 → 民房與練習場 → 往森林的門
+    decor: [
+      ['inn', 480],
+      ['planter', 870],
+      ['herb_shop', 1150],
+      ['well', 1660],
+      ['grill', 2020],
+      ['house_blue', 2700],
+      ['bench', 2500],
+      ['lamp', 2400],
+      ['house_yellow', 3390],
+      ['berry_baskets', 3520],
+    ],
+  },
+];
 
 /** 薩爾吉亞的跳躍挑戰：平台越來越遠，第 1 個以後的都要在空中出招才到得了（jumpCourse.test.ts 用主角邏輯驗證） */
 const JUMP_PLATFORMS: Platform[] = [

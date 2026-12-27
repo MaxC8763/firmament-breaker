@@ -44,7 +44,7 @@ const REGIONS: Record<RegionId, Story> = {
   },
   salgia: {
     title: '薩爾吉亞',
-    image: 'forest_far',
+    image: 'salgia_far',
     text: [
       '被明亮森林圍繞的樸實小鎮。木屋配上石砌的地基，外圍是一圈矮石牆，中心是圓形的市集廣場。',
       '藥草舖和旅店特別多，居民也很親切。走累了，就在這裡好好休息吧。',

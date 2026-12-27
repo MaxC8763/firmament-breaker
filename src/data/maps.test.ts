@@ -153,6 +153,12 @@ describe('地圖資料', () => {
     expect(maps).toHaveLength(1);
     expect(maps[0]).toMatchObject({ town: true, platforms: [], enemies: [{ kind: 'dummy', x: 3050 }], items: [] });
     expect(widthOf(maps[0])).toBe(3840);
+    // 房屋與擺設都有圖，不擋住出口的門
+    const images = Object.keys(import.meta.glob('../../assets/town/*'));
+    for (const [art, x] of maps[0].decor!) {
+      expect(images).toContain(`../../assets/town/${art}.webp`);
+      expect(x).toBeLessThan(DOOR.x - DOOR.w / 2);
+    }
   });
 
   test('戰鬥的關卡都是 3840 寬，也不是城鎮', () => {

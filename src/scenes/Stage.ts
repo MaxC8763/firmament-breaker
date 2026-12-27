@@ -61,7 +61,7 @@ const ITEM_BOX = { x: -32, y: -88, w: 64, h: 88 };
  */
 const BACKDROP = { farScale: 1.45, midScale: 0.7, groundScale: 1.5, platformBoard: 40 };
 /** 手繪那一套的大小：地面與平台的圖上方有突出的草，surface＝草皮上緣在圖上的 y；擺設的底部在每格由上往下 460 */
-const PAINTED = { groundScale: 0.7, groundSurface: 300, tuft: 11, platformScale: 0.4, platformSurface: 7, propScale: 0.45, propBase: 460 };
+const PAINTED = { groundScale: 0.7, groundSurface: 300, tuft: 11, platformScale: 0.4, platformSurface: 7, propScale: 0.45, propBase: 460, decorScale: 0.6 };
 
 /** 門與野莓上面的「↑」 */
 const UP = { fontFamily: 'sans-serif', fontSize: '72px', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 8 };
@@ -1524,10 +1524,7 @@ export class Stage extends Phaser.Scene {
     this.waves = this.waves.filter((w) => w.age < ticks(WAVE.lifeMs));
   }
 
-  /**
-   * 背景與地形（左右重複的圖）：遠景半速、中景 3/4 速捲動；地面上面一排是地表、下面是土；
-   * 單向平台用平台圖上半部的板子，縮到平台的厚度
-   */
+  /** 這張地圖的鏡頭倍率 */
   private get zoom() {
     return this.map.camera?.zoom ?? 1;
   }
@@ -1552,6 +1549,10 @@ export class Stage extends Phaser.Scene {
     o.setPosition(width / 2 + (o.x - width / 2) / this.zoom, height / 2 + (o.y - height / 2) / this.zoom).setScale(o.scaleX / this.zoom, o.scaleY / this.zoom);
   }
 
+  /**
+   * 背景與地形（左右重複的圖）：遠景半速、中景 3/4 速捲動；地面上面一排是地表、下面是土；
+   * 單向平台用平台圖上半部的板子，縮到平台的厚度
+   */
   private drawBackground(map: MapData) {
     const { height } = this.scale;
     const { width, top: sky } = this.view;
@@ -1569,6 +1570,7 @@ export class Stage extends Phaser.Scene {
 
     if (painted) {
       const { groundScale, groundSurface, tuft, platformScale, platformSurface, propScale, propBase } = PAINTED;
+      for (const [art, x] of map.decor ?? []) this.add.image(x, GROUND_Y, art).setOrigin(0.5, 1).setScale(PAINTED.decorScale);
       for (const p of map.props ?? []) this.add.image(p.x, GROUND_Y, props, p.kind).setOrigin(0.5, propBase / 512).setScale(propScale);
       const above = tuft * groundScale;
       this.add
