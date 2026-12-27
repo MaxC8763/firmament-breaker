@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { DIALOGUE } from '../src/data/dialogue';
 import { DOOR } from '../src/data/maps';
+import { SALGIA_NPCS } from '../src/data/npcs';
 import { shotPath } from './env';
 import { doubleTap, pressOnce, ready, rec, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
 
@@ -52,4 +54,76 @@ test('薩爾吉亞的暫停畫面有地區簡介', async ({ page }) => {
   await pressOnce(page, 'Enter', "s.pauseMenu?.tabs.join() === '操作說明,地區簡介'");
   await pressOnce(page, 'ArrowRight', "s.pauseMenu.text.includes('市集廣場')");
   await shoot(page, { path: shotPath('town-pause') });
+});
+
+const lineIs = (text: string) => `s.dialogue?.text === '${text}'`;
+/** 站在 x、按 ↑ 說話，等第一句出現 */
+async function talk(page: Page, x: number, first: string) {
+  await stand(page, x);
+  await pressOnce(page, 'ArrowUp', lineIs(first));
+}
+
+test('七位居民：走近才出現「↑」，按 ↑ 對話，兩個人面對面；每次換下一段，輪完從頭', async ({ page }) => {
+  await ready(page, TOWN);
+  for (const [i, { name, x, talks }] of SALGIA_NPCS.entries()) {
+    await stand(page, x - 85);
+    await until(page, `!s.npcs[${i}].hint`);
+    await stand(page, x - 75);
+    await until(page, `s.npcs[${i}].hint`);
+    await shoot(page, { path: shotPath(`town-npc-${i}`) });
+    await pressOnce(page, 'ArrowUp', lineIs(talks[0].lines[0].text));
+    const s = await state(page);
+    expect(s.dialogue).toMatchObject({ name, dim: true });
+    expect([s.hero.facing, s.npcs[i].facing, s.npcs[i].hint]).toEqual([1, -1, false]);
+    await pressOnce(page, 'Escape', 's.dialogue === null');
+    // 從另一邊說話：都轉過來
+    await talk(page, x + 60, talks[1].lines[0].text);
+    expect([(await state(page)).hero.facing, (await state(page)).npcs[i].facing]).toEqual([-1, 1]);
+    await pressOnce(page, 'Escape', 's.dialogue === null');
+  }
+  await talk(page, 620, SALGIA_NPCS[0].talks[0].lines[0].text);
+});
+
+test('走過去說話：人停下來，說完不會繼續滑、也不會跳', async ({ page }) => {
+  await ready(page, TOWN);
+  await stand(page, 400);
+  await doubleTap(page, 'ArrowRight');
+  await until(page, 's.npcs[0].hint');
+  await pressOnce(page, 'ArrowUp', 's.dialogue !== null');
+  const { tick, hero: { x } } = await state(page);
+  expect((await state(page)).hero.state).toBe('Idle');
+  await page.keyboard.up('ArrowRight');
+  await pressOnce(page, 'z', "s.dialogue?.name === '小悠'");
+  await page.keyboard.press('z');
+  await until(page, `s.dialogue === null && s.tick > ${tick + 15}`);
+  expect(await state(page)).toMatchObject({ hero: { x, y: 900, state: 'Idle' } });
+});
+
+const saved = (page: Page) => page.evaluate(() => localStorage.getItem('firmament-breaker:cleared'));
+
+test('第一次從大地圖進城：旅店老闆娘先說話，播完就記成來過；重新整理後再進不重播', async ({ page }) => {
+  await ready(page, '?stage=map');
+  await page.evaluate(() => localStorage.setItem('firmament-breaker:cleared', '["forest-1","forest-2","forest-3"]'));
+  await ready(page, '?stage=map');
+  await page.keyboard.press('z');
+  for (const { text } of DIALOGUE.salgia) {
+    await until(page, lineIs(text));
+    expect(await saved(page)).toBe('["forest-1","forest-2","forest-3"]');
+    if (text === DIALOGUE.salgia[1].text) await shoot(page, { path: shotPath('town-enter') });
+    await page.keyboard.press('z');
+  }
+  await until(page, 's.dialogue === null && s.tick > 5');
+  expect(await saved(page)).toBe('["forest-1","forest-2","forest-3","salgia"]');
+  await ready(page, '?stage=map');
+  expect((await state(page)).worldMap).toMatchObject({ nodes: ['cleared', 'cleared', 'cleared', 'cleared'], selected: 3 });
+  await page.keyboard.press('z');
+  await until(page, "s.stage === 'salgia' && s.tick > 5");
+  expect((await state(page)).dialogue).toBeNull();
+});
+
+test('從網址進城：不自動對話、不存檔', async ({ page }) => {
+  await ready(page, TOWN);
+  await until(page, 's.tick > 10');
+  expect((await state(page)).dialogue).toBeNull();
+  expect(await saved(page)).toBeNull();
 });

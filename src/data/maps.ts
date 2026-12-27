@@ -1,4 +1,5 @@
 // 每一關的小地圖與關卡流程：座標是世界座標，地面 y＝GROUND_Y，地圖兩端是牆，入口在左端、門在右端
+import { SALGIA_NPCS, type Npc } from './npcs';
 import { GROUND_Y, HERO, WORLD_WIDTH, type EnemyKind, type Music } from './tuning';
 
 /** 單向平台：只有上緣擋得住，從下面跳得上去。x 是左緣、top 是上緣的 y，寬是一個地板方格（240）的倍數 */
@@ -32,6 +33,8 @@ export interface MapData {
   width?: number;
   /** 城鎮：不顯示 HP、MP，門一直開著、直接回大地圖 */
   town?: true;
+  /** 站在地面上、可以對話的人 */
+  npcs?: Npc[];
   platforms: Platform[];
   /**
    * 敵人的腳底 x；平常只走地面，給了 y（平台的上緣）就站在那個平台上、不離開。mimic＝換成異空擬體。
@@ -338,7 +341,7 @@ const FOREST_3: MapData[] = [
 ];
 
 /** 薩爾吉亞：城鎮 */
-const SALGIA: MapData[] = [{ town: true, platforms: [], enemies: [], items: [], theme: FOREST_THEME }];
+const SALGIA: MapData[] = [{ town: true, npcs: SALGIA_NPCS, platforms: [], enemies: [], items: [], theme: FOREST_THEME }];
 
 /** 有關卡的地區 */
 export type RegionId = 'forest' | 'salgia';

@@ -96,6 +96,8 @@ export interface GameState {
   enemies: { id: number; kind: string; mimic: boolean; owner: number | null; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null; dazed: boolean; shadow: { x: number; locked: boolean } | null }[];
   /** 地圖上還沒被吃掉的道具 */
   items: { kind: string; x: number; y: number }[];
+  /** 居民：看著左邊還是右邊、頭上有沒有「↑」 */
+  npcs: { name: string; x: number; facing: 1 | -1; hint: boolean }[];
   /** 這張地圖打中敵人回了多少 MP（不含自然回復與道具；超過上限捨去的也算） */
   mpFromHits: number;
   /** 飛行中的彈丸（中心）；reflected＝被主角反射、改成主角陣營 */
@@ -492,6 +494,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
           shadow: shadowOf(e.logic),
           flash: e.flashColor,
         })),
+        npcs: scene.npcs.map((n) => ({ name: n.who.name, x: n.x, facing: n.flipX ? -1 : 1, hint: n.hint.visible })),
         items: scene.items.map((i) => ({ kind: i.kind, x: i.sprite.x, y: i.sprite.y })),
         mpFromHits,
         splashes: playing('enemies/poison_slime/splash').map(({ x, y }) => ({ x, y })),

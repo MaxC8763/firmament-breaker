@@ -83,4 +83,5 @@ export const STAGE_TALK: Partial<Record<StageId, Partial<Record<'enter' | 'boss'
   'forest-1': { enter: 'forest1' },
   'forest-2': { enter: 'forest2' },
   'forest-3': { boss: 'king', clear: 'forestEnd' },
+  salgia: { enter: 'salgia' },
 };

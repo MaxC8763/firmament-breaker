@@ -21,7 +21,8 @@ import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/
 import { airborne, isForest, openingCool, spitBall } from '../entities/forestLogic';
 import { isPillar, maySpawn, spawnKinds } from '../entities/pillarLogic';
 import { Hero } from '../entities/Hero';
-import { activeFrame, casting, cutinProgress, dropInputs, eatItem, frameAt, HeroState, hurtHero, runDirection, skipToRecovery, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
+import { Npc } from '../entities/Npc';
+import { activeFrame, casting, cutinProgress, dropInputs, eatItem, frameAt, HeroState, hurtHero, runDirection, skipToRecovery, standFor, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
 import { noButtons, snapFrame, TICK_MS, type Button, type InputFrame } from '../input/input';
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
@@ -203,6 +204,8 @@ export function playMusic({ sound }: Phaser.Scene, key: Music | undefined) {
 export const PRACTICE_KEY = 'practice';
 /** 這次開遊戲播過的對話：死亡重來、再進同一關都不重播 */
 const played = new Set<DialogueId>();
+/** 這次開遊戲和每位居民說過幾次話：每次換下一段 */
+const talked = new Map<string, number>();
 
 export class Stage extends Phaser.Scene {
   /** 這張地圖和進入時的 HP／MP（死亡重來用） */
@@ -213,6 +216,8 @@ export class Stage extends Phaser.Scene {
   private talking: { over: boolean; then: () => void } | null;
   hero: Hero;
   enemies: Enemy[];
+  /** 居民：畫在角色後面 */
+  npcs: Npc[];
   /** 這張地圖的異空柱生得出哪些怪 */
   private spawnKinds: ForestKind[];
   /** 開場之後加進來幾隻敵人：編號用 */
@@ -364,6 +369,7 @@ export class Stage extends Phaser.Scene {
     this.doorHint = this.add
       .text(DOOR.x, GROUND_Y - DOOR.h - 56, '↑', { fontFamily: 'sans-serif', fontSize: '72px', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 8 })
       .setOrigin(0.5);
+    this.npcs = (map.npcs ?? []).map((n) => new Npc(this, n));
     this.items = map.items.map(({ kind, x, y }) => {
       const g = manifest.groups[`items/${kind}`];
       const [cw, ch] = g.canvas;
@@ -464,7 +470,8 @@ export class Stage extends Phaser.Scene {
       this.scene.stop('Dialogue');
     });
 
-    if (this.entry.map === 0) this.talk('enter');
+    // 城鎮沒有過關：第一次進城的對話播完就算來過
+    if (this.entry.map === 0) this.talk('enter', () => map.town && saveClear(this.entry.stage));
 
     if (import.meta.env.DEV) installDevTools(this, manifest);
 
@@ -506,6 +513,17 @@ export class Stage extends Phaser.Scene {
       talking.over = true;
     };
     this.scene.launch('Dialogue', { ...talk, done } satisfies DialogueData);
+  }
+
+  /** 和居民說話：兩個人面對面，每次換下一段 */
+  private talkTo(npc: Npc) {
+    if (!standFor(this.hero.logic, npc.x - this.hero.x)) return;
+    npc.face(this.hero.x - npc.x);
+    npc.hint.setVisible(false);
+    const { name, talks } = npc.who;
+    const times = talked.get(name) ?? 0;
+    talked.set(name, times + 1);
+    this.say(talks[times % talks.length]);
   }
 
   private showHud(on: boolean) {
@@ -643,7 +661,11 @@ export class Stage extends Phaser.Scene {
     // 站在開著的門前按 ↑：進下一張的入口；最後一張的門是關卡完成，城鎮的門回大地圖。打盹中按 ↑ 只會驚醒
     const hero = this.hero;
     const awake = ![HeroState.Dead, HeroState.Doze, HeroState.Wake].includes(hero.logic.state);
-    if (frame.pressed.up && awake && hero.body.blocked.down && Math.abs(hero.x - DOOR.x) <= DOOR.w / 2 && this.isDoorOpen()) {
+    const interact = frame.pressed.up && awake && hero.body.blocked.down;
+    for (const n of this.npcs) n.step(hero.logic.tick, hero.x);
+    const npc = interact && this.npcs.find((n) => n.near(hero.x));
+    if (npc) this.talkTo(npc);
+    if (interact && Math.abs(hero.x - DOOR.x) <= DOOR.w / 2 && this.isDoorOpen()) {
       if (this.map.town) this.toMap();
       else {
         const next = nextEntry('door', this.entry, hero.logic);
