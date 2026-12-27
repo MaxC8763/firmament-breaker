@@ -22,15 +22,16 @@ const RADIUS = 32;
 /** Credits：外部素材授權清單裡第三方素材的每一列（建置時就讀進來） */
 const CREDITS = creditLines(parseCsv(licenses));
 
-// 大地圖：←→ 選關卡、Z 進入、C 看 Credits；打過一關，下一關才進得去
+// 大地圖：←→ 選關卡、Z 進入、C 看 Credits，帶著食物時 ↑↓ 選下一關吃哪一份；打過一關，下一關才進得去
 export class WorldMap extends Phaser.Scene {
   selected: number;
   /** 每個點的狀態 */
   nodes: (keyof typeof COLOR)[];
   private cursor: Phaser.GameObjects.Triangle;
   label: Phaser.GameObjects.Text;
-  /** 從城鎮帶著的食物；沒有是 null */
-  private food: Food | null;
+  /** 從城鎮帶著的食物；picked＝下一關吃第幾份，等於份數是先不吃 */
+  private foods: Food[];
+  private picked: number;
 
   constructor() {
     super('WorldMap');
@@ -64,8 +65,9 @@ export class WorldMap extends Phaser.Scene {
     });
     this.cursor = this.add.triangle(0, 0, 0, 0, 40, 0, 20, 32, 0xffffff).setStrokeStyle(5, INK);
     // 帶著食物：標籤多一行，框往上長高
-    this.food = this.registry.get(FOOD_KEY) ?? null;
-    const extra = this.food ? 50 : 0;
+    this.foods = this.registry.get(FOOD_KEY) ?? [];
+    this.picked = 0;
+    const extra = this.foods.length ? 50 : 0;
     this.add.graphics().fillStyle(INK, 0.95).fillRoundedRect(width / 2 - 400, 960 - extra, 800, 84 + extra, 20);
     this.label = text(width / 2, 1002 - extra / 2, '', 36, '#ffffff').setAlign('center').setLineSpacing(8);
     this.move(0);
@@ -80,6 +82,8 @@ export class WorldMap extends Phaser.Scene {
     // Credits 開著時，方向鍵沒有作用，其他鍵都是關掉
     onKey(this, KEY.LEFT, () => credits.visible || this.move(-1));
     onKey(this, KEY.RIGHT, () => credits.visible || this.move(1));
+    onKey(this, KEY.UP, () => credits.visible || this.pick(-1));
+    onKey(this, KEY.DOWN, () => credits.visible || this.pick(1));
     onKey(this, KEY.Z, () => (credits.visible ? credits.setVisible(false) : this.enter()));
     onKey(this, KEY.ENTER, () => (credits.visible ? credits.setVisible(false) : this.enter()));
     onKey(this, KEY.C, () => credits.setVisible(!credits.visible));
@@ -97,14 +101,25 @@ export class WorldMap extends Phaser.Scene {
     const [x, y] = SPOTS[this.selected];
     this.cursor.setPosition(x, y - RADIUS - 28);
     const name = this.nodes[this.selected] === 'locked' ? '還沒解鎖' : `${STAGES[ROUTE[this.selected]].name}　　Z 進入`;
-    this.label.setText(this.food ? [name, foodLine(this.food)] : name);
+    this.label.setText(this.foods.length ? [name, foodLine(this.food)] : name);
+  }
+
+  /** 下一關要吃的；先不吃、沒帶著是 null */
+  private get food(): Food | null {
+    return this.foods[this.picked] ?? null;
+  }
+
+  /** 換下一關吃哪一份，最後一個是先不吃 */
+  private pick(d: number) {
+    this.picked = Phaser.Math.Wrap(this.picked + d, 0, this.foods.length + 1);
+    this.move(0);
   }
 
   private enter() {
     if (this.nodes[this.selected] === 'locked') return;
     this.registry.set(PRACTICE_KEY, false);
-    const { entry, food } = eat(levelStart(ROUTE[this.selected]), this.food);
-    this.registry.set(FOOD_KEY, food);
+    const { entry, foods } = eat(levelStart(ROUTE[this.selected]), this.foods, this.food);
+    this.registry.set(FOOD_KEY, foods);
     this.scene.start('Stage', entry);
   }
 }

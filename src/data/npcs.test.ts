@@ -26,7 +26,7 @@ describe('薩爾吉亞的居民', () => {
     }
   });
 
-  test('閒聊的一段一段輪流；食物攤只看有沒有帶著食物', () => {
+  test('閒聊的一段一段輪流；食物攤只看有沒有帶著角兔燒烤', () => {
     const [innkeeper, , , griller] = SALGIA_NPCS;
     expect([0, 1, 2].map((n) => talkOf(innkeeper, n, { food: true, jumped: true }))).toEqual([innkeeper.talks[0], innkeeper.talks[1], innkeeper.talks[0]]);
     expect([0, 1, 2].map((n) => talkOf(griller, n, { food: false, jumped: false }))).toEqual([griller.talks[0], griller.talks[0], griller.talks[0]]);

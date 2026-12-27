@@ -98,16 +98,16 @@ export interface GameState {
   enemies: { id: number; kind: string; mimic: boolean; owner: number | null; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null; angle: number; dazed: boolean; shadow: { x: number; locked: boolean } | null }[];
   /** 地圖上還沒被吃掉的道具 */
   items: { kind: string; x: number; y: number }[];
-  /** 居民：看著左邊還是右邊、頭上有沒有「↑」 */
+  /** 居民：看著左邊還是右邊、頭上有沒有「SPACE」 */
   npcs: { name: string; x: number; facing: 1 | -1; hint: boolean }[];
-  /** 站在終點的野莓前面，看得到「↑」 */
+  /** 站在終點的野莓前面，看得到「SPACE」 */
   goalHint: boolean;
   /** 跳躍挑戰的示範演到第幾個 tick、哪幾個鍵帽亮著；沒在示範是 null */
   demo: { t: number; lit: boolean[] } | null;
   /** 換圖的淡出、淡入還在進行 */
   fading: boolean;
-  /** 帶著的食物 */
-  food: Food | null;
+  /** 帶著的食物，剛拿到的在最前面 */
+  food: Food[];
   /** 這張地圖打中敵人回了多少 MP（不含自然回復與道具；超過上限捨去的也算） */
   mpFromHits: number;
   /** 飛行中的彈丸（中心）；reflected＝被主角反射、改成主角陣營 */
@@ -509,7 +509,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         goalHint: !!scene.goalHint?.visible,
         demo: scene.demo && { t: scene.demo.t, lit: litCaps(scene.demo.t - 1) },
         fading: scene.cameras.main.fadeEffect.isRunning,
-        food: scene.registry.get(FOOD_KEY) ?? null,
+        food: scene.registry.get(FOOD_KEY) ?? [],
         items: scene.items.filter((i) => i.state.gone === 0).map((i) => ({ kind: i.kind, x: i.sprite.x, y: i.sprite.y })),
         mpFromHits,
         splashes: playing('enemies/poison_slime/splash').map(({ x, y }) => ({ x, y })),

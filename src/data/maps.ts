@@ -51,7 +51,7 @@ export interface MapData {
   enemies: { kind: EnemyKind; x: number; y?: number; mimic?: true }[];
   /** 道具的腳底：放在地面（GROUND_Y）或平台的上緣 */
   items: { kind: 'hp' | 'mp'; x: number; y: number }[];
-  /** 終點的野莓：站在這裡按 ↑ 摘下，回到鎮上 */
+  /** 終點的野莓：站在這裡按 SPACE 摘下，回到鎮上 */
   goal?: { x: number; y: number };
   /** 道具吃掉後會長回來 */
   respawn?: true;
@@ -390,7 +390,8 @@ const JUMP_PLATFORMS: Platform[] = [
 ];
 const SALGIA_JUMP: MapData[] = [
   {
-    width: 12000,
+    // 右端緊接著最後一個平台：跳過頭會被牆擋住，不會掉下去
+    width: 11820,
     camera: { zoom: 0.6, lead: 400 },
     noDoor: true,
     platforms: JUMP_PLATFORMS,

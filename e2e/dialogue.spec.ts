@@ -50,9 +50,9 @@ test('進第一關先對話：關卡停住、音樂照播；Z 一句一句看完
   expect(await state(page)).toMatchObject({ paused: false, hero: { state: 'Idle', y: 900 } });
 });
 
-test('對話中按 Enter 是下一句，按完最後一句不會打開暫停', async ({ page }) => {
+for (const key of ['Enter', 'Space']) test(`對話中按 ${key} 是下一句，按完最後一句不會打開暫停`, async ({ page }) => {
   await enter(page, 'forest-1');
-  await read(page, 'forest1', undefined, 'Enter');
+  await read(page, 'forest1', undefined, key);
   await until(page, 's.tick > 20');
   expect(await state(page)).toMatchObject({ paused: false, pauseMenu: null });
   await pressOnce(page, 'Enter', 's.pauseMenu !== null');
