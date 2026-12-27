@@ -13,7 +13,9 @@ import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, t
 import hitboxes from '../data/hitboxes.json';
 import { DIALOGUE, STAGE_TALK, type DialogueId, type Talk } from '../data/dialogue';
 import type { Manifest } from '../data/manifest';
+import { FOOD_KEY, take, type Food } from '../data/food';
 import { DOOR, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, widthOf, type Entry, type MapData, type StageData } from '../data/maps';
+import { talkOf } from '../data/npcs';
 import { CAMERA, DASH, ENEMIES, FOREST, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, ticks, type EnemyKind, type ForestKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
@@ -520,10 +522,19 @@ export class Stage extends Phaser.Scene {
     if (!standFor(this.hero.logic, npc.x - this.hero.x)) return;
     npc.face(this.hero.x - npc.x);
     npc.hint.setVisible(false);
-    const { name, talks } = npc.who;
+    const { name, job } = npc.who;
     const times = talked.get(name) ?? 0;
     talked.set(name, times + 1);
-    this.say(talks[times % talks.length]);
+    const food: Food | null = this.registry.get(FOOD_KEY) ?? null;
+    const talk = talkOf(npc.who, times, food !== null);
+    this.say(talk, (pick) => {
+      if (talk.choices && pick === 0 && job === 'food') this.takeFood('skewer');
+    });
+  }
+
+  private takeFood(got: Food) {
+    this.registry.set(FOOD_KEY, take(this.registry.get(FOOD_KEY) ?? null, got));
+    this.sfx('pickup');
   }
 
   private showHud(on: boolean) {

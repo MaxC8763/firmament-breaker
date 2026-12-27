@@ -76,8 +76,8 @@ test('七位居民：走近才出現「↑」，按 ↑ 對話，兩個人面對
     expect(s.dialogue).toMatchObject({ name, dim: true });
     expect([s.hero.facing, s.npcs[i].facing, s.npcs[i].hint]).toEqual([1, -1, false]);
     await pressOnce(page, 'Escape', 's.dialogue === null');
-    // 從另一邊說話：都轉過來
-    await talk(page, x + 60, talks[1].lines[0].text);
+    // 從另一邊說話：都轉過來。食物攤沒拿就還是同一段
+    await talk(page, x + 60, talks[name === '烤肉攤大叔' ? 0 : 1].lines[0].text);
     expect([(await state(page)).hero.facing, (await state(page)).npcs[i].facing]).toEqual([-1, 1]);
     await pressOnce(page, 'Escape', 's.dialogue === null');
   }
@@ -126,4 +126,52 @@ test('從網址進城：不自動對話、不存檔', async ({ page }) => {
   await until(page, 's.tick > 10');
   expect((await state(page)).dialogue).toBeNull();
   expect(await saved(page)).toBeNull();
+});
+
+/** 打完三關的存檔、已經來過城鎮，從大地圖進城 */
+async function visit(page: Page) {
+  await page.addInitScript(() => localStorage.setItem('firmament-breaker:cleared', '["forest-1","forest-2","forest-3","salgia"]'));
+  await ready(page, '?stage=map');
+  await page.keyboard.press('z');
+  await until(page, "s.stage === 'salgia' && s.hero.state === 'Idle' && s.tick > 5");
+}
+/** 走出門回大地圖 */
+async function goOut(page: Page) {
+  await stand(page, DOOR.x);
+  await pressOnce(page, 'ArrowUp', 's.worldMap');
+}
+const [GIVE, FULL] = SALGIA_NPCS[3].talks;
+
+test('食物攤：領一份角兔燒烤，大地圖寫得出來；進戰鬥的關卡開場 MP 100，只有一次', async ({ page }) => {
+  await visit(page);
+  // 先不用：沒有拿
+  await talk(page, 2050, GIVE.lines[0].text);
+  await pressOnce(page, 'z', 's.dialogue.picked === 0');
+  await shoot(page, { path: shotPath('town-food') });
+  await pressOnce(page, 'ArrowDown', 's.dialogue.picked === 1');
+  await pressOnce(page, 'z', 's.dialogue === null');
+  // 拿一份，之後大叔不再給
+  await talk(page, 2050, GIVE.lines[0].text);
+  await pressOnce(page, 'z', 's.dialogue.picked === 0');
+  await pressOnce(page, 'z', 's.dialogue === null');
+  await talk(page, 2050, FULL.lines[0].text);
+  await pressOnce(page, 'Escape', 's.dialogue === null');
+  await goOut(page);
+  expect((await state(page)).worldMap.label).toBe('薩爾吉亞　　Z 進入\n帶著角兔燒烤：下一關開場 MP 100');
+  await shoot(page, { path: shotPath('map-food') });
+  // 進城不會吃掉
+  await page.keyboard.press('z');
+  await until(page, "s.stage === 'salgia' && s.tick > 5");
+  await goOut(page);
+  for (const at of [2, 1, 0]) await pressOnce(page, 'ArrowLeft', `s.worldMap.selected === ${at}`);
+  await page.keyboard.press('z');
+  await until(page, "s.stage === 'forest-1' && s.hero.mp === 100");
+  // 回大地圖再進來：已經吃掉了
+  await pressOnce(page, 'Escape', 's.paused');
+  await page.keyboard.press('ArrowDown');
+  await pressOnce(page, 'z', "s.worldMap && !s.worldMap.label.includes('帶著')");
+  for (const at of [2, 1, 0]) await pressOnce(page, 'ArrowLeft', `s.worldMap.selected === ${at}`);
+  await page.keyboard.press('z');
+  await until(page, "s.stage === 'forest-1' && s.tick > 5");
+  expect((await state(page)).hero.mp).toBeLessThan(100);
 });

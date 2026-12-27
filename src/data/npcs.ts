@@ -6,16 +6,22 @@ export interface Npc {
   /** 圖：assets/town/ 的檔名 */
   art: string;
   x: number;
-  /** 每次對話播一段，輪流 */
+  /** 每次對話播一段，輪流；有工作的居民照 talkOf 選 */
   talks: Talk[];
+  /** food＝食物攤：第一段給一份，已經帶著食物就說第二段 */
+  job?: 'food';
 }
+
+/** 這次說哪一段：times＝這次開遊戲和他說過幾次，food＝帶著食物 */
+export const talkOf = ({ talks, job }: Npc, times: number, food: boolean): Talk => talks[job === 'food' ? Number(food) : times % talks.length];
 
 const yuu = (text: string, face: Face): Line => ({ text, face });
 /** 居民：字串是他自己說的 */
-const npc = (name: string, art: string, x: number, talks: { lines: (string | Line)[]; choices?: Talk['choices'] }[]): Npc => ({
+const npc = (name: string, art: string, x: number, talks: { lines: (string | Line)[]; choices?: Talk['choices'] }[], job?: Npc['job']): Npc => ({
   name,
   art,
   x,
+  job,
   talks: talks.map((t) => ({ ...t, lines: t.lines.map((l) => (typeof l === 'string' ? { text: l, who: name } : l)) })),
 });
 
@@ -35,7 +41,7 @@ export const SALGIA_NPCS: Npc[] = [
   npc('烤肉攤大叔', 'npc_griller', 2050, [
     { lines: ['「角兔燒烤，外酥內嫩！要出遠門的人免費！」', yuu('「十串。」', 'happy')], choices: ['拿一份', '先不用'] },
     { lines: ['「那是路上吃的，別現在就吃光！」', yuu('「……還剩一串。」', 'normal')] },
-  ]),
+  ], 'food'),
   npc('礦工的女兒', 'npc_miner_girl', 2600, [
     { lines: ['「爸爸說要帶亮晶晶的石頭給我。」', yuu('「……我順路去催他。」', 'serious')] },
     { lines: ['「姊姊的劍也亮晶晶的。」', yuu('「它晚上也這麼亮，很困擾。」', 'uncomfortable')] },
