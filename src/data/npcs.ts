@@ -8,8 +8,8 @@ export interface Npc {
   x: number;
   /** 每次對話播一段，輪流；有工作的居民照 talkOf 選 */
   talks: Talk[];
-  /** food＝食物攤：給一份食物；jump＝帶路去跳躍挑戰；back＝從挑戰回鎮上。都是選第一項才做 */
-  job?: 'food' | 'jump' | 'back';
+  /** food＝食物攤：給一份食物；jump＝帶路去跳躍挑戰；practice＝帶路去練習場；back＝回鎮上。都是選第一項才做 */
+  job?: 'food' | 'jump' | 'practice' | 'back';
 }
 
 /** 現在說哪一段：times＝開遊戲後和他說過幾次，food＝帶著烤肉攤的食物，jumped＝完成過跳躍挑戰 */
@@ -52,9 +52,9 @@ export const SALGIA_NPCS: Npc[] = [
     { lines: ['「姊姊的劍也亮晶晶的。」', yuu('「它晚上也這麼亮，很困擾。」', 'uncomfortable')] },
   ]),
   npc('退役的劍士教練', 'npc_coach', 2850, [
-    { lines: ['「木樁隨你打，打不壞的。這裡不用擔心沒力氣。」'] },
-    { lines: ['「收招的時候按 C，可以直接衝出去。」', yuu('「可以少走幾步，不錯。」', 'happy')] },
-  ]),
+    { lines: ['「要練劍嗎？木樁隨你打，打不壞的，也不用擔心沒力氣。」'], choices: ['去練習', '先不用'] },
+    { lines: ['「收招的時候按 C，可以直接衝出去。」', yuu('「可以少走幾步，不錯。」', 'happy'), '「要去試試嗎？」'], choices: ['去練習', '先不用'] },
+  ], 'practice'),
   npc('採莓少年', 'npc_berry_boy', 3400, [
     {
       lines: [
@@ -70,6 +70,9 @@ export const SALGIA_NPCS: Npc[] = [
     { lines: ['「姊姊，要去摘野莓嗎？」'], choices: ['去看看', '下次再說'] },
   ], 'jump'),
 ];
+
+/** 練習場：教練在這裡等，想回去就找他 */
+export const PRACTICE_NPCS: Npc[] = [npc('退役的劍士教練', 'npc_coach', 420, [{ lines: ['「練夠了嗎？」'], choices: ['回鎮上', '再練一下'] }], 'back')];
 
 /** 跳躍挑戰的入口：少年在這裡等，想回去就找他 */
 export const JUMP_NPCS: Npc[] = [npc('採莓少年', 'npc_berry_boy', 360, [{ lines: ['「要回鎮上了嗎？」'], choices: ['回鎮上', '再試一下'] }], 'back')];

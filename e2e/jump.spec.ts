@@ -1,9 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DEMO, DEMO_KEYS } from '../src/data/demo';
+import { DEMO, DEMO_ROWS } from '../src/data/demo';
 import { DIALOGUE } from '../src/data/dialogue';
-import { DOOR, STAGES } from '../src/data/maps';
+import { STAGES } from '../src/data/maps';
 import { JUMP_NPCS, SALGIA_NPCS } from '../src/data/npcs';
-import { ITEM } from '../src/data/tuning';
 import { shotPath } from './env';
 import { pressOnce, ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
 
@@ -25,13 +24,11 @@ test('跳躍挑戰：鏡頭縮小，多看到的在上面；右上角的提示�
   await ready(page, JUMP);
   await until(page, "Object.keys(s.music).join() === 'sunbeam_dash'");
   const s = await state(page);
-  expect(s).toMatchObject({ hud: true, doorOpen: false, enemies: [], hero: { mp: 0 } });
+  expect(s).toMatchObject({ hud: true, doorOpen: false, enemies: [], items: [], hero: { mp: 300 } });
   const { zoom, view } = s.camera;
   expect([zoom, view.left, view.right, view.top, view.bottom].map((n) => Math.round(n * 10) / 10)).toEqual([0.6, 0, 3200, -720, 1080]);
   expect(onScreen(s.hints.pause, zoom)).toEqual(normal);
   // A 的 cut-in 蓋滿畫面寬
-  await page.keyboard.press('1');
-  await until(page, 's.hero.mp === 300');
   await watch(page, 'if (!r.done && s.hero.move === "a_slash" && s.hero.cutin > 0.4) { r.done = true; window.__game.pause(); }');
   await page.keyboard.press('a');
   await untilRec(page, 'r.done');
@@ -64,24 +61,13 @@ test('跳躍挑戰：跑到每個平台的邊緣，都看得到下一個平台�
   }
 });
 
-test('MP 藥水：吃掉就不見，5 秒後長回來；暫停的時候不計時', async ({ page }) => {
+test('跳躍挑戰：MP 一直是滿的，放完招馬上補滿', async ({ page }) => {
   await ready(page, JUMP);
-  const all = (await state(page)).items.length;
-  expect(all).toBe(14);
-  await watch(page, `
-    if (s.items.length < ${all}) r.gone ??= s.tick;
-    else if (r.gone) r.back ??= s.tick;
-  `);
-  await game(page, 'placeHero(1500)');
-  await untilRec(page, 'r.gone');
-  expect((await state(page)).hero.mp).toBeGreaterThanOrEqual(ITEM.mp);
-  await game(page, 'placeHero(1900)');
-  await pressOnce(page, 'Enter', 's.pauseMenu');
-  await page.waitForTimeout(1000);
-  await pressOnce(page, 'Enter', '!s.pauseMenu');
-  await untilRec(page, 'r.back', 20_000);
-  const { gone, back } = await rec(page);
-  expect(Math.abs(back - gone - 300)).toBeLessThan(12);
+  await watch(page, "if (s.hero.move === 'c_dash') r.dashed = true; r.min = Math.min(r.min ?? 300, s.hero.mp)");
+  await page.keyboard.press('c');
+  await untilRec(page, 'r.dashed');
+  await until(page, "s.hero.state === 'Idle'");
+  expect((await rec(page)).min).toBe(300);
 });
 
 const boy = SALGIA_NPCS[6];
@@ -137,7 +123,6 @@ test('從鎮上進挑戰、摘野莓、回鎮上拿派：記進存檔，可以�
   await page.keyboard.press('z');
   for (const { text } of DIALOGUE.pie) {
     await until(page, `s.stage === 'salgia' && !s.fading && s.dialogue?.text === '${text}'`);
-    expect((await state(page)).doorOpen).toBe(true);
     if (text === DIALOGUE.pie[1].text) await shoot(page, { path: shotPath('jump-pie') });
     await page.keyboard.press('z');
   }
@@ -167,9 +152,10 @@ test('從鎮上進挑戰、摘野莓、回鎮上拿派：記進存檔，可以�
   await pressOnce(page, 'Space', `s.dialogue?.text === '${griller.talks[0].lines[0].text}'`);
   await choose(page, 0);
   await until(page, "s.food.join() === 'skewer,pie' && s.dialogue === null");
-  await game(page, `placeHero(${DOOR.x})`);
-  await until(page, `s.hero.x === ${DOOR.x} && s.hero.state === 'Idle'`);
-  await pressOnce(page, 'ArrowUp', "s.worldMap?.label.includes('下一關吃角兔燒烤')");
+  await game(page, 'placeHero(3700)');
+  await page.keyboard.down('ArrowRight');
+  await until(page, "s.worldMap?.label.includes('下一關吃角兔燒烤')");
+  await page.keyboard.up('ArrowRight');
   await pressOnce(page, 'ArrowUp', "s.worldMap.label.includes('下一關先不吃')");
   await pressOnce(page, 'ArrowUp', "s.worldMap.label.includes('下一關吃野莓派')");
   await shoot(page, { path: shotPath('map-foods') });
@@ -186,35 +172,42 @@ async function meet(page: Page, first: string) {
   await until(page, "s.stage === 'salgia-jump' && s.dialogue !== null && !s.fading");
 }
 
-test('示範：小悠照頭上的按鍵跳到第 2 個平台，玩家的按鍵沒有作用；說完話回到入口，藥水都在；之後可以再看一次', async ({ page }) => {
+test('示範：小悠照頭上的按鍵跳到第 2 個平台、再跳回第 1 個，玩家的按鍵沒有作用；說完話回到入口；之後可以再看一次', async ({ page }) => {
   await meet(page, boy.talks[0].lines[0].text);
   await shoot(page, { path: shotPath('demo-ask') });
   const [first, second] = platforms;
+  const [go, back] = DEMO_ROWS;
   expect((await state(page)).hero.x).toBe(DEMO.x);
-  // 定格在二段跳、第一下 X、落地三個時候拍；一幀只跑一個 tick，才停得在那一格
+  // 定格在二段跳、第一下 X、落地、往回的二段跳、C 五個時候拍；一幀只跑一個 tick，才停得在那一格
   await game(page, 'oneTickPerFrame(true)');
   await watch(page, `
     if (!s.demo) return;
     const on = s.demo.lit.map((l, i) => (l ? i : '')).join('');
-    if (on && !(r.lit ??= []).includes(on)) r.lit.push(on);
-    r.stop ??= [${DEMO_KEYS[3].at + 6}, ${DEMO_KEYS[4].at + 8}, 160];
+    const seen = s.demo.t <= ${DEMO.turn} ? 'go' : 'back';
+    if (on && !(r[seen] ??= []).includes(on)) r[seen].push(on);
+    if (s.demo.t === ${DEMO.turn}) r.at = [s.hero.x, s.hero.y];
+    r.stop ??= [${go[3].at + 6}, ${go[4].at + 8}, 160, ${back[3].at + 6}, ${back[4].at + 8}];
     if (s.demo.t >= r.stop[0]) { r.stop.shift(); r.held = (r.held ?? 0) + 1; window.__game.pause(); }
   `);
   await pressOnce(page, 'z', "s.dialogue?.name === '小悠'");
   await page.keyboard.press('z');
   await page.keyboard.down('ArrowLeft');
-  for (const n of [1, 2, 3]) {
+  for (const n of [1, 2, 3, 4, 5]) {
     await untilRec(page, `r.held === ${n}`);
     await shoot(page, { path: shotPath(`demo-${n}`) });
     await resumeGame(page);
   }
   await until(page, `s.dialogue?.text === '${DIALOGUE.jumpPraise[0].text}'`);
   await page.keyboard.up('ArrowLeft');
-  expect((await rec(page)).lit).toEqual(['0', '1', '12', '13', '14', '15', '16', '6']);
+  const seen = await rec(page);
+  expect(seen.go).toEqual(['0', '1', '12', '13', '14', '15', '16', '6']);
+  expect(seen.back).toEqual(['0', '1', '12', '13', '14', '4']);
+  expect(seen.at[1]).toBe(second.top);
+  expect(seen.at[0]).toBeGreaterThan(second.x);
   const { hero } = await state(page);
-  expect(hero.y).toBe(second.top);
-  expect(hero.x).toBeGreaterThan(second.x);
-  expect(first.top).toBeGreaterThan(second.top);
+  expect(hero.y).toBe(first.top);
+  expect(hero.x).toBeGreaterThan(first.x);
+  expect(hero.x).toBeLessThan(first.x + first.w);
   for (const { text } of DIALOGUE.jumpPraise) {
     await until(page, `s.dialogue?.text === '${text}'`);
     await page.keyboard.press('z');
@@ -222,9 +215,7 @@ test('示範：小悠照頭上的按鍵跳到第 2 個平台，玩家的按鍵�
   const start = "s.stage === 'salgia-jump' && s.dialogue === null && s.demo === null && !s.fading && s.tick > 5 && s.hero.x === 240";
   await until(page, start);
   const s = await state(page);
-  expect(s.items).toHaveLength(14);
-  expect(s.hero).toMatchObject({ hp: 1000, y: 900, state: 'Idle' });
-  expect(s.hero.mp).toBeLessThan(5);
+  expect(s.hero).toMatchObject({ hp: 1000, mp: 300, y: 900, state: 'Idle' });
   // 再進來一次，選「再看一次示範」；示範中按 Esc 直接開始
   await meet2(page);
   await until(page, 's.demo && s.demo.t > 20');

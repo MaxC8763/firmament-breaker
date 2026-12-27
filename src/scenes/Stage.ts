@@ -13,9 +13,8 @@ import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, t
 import hitboxes from '../data/hitboxes.json';
 import { DIALOGUE, STAGE_TALK, type DialogueId, type Talk } from '../data/dialogue';
 import type { Manifest } from '../data/manifest';
-import { DEMO, DEMO_KEYS, demoFrame, litCaps } from '../data/demo';
+import { DEMO, DEMO_ROWS, demoFrame, litCaps, rowAt } from '../data/demo';
 import { FOOD_KEY, take, type Food } from '../data/food';
-import { newItem, tickItem, type ItemState } from '../data/items';
 import { DOOR, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, widthOf, type Entry, type MapData, type StageData } from '../data/maps';
 import { talkOf } from '../data/npcs';
 import { CAMERA, DASH, ENEMIES, FOREST, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, ticks, type EnemyKind, type ForestKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
@@ -27,7 +26,7 @@ import { isPillar, maySpawn, spawnKinds } from '../entities/pillarLogic';
 import { Hero } from '../entities/Hero';
 import { Npc, TALK_HINT, TALK_HINT_UP, TALK_RANGE } from '../entities/Npc';
 import { activeFrame, casting, cutinProgress, dropInputs, eatItem, frameAt, HeroState, hurtHero, runDirection, skipToRecovery, standFor, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
-import { noButtons, snapFrame, TICK_MS, type Button, type InputFrame } from '../input/input';
+import { direction, noButtons, snapFrame, TICK_MS, type Button, type InputFrame } from '../input/input';
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
@@ -158,6 +157,8 @@ const MAX_DELTA_MS = 100;
 const WALL = 24;
 /** 頭目戰開始時，鏡頭滑到場地的時間 */
 const ARENA_PAN_MS = 500;
+/** 城鎮兩端的「離開城鎮」：離邊緣多近才顯示、離邊緣與地面多遠 */
+const EXIT = { near: 400, margin: 40, up: 380 };
 
 /** 飛行中的劍氣 */
 export interface Wave {
@@ -230,7 +231,7 @@ export class Stage extends Phaser.Scene {
   /** 開場之後加進來幾隻敵人：編號用 */
   private added: number;
   /** 地圖上的道具；吃掉的藏起來，會再生的時間到了再出現 */
-  items: { kind: 'hp' | 'mp'; sprite: Phaser.GameObjects.Sprite; state: ItemState }[];
+  items: { kind: 'hp' | 'mp'; sprite: Phaser.GameObjects.Sprite }[];
   waves: Wave[];
   /** 這一局生成過幾道劍氣 */
   wavesSpawned: number;
@@ -267,6 +268,8 @@ export class Stage extends Phaser.Scene {
   private dropY: number | null;
   /** 跳躍挑戰的示範：t＝第幾個 tick，row＝頭上的鍵帽，skip＝右上角的「ESC 跳過」；沒在示範是 null */
   demo: { t: number; row: Phaser.GameObjects.Container; skip: Phaser.GameObjects.Container; then: () => void } | null;
+  /** 城鎮左端、右端的「離開城鎮」；不是城鎮就是空的 */
+  exitHints: Phaser.GameObjects.Container[];
   /** 終點的野莓上面的「SPACE」 */
   goalHint: Phaser.GameObjects.Text | null;
   private door: Phaser.GameObjects.Image;
@@ -381,6 +384,9 @@ export class Stage extends Phaser.Scene {
     this.doorHint = this.add
       .text(DOOR.x, GROUND_Y - DOOR.h - 56, '↑', UP)
       .setOrigin(0.5);
+    // 城鎮的兩端：走近才顯示，再往外走就離開
+    this.exitHints = map.town ? ['←', '→'].map((cap) => keyHint(this, EXIT.margin, GROUND_Y - EXIT.up, [cap], '離開城鎮').setVisible(false)) : [];
+    this.exitHints[1]?.setX(this.mapWidth - EXIT.margin - this.exitHints[1].getBounds().width);
     this.npcs = (map.npcs ?? []).map((n) => new Npc(this, n));
     const { goal } = map;
     // 野莓靠近右端的牆，字靠右對齊才不會超出畫面。鏡頭縮小也一樣大
@@ -390,7 +396,7 @@ export class Stage extends Phaser.Scene {
       const g = manifest.groups[`items/${kind}`];
       const [cw, ch] = g.canvas;
       const [px, py] = g.pivot ?? [cw / 2, ch];
-      return { kind, state: newItem(), sprite: this.add.sprite(x, y, 'art', `items/${kind}/${g.frames?.[0]?.file}`).setOrigin(px / cw, py / ch) };
+      return { kind, sprite: this.add.sprite(x, y, 'art', `items/${kind}/${g.frames?.[0]?.file}`).setOrigin(px / cw, py / ch) };
     });
     const isBoss = (kind: EnemyKind) => 'boss' in ENEMIES[kind];
     this.enemies = map.enemies.filter((e) => !this.entry.boss || isBoss(e.kind)).map((e, i) => {
@@ -494,6 +500,7 @@ export class Stage extends Phaser.Scene {
 
     // 進場就說話的時候關卡停住，門要先畫好
     this.drawDoor(this.isDoorOpen());
+    if (map.fullMp) this.hero.logic.mp = HERO.mpMax;
     // 城鎮沒有過關：第一次進城的對話播完就算來過
     if (this.entry.pie) this.say({ lines: DIALOGUE.pie }, () => this.takeFood('pie'));
     else if (demo) this.introduce(this.entry.intro === 'talk');
@@ -556,14 +563,15 @@ export class Stage extends Phaser.Scene {
       if (!talk.choices || pick !== 0) return;
       if (job === 'food') this.takeFood('skewer');
       if (job === 'jump') this.fadeTo({ ...levelStart('salgia-jump'), intro: 'talk' });
+      if (job === 'practice') this.fadeTo(levelStart('salgia-practice'));
       if (job === 'back') this.fadeTo(this.backInTown);
     });
   }
 
-  /** 從跳躍挑戰回到鎮上：站在採莓少年旁邊 */
+  /** 從跳躍挑戰、練習場回到鎮上：站在帶路的人旁邊 */
   private get backInTown(): Entry {
-    const boy = STAGES.salgia.maps[0].npcs!.find((n) => n.job === 'jump')!;
-    return { ...levelStart('salgia'), x: boy.x - 70 };
+    const guide = STAGES.salgia.maps[0].npcs!.find((n) => n.name === this.map.npcs![0].name)!;
+    return { ...levelStart('salgia'), x: guide.x - 70 };
   }
 
   /** 摘下野莓：當下就記成完成，說完話回鎮上拿派 */
@@ -591,7 +599,7 @@ export class Stage extends Phaser.Scene {
     });
   }
 
-  /** 從入口開始：重開這張圖，示範時吃掉的藥水都回來 */
+  /** 從入口開始：重開這張圖 */
   private startCourse() {
     this.fadeTo(levelStart(this.entry.stage));
   }
@@ -599,12 +607,20 @@ export class Stage extends Phaser.Scene {
   /** 示範：接下來的 tick 用按鍵清單代替鍵盤，演完做 then */
   private startDemo(then: () => void) {
     this.pauseHint.setVisible(false);
-    const row = keyHint(this, 0, 0, DEMO_KEYS.map((k) => k.cap), '').setScale(1 / this.zoom);
-    this.demo = { t: -DEMO.wait, row, skip: this.cornerHint('ESC', '跳過'), then };
+    this.demo = { t: -DEMO.wait, row: this.demoRow(0), skip: this.cornerHint('ESC', '跳過'), then };
+  }
+
+  /** 第 i 段的鍵帽：鏡頭縮小也一樣大 */
+  private demoRow(i: number) {
+    return keyHint(this, 0, 0, DEMO_ROWS[i].map((k) => k.cap), '').setScale(1 / this.zoom);
   }
 
   /** 示範的一個 tick：頭上的鍵帽跟著主角走，按著的亮起來 */
   private tickDemo(demo: NonNullable<Stage['demo']>) {
+    if (demo.t === DEMO.turn) {
+      demo.row.destroy();
+      demo.row = this.demoRow(rowAt(demo.t));
+    }
     this.tick(demoFrame(demo.t));
     lightCaps(demo.row, litCaps(demo.t));
     if (++demo.t < DEMO.end) return;
@@ -630,16 +646,12 @@ export class Stage extends Phaser.Scene {
 
   private showHud(on: boolean) {
     for (const o of [this.pauseHint, ...this.startHints]) o.setVisible(on);
-    this.showBars(on && (!this.map.town || this.practicing));
+    // 走近兩端才顯示，由邏輯 tick 打開
+    for (const o of this.exitHints) o.setVisible(false);
+    this.showBars(on && !this.map.town);
   }
 
-  /** 主角在練習場裡 */
-  private get practicing() {
-    const { practice } = this.map;
-    return !!practice && this.hero.x >= practice.left && this.hero.x <= practice.right;
-  }
-
-  /** HP、MP 條與頭目的血條；城鎮裡只有在練習場才顯示 */
+  /** HP、MP 條與頭目的血條；城鎮不顯示 */
   private showBars(on: boolean) {
     for (const o of [this.hud, this.mpText, this.bossName]) o.setVisible(on);
   }
@@ -776,7 +788,7 @@ export class Stage extends Phaser.Scene {
       e.destroy();
     }
     this.enemies = this.enemies.filter((e) => e.logic.state !== EnemyState.Gone);
-    // SPACE：和走近的居民說話、摘野莓。站在開著的門前按 ↑：進下一張的入口；最後一張的門是關卡完成，城鎮的門回大地圖。
+    // SPACE：和走近的居民說話、摘野莓。站在開著的門前按 ↑：進下一張的入口；最後一張的門是關卡完成。
     // 打盹中按只會驚醒
     const hero = this.hero;
     const awake = ![HeroState.Dead, HeroState.Doze, HeroState.Wake].includes(hero.logic.state);
@@ -790,17 +802,19 @@ export class Stage extends Phaser.Scene {
     this.goalHint?.setVisible(atGoal);
     if (talk && atGoal) this.pickBerries();
     if (frame.pressed.up && ready && Math.abs(hero.x - DOOR.x) <= DOOR.w / 2 && this.isDoorOpen()) {
-      if (this.map.town) this.toMap();
-      else {
-        const next = nextEntry('door', this.entry, hero.logic);
-        if (next) this.leave(next);
-        else this.finish();
-      }
+      const next = nextEntry('door', this.entry, hero.logic);
+      if (next) this.leave(next);
+      else this.finish();
     }
-    if (this.map.practice && !this.talking) {
-      if (this.practicing) hero.logic.mp = HERO.mpMax;
-      this.showBars(this.practicing);
+    if (this.map.town && !this.talking) {
+      this.exitHints[0].setVisible(hero.x < EXIT.near);
+      this.exitHints[1].setVisible(hero.x > this.mapWidth - EXIT.near);
+      // 走到底還按著往外的方向就離開
+      const { blocked } = hero.body;
+      const dir = awake ? direction(frame) : 0;
+      if ((dir < 0 && blocked.left) || (dir > 0 && blocked.right)) this.toMap();
     }
+    if (this.map.fullMp) hero.logic.mp = HERO.mpMax;
     if (hero.logic.wantsRestart) this.gameOver();
     if (!this.ko && this.bossBeaten()) this.startKo();
   }
@@ -1011,7 +1025,7 @@ export class Stage extends Phaser.Scene {
   /** 這張地圖的敵人全部 HP 歸零就開門；打倒頭目的演出播完才開 */
   isDoorOpen() {
     if (this.map.noDoor) return false;
-    return !!this.map.town || (!this.ko && !this.bossBeaten() && doorOpen(this.enemies.map((e) => e.logic.hp)));
+    return !this.ko && !this.bossBeaten() && doorOpen(this.enemies.map((e) => e.logic.hp));
   }
 
   /** 門：關著是木門，開著是黑色的門洞，上面顯示「↑」 */
@@ -1056,14 +1070,13 @@ export class Stage extends Phaser.Scene {
   private pickItems() {
     const box = this.heroHurtbox();
     const alive = this.hero.logic.state !== HeroState.Dead;
-    for (const { kind, sprite, state } of this.items) {
-      const event = tickItem(state, alive && overlaps(box, toWorld(ITEM_BOX, sprite.x, sprite.y, 1)), !!this.map.respawn);
-      if (event === 'eat') {
-        eatItem(this.hero.logic, kind);
-        this.sfx('pickup');
-      }
-      sprite.setVisible(state.gone === 0);
-    }
+    this.items = this.items.filter(({ kind, sprite }) => {
+      if (!alive || !overlaps(box, toWorld(ITEM_BOX, sprite.x, sprite.y, 1))) return true;
+      eatItem(this.hero.logic, kind);
+      this.sfx('pickup');
+      sprite.destroy();
+      return false;
+    });
   }
 
   /** 重甲兵揮擊的判定格碰到主角：一次揮擊只打中一次（主角無敵就不算打中） */

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { STAGES } from './maps';
-import { JUMP_NPCS, SALGIA_NPCS, talkOf } from './npcs';
+import { JUMP_NPCS, PRACTICE_NPCS, SALGIA_NPCS, talkOf } from './npcs';
 
 const lines = SALGIA_NPCS.flatMap((n) => n.talks.flatMap((t) => t.lines));
 
@@ -44,6 +44,14 @@ describe('薩爾吉亞的居民', () => {
     const [guide] = JUMP_NPCS;
     expect(guide).toMatchObject({ name: boy.name, art: boy.art, x: 360, job: 'back', talks: [{ choices: ['回鎮上', '再試一下'] }] });
     expect(STAGES['salgia-jump'].maps[0].npcs).toBe(JUMP_NPCS);
+  });
+
+  test('教練：每一段都問要不要去練習；練習場裡的他問要不要回鎮上', () => {
+    const coach = SALGIA_NPCS[5];
+    expect(coach.job).toBe('practice');
+    for (const t of coach.talks) expect(t.choices).toEqual(['去練習', '先不用']);
+    expect(PRACTICE_NPCS).toMatchObject([{ name: coach.name, art: coach.art, job: 'back', talks: [{ choices: ['回鎮上', '再練一下'] }] }]);
+    expect(STAGES['salgia-practice'].maps[0].npcs).toBe(PRACTICE_NPCS);
   });
 
   test('每一句都用引號包起來、放得進一行；不是居民自己說的，就是小悠說的（有表情）', () => {

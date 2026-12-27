@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { DOOR, doorOpen, FIRST_STAGE, levelStart, MAPS, nextEntry, STAGES, widthOf, type MapData } from './maps';
+import { DOOR, doorOpen, FIRST_STAGE, levelStart, MAPS, nextEntry, ROUTE, STAGES, widthOf, type MapData } from './maps';
 import { ENEMIES, GROUND_Y, HERO, WORLD_WIDTH } from './tuning';
 
 describe('關卡流程', () => {
@@ -147,18 +147,25 @@ describe('地圖資料', () => {
     }
   });
 
-  test('薩爾吉亞：一張 3840 寬的平地，只有練習用的木樁，有自己的音樂', () => {
+  test('薩爾吉亞：一張 3840 寬的平地，沒有敵人也沒有門，有自己的音樂', () => {
     const { name, region, music, maps } = STAGES.salgia;
     expect({ name, region, music }).toEqual({ name: '薩爾吉亞', region: 'salgia', music: 'rabbit_revel' });
     expect(maps).toHaveLength(1);
-    expect(maps[0]).toMatchObject({ town: true, platforms: [], enemies: [{ kind: 'dummy', x: 3050 }], items: [] });
+    expect(maps[0]).toMatchObject({ town: true, noDoor: true, platforms: [], enemies: [], items: [] });
     expect(widthOf(maps[0])).toBe(3840);
-    // 房屋與擺設都有圖，不擋住出口的門
+  });
+
+  test('練習場：一個畫面寬，只有木樁，MP 一直是滿的，音樂接著鎮上的播；不在大地圖上', () => {
+    const { region, music, maps } = STAGES['salgia-practice'];
+    expect({ region, music }).toEqual({ region: 'salgia', music: STAGES.salgia.music });
+    expect(maps).toHaveLength(1);
+    expect(maps[0]).toMatchObject({ width: 1920, noDoor: true, fullMp: true, platforms: [], enemies: [{ kind: 'dummy' }], items: [] });
+    expect(ROUTE).not.toContain('salgia-practice');
+  });
+
+  test('房屋與擺設都有圖', () => {
     const images = Object.keys(import.meta.glob('../../assets/town/*'));
-    for (const [art, x] of maps[0].decor!) {
-      expect(images).toContain(`../../assets/town/${art}.webp`);
-      expect(x).toBeLessThan(DOOR.x - DOOR.w / 2);
-    }
+    for (const id of ['salgia', 'salgia-practice'] as const) for (const [art] of STAGES[id].maps[0].decor!) expect(images).toContain(`../../assets/town/${art}.webp`);
   });
 
   test('戰鬥的關卡都是 3840 寬，也不是城鎮', () => {
