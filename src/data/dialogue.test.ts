@@ -1,16 +1,22 @@
 import { describe, expect, test } from 'vitest';
-import { DIALOGUE, OPENING, SPEAKER } from './dialogue';
+import { DIALOGUE, OPENING, SPEAKER, type Line } from './dialogue';
 
-const lines = Object.values(DIALOGUE).flat();
+const lines: Line[] = Object.values(DIALOGUE).flat();
 const portraits = Object.keys(import.meta.glob('../../assets/portraits/*'));
 
 describe('對話', () => {
-  test('四段都有台詞，每一句都用引號包起來、放得進一行', () => {
+  test('每一段都有台詞，每一句都用引號包起來、放得進一行', () => {
     expect(Object.entries(DIALOGUE).map(([id, l]) => [id, l.length])).toEqual([
       ['forest1', 4],
       ['forest2', 3],
       ['king', 3],
       ['forestEnd', 4],
+      ['salgia', 7],
+      ['jumpAsk', 2],
+      ['jumpPraise', 4],
+      ['jumpAgain', 1],
+      ['berries', 1],
+      ['pie', 2],
     ]);
     for (const { text } of lines) {
       expect(text).toMatch(/^「.+」$/);
@@ -19,14 +25,23 @@ describe('對話', () => {
   });
 
   test('用到的表情都有立繪，五種表情都用得到', () => {
-    const faces = [...new Set(lines.map((l) => l.face))];
+    const faces = [...new Set(lines.flatMap((l) => l.face ?? []))];
     for (const face of faces) expect(portraits).toContain(`../../assets/portraits/yuu_${face}.webp`);
     expect(faces).toHaveLength(5);
   });
 
-  test('只有小悠說話', () => {
+  test('森林裡只有小悠說話', () => {
     expect(SPEAKER).toBe('小悠');
-    for (const l of lines) expect(Object.keys(l).sort()).toEqual(['face', 'text']);
+    const { forest1, forest2, king, forestEnd } = DIALOGUE;
+    for (const l of [forest1, forest2, king, forestEnd].flat()) expect(Object.keys(l).sort()).toEqual(['face', 'text']);
+  });
+
+  test('一句話不是小悠說的（有表情），就是別人說的（有名字）', () => {
+    for (const l of lines) expect(Object.keys(l).sort()).toEqual([l.who ? 'text' : 'face', l.who ? 'who' : 'text']);
+  });
+
+  test('第一次進薩爾吉亞：和旅店老闆娘輪流說', () => {
+    expect(DIALOGUE.salgia.map((l: Line) => l.who ?? l.face)).toEqual(['happy', '旅店老闆娘', 'uncomfortable', '旅店老闆娘', 'normal', '旅店老闆娘', 'talk']);
   });
 });
 

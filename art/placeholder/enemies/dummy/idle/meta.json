@@ -1,0 +1,20 @@
+{
+  "canvas": [
+    320,
+    288
+  ],
+  "pivot": [
+    160,
+    268
+  ],
+  "scale": 2,
+  "fps": 12,
+  "loop": true,
+  "frames": [
+    {
+      "file": "idle_00",
+      "hold": 6,
+      "grounded": true
+    }
+  ]
+}

@@ -19,7 +19,8 @@
     "art:align": "node tools/align/server.mjs",
     "art:beam": "node tools/a_beam/bake.mjs",
     "art:sheet": "node tools/art/sheet.mjs",
-    "art:scene": "node tools/art/scene.mjs"
+    "art:scene": "node tools/art/scene.mjs",
+    "art:town": "node tools/art/town.mjs"
   },
   "dependencies": {
     "phaser": "4.2.1"

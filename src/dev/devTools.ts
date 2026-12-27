@@ -5,8 +5,10 @@ import { beamReach } from '../combat/beam';
 import type { Area, Box } from '../combat/hitbox';
 import type { XMoveMode } from '../combat/resolveXMove';
 import hitboxes from '../data/hitboxes.json';
-import type { Line } from '../data/dialogue';
+import type { Talk } from '../data/dialogue';
 import type { Manifest } from '../data/manifest';
+import { litCaps } from '../data/demo';
+import { FOOD_KEY, type Food } from '../data/food';
 import { GROUND_Y, HERO, KO, KO_SFX, MUSIC, TICK_HZ, X_SPACING, ticks, type EnemyKind } from '../data/tuning';
 import type { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
@@ -93,9 +95,19 @@ export interface GameState {
   /** id＝這張地圖裡的編號，對得上長條劍氣的 hits；mimic＝異空擬體、owner＝生出它的異空柱的編號；outlined＝霸體的外框有沒有顯示、flash＝整隻正在閃什麼顏色、dazed＝頭上有星星在轉；
    * shadow＝泰山壓頂的影子（locked＝已經固定），沒有是 null；
    * frame＝顯示中的格名、lift＝小跳讓圖離地多高、bodyBottom＝身體判定框的下緣 */
-  enemies: { id: number; kind: string; mimic: boolean; owner: number | null; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null; dazed: boolean; shadow: { x: number; locked: boolean } | null }[];
+  enemies: { id: number; kind: string; mimic: boolean; owner: number | null; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null; angle: number; dazed: boolean; shadow: { x: number; locked: boolean } | null }[];
   /** 地圖上還沒被吃掉的道具 */
   items: { kind: string; x: number; y: number }[];
+  /** 居民：看著左邊還是右邊、頭上有沒有「↑」 */
+  npcs: { name: string; x: number; facing: 1 | -1; hint: boolean }[];
+  /** 站在終點的野莓前面，看得到「↑」 */
+  goalHint: boolean;
+  /** 跳躍挑戰的示範演到第幾個 tick、哪幾個鍵帽亮著；沒在示範是 null */
+  demo: { t: number; lit: boolean[] } | null;
+  /** 換圖的淡出、淡入還在進行 */
+  fading: boolean;
+  /** 帶著的食物 */
+  food: Food | null;
   /** 這張地圖打中敵人回了多少 MP（不含自然回復與道具；超過上限捨去的也算） */
   mpFromHits: number;
   /** 飛行中的彈丸（中心）；reflected＝被主角反射、改成主角陣營 */
@@ -136,8 +148,8 @@ export interface GameState {
   doorOpen: boolean;
   /** 關卡完成畫面 */
   complete: boolean;
-  /** 對話中正在顯示的那一句；沒有是 null */
-  dialogue: Line | null;
+  /** 對話中正在顯示的那一句與選項；沒有是 null */
+  dialogue: ReturnType<Dialogue['view']> | null;
   /** 關卡停住（暫停畫面、選關清單，或測試用的定格） */
   paused: boolean;
   /** 暫停畫面：有哪些分頁、目前這一頁與它的文字、選到哪個選項；沒開是 null */
@@ -193,7 +205,7 @@ export interface SceneView {
   credits?: string[] | null;
   title?: { leaving: boolean };
   opening?: { image: string; fading: boolean; top: number; bottom: number };
-  dialogue?: Line | null;
+  dialogue?: GameState['dialogue'];
 }
 
 interface Tools {
@@ -213,6 +225,8 @@ interface Tools {
   placeHero(x: number, y?: number): void;
   /** 在 x 放一隻敵人：每種怪物不用等地圖排好就能單獨測；mimic＝異空擬體 */
   spawn(kind: EnemyKind, x: number, mimic?: boolean): void;
+  /** 播一段對話：畫面不用等走到那個人面前就能單獨看 */
+  say(talk: Talk): void;
   /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊、森林怪物不出招，場景重來就恢復 */
   enemyAttacks(on: boolean): void;
   /** 森林怪物的每一招都馬上可以出：不用等開戰後的 20 秒 */
@@ -489,8 +503,14 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
           dazed: e.dazed,
           shadow: shadowOf(e.logic),
           flash: e.flashColor,
+          angle: e.angle,
         })),
-        items: scene.items.map((i) => ({ kind: i.kind, x: i.sprite.x, y: i.sprite.y })),
+        npcs: scene.npcs.map((n) => ({ name: n.who.name, x: n.x, facing: n.flipX ? -1 : 1, hint: n.hint.visible })),
+        goalHint: !!scene.goalHint?.visible,
+        demo: scene.demo && { t: scene.demo.t, lit: litCaps(scene.demo.t - 1) },
+        fading: scene.cameras.main.fadeEffect.isRunning,
+        food: scene.registry.get(FOOD_KEY) ?? null,
+        items: scene.items.filter((i) => i.state.gone === 0).map((i) => ({ kind: i.kind, x: i.sprite.x, y: i.sprite.y })),
         mpFromHits,
         splashes: playing('enemies/poison_slime/splash').map(({ x, y }) => ({ x, y })),
         melts: playing(MELT.group).map(({ x, y, frame, scale }) => ({ x, y, frame: frame.name, scale })),
@@ -548,7 +568,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         camera: cameraView(scene.cameras.main),
         speed: { anims: scene.anims.globalTimeScale, tweens: scene.tweens.timeScale, physics: scene.physics.world.fps },
         bounds: scene.bounds,
-        dialogue: scene.scene.isActive('Dialogue') ? { ...(scene.scene.get('Dialogue') as Dialogue).line } : null,
+        dialogue: scene.scene.isActive('Dialogue') ? (scene.scene.get('Dialogue') as Dialogue).view() : null,
         shaking: scene.cameras.main.shakeEffect.isRunning,
         worldMap: null,
       };
@@ -566,6 +586,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     enter: (map, hp = hero.logic.hp, mp = hero.logic.mp) => void scene.scene.restart({ ...scene.entry, map, hp, mp }),
     placeHero: (x, y = GROUND_Y) => hero.body.reset(x, y),
     spawn: (kind, x, mimic) => void scene.addEnemy(kind, x, mimic),
+    say: (talk) => scene.say(talk),
     enemyAttacks: (on) => void (scene.enemyAttacks = on),
     readyAttacks: () => scene.enemies.forEach(({ logic }) => logic.cool.fill(0)),
     hitEnemies: (times) => scene.enemies.forEach((e) => {

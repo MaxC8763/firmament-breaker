@@ -1,6 +1,9 @@
 // 存檔：只記打過哪些關，放在瀏覽器的 localStorage
 import { ROUTE, type StageId } from './data/maps';
 
+/** 進存檔的關：大地圖上的，加上薩爾吉亞的跳躍挑戰（不在大地圖上，也不解鎖別的關） */
+const SAVED: readonly StageId[] = [...ROUTE, 'salgia-jump'];
+
 const KEY = 'firmament-breaker:cleared';
 /** 這次開著網頁時打過的關：瀏覽器不給存的時候，至少關掉之前還記得 */
 const session = new Set<StageId>();
@@ -18,12 +21,12 @@ function stored(): unknown[] {
 /** 打過的關，照冒險的順序；不認得的關卡不算 */
 export function cleared(): StageId[] {
   const list = stored();
-  return ROUTE.filter((id) => session.has(id) || list.includes(id));
+  return SAVED.filter((id) => session.has(id) || list.includes(id));
 }
 
-/** 過關：記下來。不在冒險裡的關卡（測試關）不記 */
+/** 過關：記下來。測試關不記 */
 export function saveClear(id: StageId) {
-  if (!ROUTE.includes(id)) return;
+  if (!SAVED.includes(id)) return;
   session.add(id);
   try {
     localStorage.setItem(KEY, JSON.stringify(cleared()));

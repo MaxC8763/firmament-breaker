@@ -56,7 +56,7 @@ test('遊戲結束後回到大地圖：進度不變，再進關卡是第 1 張�
   await fall(page);
   await pressOnce(page, 'ArrowDown', "s.gameOver.option === '回到大地圖'");
   await pressOnce(page, 'z', "s.worldMap?.selected === 0 && s.music.berry_trail?.state === 'playing'");
-  expect((await state(page)).worldMap.nodes).toEqual(['open', 'locked', 'locked']);
+  expect((await state(page)).worldMap.nodes).toEqual(['open', 'locked', 'locked', 'locked']);
   expect(await boxes(page)).toBe(0);
   await pressOnce(page, 'z', "s.stage === 'forest-1' && s.map === 0 && s.hero.hp === 1000 && s.hero.mp === 0 && s.music.sunbeam_dash?.state === 'playing'");
 });

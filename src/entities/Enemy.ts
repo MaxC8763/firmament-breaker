@@ -9,7 +9,7 @@ import type { Stage } from '../scenes/Stage';
 import { airborne, attackAction, bounceLift, gravityOf, hopView, hurtRect, starTicks } from './forestLogic';
 import { frameAt } from './heroLogic';
 import { isPillar, pillarAction } from './pillarLogic';
-import { attackFrame, EnemyState, holdTicks, newEnemy, skinOf, tickEnemy, type EnemyLogic } from './enemyLogic';
+import { attackFrame, dummySway, EnemyState, holdTicks, newEnemy, skinOf, tickEnemy, type EnemyLogic } from './enemyLogic';
 import { shadowOf } from './slimeKing';
 
 /** 各狀態播哪個動作：動畫鍵是 enemies/<哪一組圖>/<動作> */
@@ -73,7 +73,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     if (kind === 'slime_king') this.shadow = scene.add.ellipse(x, GROUND_Y, SHADOW.w, SHADOW.h, SHADOW.color).setVisible(false);
     scene.add.existing(this);
     scene.physics.add.existing(this);
-    const death = group('death');
+    // 木樁打不倒，沒有倒下的圖
+    const death = group('death') ?? idle;
     this.logic = newEnemy(kind, x, holdTicks((death.frames ?? []).map((f) => f.hold), death.fps), group('attack'), group('charge'), group('dizzy'));
     this.logic.mimic = mimic;
     this.logic.burst = group('burst');
@@ -218,6 +219,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       this.place(lift, this.group(action));
     }
     if (isPillar(this.logic) && this.logic.state === EnemyState.Death) this.setAlpha(Math.min(1, this.logic.ticks / ticks(STUMP_FADE_MS)));
+    if (this.logic.kind === 'dummy') this.setAngle(dummySway(this.logic));
     const flash = this.flashColor;
     if (flash !== null) this.setTint(flash).setTintMode(Phaser.TintModes.FILL);
     else this.clearTint();

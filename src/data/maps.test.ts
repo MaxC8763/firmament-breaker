@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { DOOR, doorOpen, FIRST_STAGE, levelStart, MAPS, nextEntry, STAGES, type MapData } from './maps';
-import { ENEMIES, GROUND_Y, HERO } from './tuning';
+import { DOOR, doorOpen, FIRST_STAGE, levelStart, MAPS, nextEntry, STAGES, widthOf, type MapData } from './maps';
+import { ENEMIES, GROUND_Y, HERO, WORLD_WIDTH } from './tuning';
 
 describe('關卡流程', () => {
   test('敵人全部 HP 歸零才開門', () => {
@@ -147,6 +147,28 @@ describe('地圖資料', () => {
     }
   });
 
+  test('薩爾吉亞：一張 3840 寬的平地，只有練習用的木樁，有自己的音樂', () => {
+    const { name, region, music, maps } = STAGES.salgia;
+    expect({ name, region, music }).toEqual({ name: '薩爾吉亞', region: 'salgia', music: 'rabbit_revel' });
+    expect(maps).toHaveLength(1);
+    expect(maps[0]).toMatchObject({ town: true, platforms: [], enemies: [{ kind: 'dummy', x: 3050 }], items: [] });
+    expect(widthOf(maps[0])).toBe(3840);
+    // 房屋與擺設都有圖，不擋住出口的門
+    const images = Object.keys(import.meta.glob('../../assets/town/*'));
+    for (const [art, x] of maps[0].decor!) {
+      expect(images).toContain(`../../assets/town/${art}.webp`);
+      expect(x).toBeLessThan(DOOR.x - DOOR.w / 2);
+    }
+  });
+
+  test('戰鬥的關卡都是 3840 寬，也不是城鎮', () => {
+    for (const stage of ['forest-1', 'forest-2', 'forest-3', 'test'] as const)
+      for (const map of STAGES[stage].maps as MapData[]) {
+        expect(widthOf(map)).toBe(WORLD_WIDTH);
+        expect(map.town).toBeUndefined();
+      }
+  });
+
   test('正式站從邂逅之森開始', () => {
     expect(FIRST_STAGE).toBe('forest-1');
   });
@@ -154,7 +176,7 @@ describe('地圖資料', () => {
   test('每一張的道具都站在地面或平台的上緣，平台不蓋到門', () => {
     for (const { maps } of Object.values(STAGES))
       for (const map of maps) {
-        for (const p of map.platforms) expect(p.x + p.w).toBeLessThanOrEqual(DOOR.x - DOOR.w / 2);
+        if (!('noDoor' in map)) for (const p of map.platforms) expect(p.x + p.w).toBeLessThanOrEqual(DOOR.x - DOOR.w / 2);
         for (const i of map.items) expect(i.y === GROUND_Y || map.platforms.some((p) => p.top === i.y && p.x < i.x && i.x < p.x + p.w)).toBe(true);
       }
   });

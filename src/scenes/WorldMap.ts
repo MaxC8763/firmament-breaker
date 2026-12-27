@@ -1,17 +1,19 @@
 import Phaser from 'phaser';
 import licenses from '../../assets/LICENSES.csv?raw';
 import { creditLines, parseCsv } from '../data/credits';
+import { eat, FOOD_KEY, foodLine, type Food } from '../data/food';
 import { levelStart, ROUTE, STAGES } from '../data/maps';
 import { installSceneTools } from '../dev/devTools';
 import { cleared, latest, unlocked } from '../save';
 import { onKey, playMusic, PRACTICE_KEY } from './Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
-/** 關卡點的位置（畫面座標）：森林裡的三塊空地，照冒險的順序。還沒有關卡的點畫成鎖著的 */
+/** 關卡點的位置（畫面座標），照冒險的順序：森林裡的三塊空地、小鎮的廣場 */
 const SPOTS = [
   [237, 712],
   [384, 547],
   [562, 722],
+  [685, 600],
 ] as const;
 const INK = 0x201a33;
 /** 點的顏色：打過的、進得去的、鎖著的 */
@@ -27,6 +29,8 @@ export class WorldMap extends Phaser.Scene {
   nodes: (keyof typeof COLOR)[];
   private cursor: Phaser.GameObjects.Triangle;
   label: Phaser.GameObjects.Text;
+  /** 從城鎮帶著的食物；沒有是 null */
+  private food: Food | null;
 
   constructor() {
     super('WorldMap');
@@ -55,11 +59,15 @@ export class WorldMap extends Phaser.Scene {
       const node = this.nodes[i];
       g.fillStyle(COLOR[node]).fillCircle(x, y, RADIUS).lineStyle(6, INK).strokeCircle(x, y, RADIUS);
       if (node === 'cleared') g.beginPath().moveTo(x - 12, y).lineTo(x - 3, y + 10).lineTo(x + 13, y - 11).strokePath();
-      else text(x, y, `${i + 1}`, 36, node === 'open' ? '#ffffff' : '#201a33');
+      // 數字是第幾關，城鎮不標
+      else if (!STAGES[ROUTE[i]].maps[0].town) text(x, y, `${i + 1}`, 36, node === 'open' ? '#ffffff' : '#201a33');
     });
     this.cursor = this.add.triangle(0, 0, 0, 0, 40, 0, 20, 32, 0xffffff).setStrokeStyle(5, INK);
-    this.add.graphics().fillStyle(INK, 0.95).fillRoundedRect(width / 2 - 400, 960, 800, 84, 20);
-    this.label = text(width / 2, 1002, '', 36, '#ffffff');
+    // 帶著食物：標籤多一行，框往上長高
+    this.food = this.registry.get(FOOD_KEY) ?? null;
+    const extra = this.food ? 50 : 0;
+    this.add.graphics().fillStyle(INK, 0.95).fillRoundedRect(width / 2 - 400, 960 - extra, 800, 84 + extra, 20);
+    this.label = text(width / 2, 1002 - extra / 2, '', 36, '#ffffff').setAlign('center').setLineSpacing(8);
     this.move(0);
 
     this.add.graphics().fillStyle(INK, 0.95).fillRoundedRect(width - 250, 976, 210, 60, 16);
@@ -88,12 +96,15 @@ export class WorldMap extends Phaser.Scene {
     this.selected = Phaser.Math.Clamp(this.selected + d, 0, SPOTS.length - 1);
     const [x, y] = SPOTS[this.selected];
     this.cursor.setPosition(x, y - RADIUS - 28);
-    this.label.setText(this.nodes[this.selected] === 'locked' ? '還沒解鎖' : `${STAGES[ROUTE[this.selected]].name}　　Z 進入`);
+    const name = this.nodes[this.selected] === 'locked' ? '還沒解鎖' : `${STAGES[ROUTE[this.selected]].name}　　Z 進入`;
+    this.label.setText(this.food ? [name, foodLine(this.food)] : name);
   }
 
   private enter() {
     if (this.nodes[this.selected] === 'locked') return;
     this.registry.set(PRACTICE_KEY, false);
-    this.scene.start('Stage', levelStart(ROUTE[this.selected]));
+    const { entry, food } = eat(levelStart(ROUTE[this.selected]), this.food);
+    this.registry.set(FOOD_KEY, food);
+    this.scene.start('Stage', entry);
   }
 }

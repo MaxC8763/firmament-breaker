@@ -1,14 +1,21 @@
-// 劇情對話：每段照順序播，一句一個表情。說話的都是小悠；開場另外有旁白
+// 劇情對話：每段照順序播，小悠的話一句一個表情，別人的話寫名字；開場另外有旁白
 
 import type { StageId } from './maps';
 
 /** 立繪的表情：assets/portraits/ 的 yuu_<表情> */
 export type Face = 'normal' | 'talk' | 'happy' | 'serious' | 'uncomfortable';
 export interface Line {
-  /** 用「」包起來的是小悠說的，沒有的是旁白 */
+  /** 用「」包起來的是有人說的，沒有的是旁白 */
   text: string;
-  /** 沒給就不放立繪 */
+  /** 小悠的表情。沒給的時候：別人說話就沿用上一次的，不然不放立繪 */
   face?: Face;
+  /** 說話的人；沒給就是小悠 */
+  who?: string;
+}
+/** 一段對話。最後一句可以帶兩個選項，「不要」的那一項放後面：按 Esc 跳過等於選它 */
+export interface Talk {
+  lines: Line[];
+  choices?: [string, string];
 }
 
 export const SPEAKER = '小悠';
@@ -39,6 +46,37 @@ export const DIALOGUE = {
     { text: '「東邊？」', face: 'talk' },
     { text: '「好麻煩……早點弄完，早點睡。」', face: 'normal' },
   ],
+  /** 第一次進薩爾吉亞 */
+  salgia: [
+    { text: '「有旅店。……有床。」', face: 'happy' },
+    { text: '「哎呀，旅人？你看起來好幾天沒睡了。」', who: '旅店老闆娘' },
+    { text: '「有把劍不讓我睡。」', face: 'uncomfortable' },
+    { text: '「這幾天大家都睡不好。流星落在礦山以後，入山的礦工一個都沒回來。」', who: '旅店老闆娘' },
+    { text: '「礦山……在東邊？」', face: 'normal' },
+    { text: '「往東的路上就是。急著走嗎？先在鎮上歇歇吧。」', who: '旅店老闆娘' },
+    { text: '「好麻煩……休息完就去看看。」', face: 'talk' },
+  ],
+  /** 第一次進跳躍挑戰：示範之前 */
+  jumpAsk: [
+    { text: '「就是這裡！下一個草台好遠喔……姊姊，你跳得過去嗎？」', who: '採莓少年' },
+    { text: '「好麻煩……看好了。」', face: 'talk' },
+  ],
+  /** 示範之後 */
+  jumpPraise: [
+    { text: '「哇——！真是太厲害了！」', who: '採莓少年' },
+    { text: '「在空中揮劍，人會往前飄。就這樣。」', face: 'normal' },
+    { text: '「掉下來就從第一個草台再爬。想回去的話，跟我說一聲！」', who: '採莓少年' },
+    { text: '「剛剛那次不算嗎……」', face: 'uncomfortable' },
+  ],
+  /** 之後再進來 */
+  jumpAgain: [{ text: '「野莓又長出來了喔！」', who: '採莓少年' }],
+  /** 跳躍挑戰的終點：摘到野莓 */
+  berries: [{ text: '「摘到了。……回去等派。」', face: 'happy' }],
+  /** 帶著野莓回到鎮上 */
+  pie: [
+    { text: '「好多野莓！奶奶已經在烤了，這塊給你！」', who: '採莓少年' },
+    { text: '「……好吃。值得跳。」', face: 'happy' },
+  ],
 } satisfies Record<string, Line[]>;
 /** 開場：一張圖（assets/backgrounds/ 的檔名）配一段話 */
 export const OPENING: { image: string; lines: Line[] }[] = [
@@ -66,4 +104,5 @@ export const STAGE_TALK: Partial<Record<StageId, Partial<Record<'enter' | 'boss'
   'forest-1': { enter: 'forest1' },
   'forest-2': { enter: 'forest2' },
   'forest-3': { boss: 'king', clear: 'forestEnd' },
+  salgia: { enter: 'salgia' },
 };

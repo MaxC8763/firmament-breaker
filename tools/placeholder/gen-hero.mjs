@@ -717,7 +717,15 @@ const KING_ACTIONS = {
   death: A([F(2, { squash: 0.8, eyes: 'dead' }), F(2, { squash: 0.45, eyes: 'dead' }), F(4, { squash: 0.4, eyes: 'dead' })]),
 };
 
+/** 練習用的木樁：粗木柱加一根橫木，身體綁著繩子 */
+const DUMMY = { w: 320, h: 288, px: 160, py: 268 };
+const dummySVG = () => ({
+  inner: group([cap([-78, -140], [78, -140], 13), shape('M -34,0 L -30,-205 Q 0,-232 30,-205 L 34,0 Z')], OUTLINE, '#b98a55') +
+    [-70, -88, -172].map((y) => strokeSVG(`M -33,${y} Q 0,${y + 10} 33,${y}`)).join(''),
+});
+
 const ENEMIES = {
+  dummy: { C: DUMMY, svg: dummySVG, actions: { idle: A([F(6)], { loop: true }) } },
   slime_king: { C: KING, svg: (pose) => jellySVG(KING_BODY, pose), actions: KING_ACTIONS },
   void_pillar: { C: VOID_BIG, svg: pillarSVG, actions: PILLAR_ACTIONS },
   void_melt: { C: VOID_BIG, svg: meltSVG, actions: { melt: MELT } },

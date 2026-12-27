@@ -1,4 +1,5 @@
 // 每一關的小地圖與關卡流程：座標是世界座標，地面 y＝GROUND_Y，地圖兩端是牆，入口在左端、門在右端
+import { JUMP_NPCS, SALGIA_NPCS, type Npc } from './npcs';
 import { GROUND_Y, HERO, WORLD_WIDTH, type EnemyKind, type Music } from './tuning';
 
 /** 單向平台：只有上緣擋得住，從下面跳得上去。x 是左緣、top 是上緣的 y，寬是一個地板方格（240）的倍數 */
@@ -17,7 +18,7 @@ export interface Theme {
   farTint?: number;
   mid: string;
   midTint?: number;
-  ground: 'grass' | 'sand' | 'stone' | 'common_grass' | 'forest_void';
+  ground: 'grass' | 'sand' | 'stone' | 'common_grass' | 'forest_void' | 'salgia';
   /** 手繪的整套圖：遠景與中景剛好一個畫面高，地面是一整條，平台是整塊（只有 480 和 240 寬） */
   painted?: true;
   /** 擺設用哪一張圖；沒給就是 forest_props */
@@ -28,6 +29,20 @@ export interface Theme {
 export const PROPS = ['bush', 'bush_small', 'sign', 'log', 'rocks', 'fern'] as const;
 
 export interface MapData {
+  /** 地圖寬；沒給就是 WORLD_WIDTH */
+  width?: number;
+  /** 城鎮：不顯示 HP、MP，門一直開著、直接回大地圖 */
+  town?: true;
+  /** 鏡頭：zoom＝縮放幾倍，lead＝跑步時往前移幾 px；沒給就是原大小與 CAMERA.lead */
+  camera?: { zoom: number; lead: number };
+  /** 沒有出口的門：打光敵人也不會過關 */
+  noDoor?: true;
+  /** 練習場：主角在這個範圍裡顯示 HP、MP，MP 一直是滿的 */
+  practice?: { left: number; right: number };
+  /** 城鎮的房屋與擺設：assets/town/ 的檔名、中心的 x；照順序畫，後面的蓋住前面的 */
+  decor?: [art: string, x: number][];
+  /** 站在地面上、可以對話的人 */
+  npcs?: Npc[];
   platforms: Platform[];
   /**
    * 敵人的腳底 x；平常只走地面，給了 y（平台的上緣）就站在那個平台上、不離開。mimic＝換成異空擬體。
@@ -36,12 +51,18 @@ export interface MapData {
   enemies: { kind: EnemyKind; x: number; y?: number; mimic?: true }[];
   /** 道具的腳底：放在地面（GROUND_Y）或平台的上緣 */
   items: { kind: 'hp' | 'mp'; x: number; y: number }[];
+  /** 終點的野莓：站在這裡按 ↑ 摘下，回到鎮上 */
+  goal?: { x: number; y: number };
+  /** 道具吃掉後會長回來 */
+  respawn?: true;
   theme: Theme;
   /** 頭目的場地：從 left 到地圖右端，剛好一個畫面寬。主角走到 start 就開戰：左邊封住、鏡頭鎖定、換成 music，打倒頭目才解除 */
   arena?: { left: number; start: number; music: Music };
   /** 地面上的擺設：只是畫面，在角色後面 */
   props?: { kind: (typeof PROPS)[number]; x: number }[];
 }
+
+export const widthOf = (map: MapData) => map.width ?? WORLD_WIDTH;
 
 /** 平台的厚度：畫出來的樣子，也是 ↓＋Z 往下穿時要掉過的距離 */
 export const PLATFORM_THICKNESS = 24;
@@ -331,8 +352,63 @@ const FOREST_3: MapData[] = [
   },
 ];
 
+/** 薩爾吉亞：城鎮 */
+const SALGIA: MapData[] = [
+  {
+    town: true,
+    npcs: SALGIA_NPCS,
+    practice: { left: 2750, right: 3300 },
+    platforms: [],
+    enemies: [{ kind: 'dummy', x: 3050 }],
+    items: [],
+    theme: { far: 'salgia_far', mid: 'salgia_mid', ground: 'salgia', painted: true },
+    // 旅店 → 藥草舖 → 廣場的井、烤肉攤、長椅 → 民房與練習場 → 往森林的門
+    decor: [
+      ['inn', 480],
+      ['planter', 870],
+      ['herb_shop', 1150],
+      ['well', 1660],
+      ['grill', 2020],
+      ['house_blue', 2700],
+      ['bench', 2500],
+      ['lamp', 2400],
+      ['house_yellow', 3390],
+      ['berry_baskets', 3520],
+    ],
+  },
+];
+
+/** 薩爾吉亞的跳躍挑戰：平台越來越遠，第 1 個以後的都要在空中出招才到得了（jumpCourse.test.ts 用主角邏輯驗證） */
+const JUMP_PLATFORMS: Platform[] = [
+  { x: 600, top: HIGH, w: 480 },
+  { x: 2230, top: GROUND_Y - 560, w: 480 },
+  { x: 3860, top: GROUND_Y - 640, w: 480 },
+  { x: 5740, top: GROUND_Y - 560, w: 240 },
+  { x: 7230, top: GROUND_Y - 700, w: 480 },
+  { x: 9560, top: GROUND_Y - 620, w: 480 },
+  { x: 11340, top: GROUND_Y - 700, w: 480 },
+];
+const SALGIA_JUMP: MapData[] = [
+  {
+    width: 12000,
+    camera: { zoom: 0.6, lead: 400 },
+    noDoor: true,
+    platforms: JUMP_PLATFORMS,
+    npcs: JUMP_NPCS,
+    goal: { x: 11740, y: GROUND_Y - 700 },
+    enemies: [],
+    // 每個平台中間一瓶，地面每 1500 px 一瓶：掉下來不管走到哪都補得到
+    items: [
+      ...JUMP_PLATFORMS.map((p) => ({ kind: 'mp' as const, x: p.x + p.w / 2, y: p.top })),
+      ...[1500, 3000, 4500, 6000, 7500, 9000, 10500].map((x) => ({ kind: 'mp' as const, x, y: GROUND_Y })),
+    ],
+    respawn: true,
+    theme: FOREST_THEME,
+  },
+];
+
 /** 有關卡的地區 */
-export type RegionId = 'forest';
+export type RegionId = 'forest' | 'salgia';
 
 /** 一關：顯示的名稱、音樂（沒有就是安靜的）與照順序走的小地圖 */
 export interface StageData {
@@ -348,12 +424,14 @@ export const STAGES = {
   'forest-1': { name: '邂逅之森 第一關', region: 'forest', music: 'sunbeam_dash', maps: FOREST_1 },
   'forest-2': { name: '邂逅之森 第二關', region: 'forest', music: 'sunbeam_dash', maps: FOREST_2 },
   'forest-3': { name: '邂逅之森 第三關', region: 'forest', music: 'obsidian_pulse', maps: FOREST_3 },
+  salgia: { name: '薩爾吉亞', region: 'salgia', music: 'rabbit_revel', maps: SALGIA },
+  'salgia-jump': { name: '薩爾吉亞 跳躍挑戰', region: 'salgia', music: 'sunbeam_dash', maps: SALGIA_JUMP },
   test: { name: '測試關', maps: MAPS },
 } satisfies Record<string, StageData>;
 export type StageId = keyof typeof STAGES;
 
-/** 冒險的順序：打過一關就解鎖下一關。測試關不在裡面，也不進存檔 */
-export const ROUTE: readonly StageId[] = ['forest-1', 'forest-2', 'forest-3'];
+/** 冒險的順序，也是大地圖上的點：打過一關就解鎖下一關。測試關不在裡面，也不進存檔 */
+export const ROUTE: readonly StageId[] = ['forest-1', 'forest-2', 'forest-3', 'salgia'];
 
 /** 開發模式的網址寫了不存在的關卡時進哪一關 */
 export const FIRST_STAGE: StageId = 'forest-1';
@@ -366,6 +444,12 @@ export interface Entry {
   mp: number;
   /** 從頭目的場地前開始，只有頭目（開發模式的選關用） */
   boss?: true;
+  /** 從哪裡開始；沒給就是入口 */
+  x?: number;
+  /** 摘了野莓回來：少年把派給小悠 */
+  pie?: true;
+  /** 進跳躍挑戰：talk＝少年先說話（第一次接著示範），demo＝直接示範 */
+  intro?: 'talk' | 'demo';
 }
 
 /** 關卡開頭：那一關的第 1 張、HP 全滿、MP 0 */

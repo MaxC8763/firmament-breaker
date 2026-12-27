@@ -383,6 +383,16 @@ export function skipToRecovery(h: HeroLogic): void {
   else if (a.homeAt === undefined) h.attack = { ...a, move: 's_catch', t: 0, homeAt: 0 };
 }
 
+/** 停下來面向 dir 說話，回到待機；出招、受擊、打盹中不行，回傳有沒有停下來 */
+export function standFor(h: HeroLogic, dir: number): boolean {
+  if (!GROUNDED.has(h.state)) return false;
+  h.state = HeroState.Idle;
+  h.slideV = 0;
+  h.idleTicks = 0;
+  if (dir) h.facing = dir > 0 ? 1 : -1;
+  return true;
+}
+
 /** 忘掉還沒用到的按鍵：預先輸入，和出招中記下來的下一招 */
 export function dropInputs(h: HeroLogic): void {
   h.buffer.length = 0;

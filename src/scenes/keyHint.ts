@@ -6,6 +6,14 @@ const CAP = { size: 51, pad: 14, gap: 9, radius: 9, face: 0xdaefff, edge: 0x1235
 /** 和暫停畫面的內文同一套字型：電腦裡已有的，不附字型檔 */
 const FONT = '"Noto Sans CJK TC", "Microsoft JhengHei", sans-serif';
 
+/** 亮起來的鍵帽 */
+const LIT = 0xffd84a;
+
+/** 換每個鍵帽的顏色：lit 照順序，按著的亮起來。每個鍵帽是陰影、底、字三個物件 */
+export function lightCaps(row: Phaser.GameObjects.Container, lit: boolean[]) {
+  lit.forEach((on, i) => (row.list[i * 3 + 1] as Phaser.GameObjects.Rectangle).setFillStyle(on ? LIT : CAP.face));
+}
+
 /** 一行按鍵提示：左邊鍵帽、右邊文字。(x, y) 是第一個鍵帽的左上角 */
 export function keyHint(scene: Phaser.Scene, x: number, y: number, keys: string[], text: string): Phaser.GameObjects.Container {
   const row = scene.add.container(x, y);

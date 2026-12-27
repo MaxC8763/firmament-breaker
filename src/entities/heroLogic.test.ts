@@ -10,7 +10,7 @@ import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup } from '../data/manifest';
 import { DASH, ENEMIES, GRAVITY, HERO, SFX_MIX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, X_SPACING, ticks } from '../data/tuning';
 import { frameOf, type Button } from '../input/input';
-import { activeFrame, casting, cutinProgress, dropInputs, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, phaseOf, runDirection, skipToRecovery, slideLean, swingSoundDue, tickHero, type HeroLogic, type HeroMoves } from './heroLogic';
+import { activeFrame, casting, cutinProgress, dropInputs, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, phaseOf, runDirection, skipToRecovery, slideLean, standFor, swingSoundDue, tickHero, type HeroLogic, type HeroMoves } from './heroLogic';
 
 // 和佔位圖同樣的格數；測試只依賴這份，不讀美術檔
 const group = (frames: ArtGroup['frames']): ArtGroup => ({ canvas: [768, 512], fps: 12, loop: false, frames });
@@ -3066,4 +3066,21 @@ test('鏡頭往前移只看跑步與跑跳：走路、滑行、出招、受擊�
   hurtHero(v.h, 1, -1);
   v.step();
   expect(runDirection(v.h)).toBe(0);
+});
+
+describe('停下來說話', () => {
+  test.each([HeroState.Idle, HeroState.Walk, HeroState.Run, HeroState.Slide])('站在地上（狀態 %s）：回到待機、面向對方、不再往前滑', (state) => {
+    const h = Object.assign(newHero(MOVES), { state, slideV: 300, idleTicks: 99 });
+    expect(standFor(h, -30)).toBe(true);
+    expect(h).toMatchObject({ state: HeroState.Idle, facing: -1, slideV: 0, idleTicks: 0 });
+    // 剛好站在同一點：維持原本的面向
+    standFor(h, 0);
+    expect(h.facing).toBe(-1);
+  });
+
+  test.each([HeroState.Air, HeroState.Attack, HeroState.Hurt, HeroState.Dead, HeroState.Doze, HeroState.Wake])('空中、出招、受擊、打盹中（狀態 %s）：不行，什麼都不變', (state) => {
+    const h = Object.assign(newHero(MOVES), { state });
+    expect(standFor(h, -30)).toBe(false);
+    expect(h).toMatchObject({ state, facing: 1 });
+  });
 });
