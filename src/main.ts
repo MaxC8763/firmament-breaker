@@ -7,8 +7,9 @@ import { Pause } from './scenes/Pause';
 import { Stage } from './scenes/Stage';
 import { Title } from './scenes/Title';
 import { WorldMap } from './scenes/WorldMap';
+import { reloadIfStale } from './update';
 
-new Phaser.Game({
+const start = () => new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   width: 1920,
@@ -22,3 +23,6 @@ new Phaser.Game({
   // 後面的場景畫在上面：對話、暫停畫面與遊戲結束蓋在關卡上
   scene: [Boot, Title, Opening, WorldMap, Stage, Dialogue, Pause, GameOver],
 });
+
+// 要重新載入的話就不用開始了
+void reloadIfStale().then((stale) => stale || start());
