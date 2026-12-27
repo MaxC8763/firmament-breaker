@@ -5,7 +5,7 @@ import { beamReach } from '../combat/beam';
 import type { Area, Box } from '../combat/hitbox';
 import type { XMoveMode } from '../combat/resolveXMove';
 import hitboxes from '../data/hitboxes.json';
-import type { Line } from '../data/dialogue';
+import type { Talk } from '../data/dialogue';
 import type { Manifest } from '../data/manifest';
 import { GROUND_Y, HERO, KO, KO_SFX, MUSIC, TICK_HZ, X_SPACING, ticks, type EnemyKind } from '../data/tuning';
 import type { Enemy } from '../entities/Enemy';
@@ -136,8 +136,8 @@ export interface GameState {
   doorOpen: boolean;
   /** 關卡完成畫面 */
   complete: boolean;
-  /** 對話中正在顯示的那一句；沒有是 null */
-  dialogue: Line | null;
+  /** 對話中正在顯示的那一句與選項；沒有是 null */
+  dialogue: ReturnType<Dialogue['view']> | null;
   /** 關卡停住（暫停畫面、選關清單，或測試用的定格） */
   paused: boolean;
   /** 暫停畫面：有哪些分頁、目前這一頁與它的文字、選到哪個選項；沒開是 null */
@@ -193,7 +193,7 @@ export interface SceneView {
   credits?: string[] | null;
   title?: { leaving: boolean };
   opening?: { image: string; fading: boolean; top: number; bottom: number };
-  dialogue?: Line | null;
+  dialogue?: GameState['dialogue'];
 }
 
 interface Tools {
@@ -213,6 +213,8 @@ interface Tools {
   placeHero(x: number, y?: number): void;
   /** 在 x 放一隻敵人：每種怪物不用等地圖排好就能單獨測；mimic＝異空擬體 */
   spawn(kind: EnemyKind, x: number, mimic?: boolean): void;
+  /** 播一段對話：畫面不用等走到那個人面前就能單獨看 */
+  say(talk: Talk): void;
   /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊、森林怪物不出招，場景重來就恢復 */
   enemyAttacks(on: boolean): void;
   /** 森林怪物的每一招都馬上可以出：不用等開戰後的 20 秒 */
@@ -548,7 +550,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         camera: cameraView(scene.cameras.main),
         speed: { anims: scene.anims.globalTimeScale, tweens: scene.tweens.timeScale, physics: scene.physics.world.fps },
         bounds: scene.bounds,
-        dialogue: scene.scene.isActive('Dialogue') ? { ...(scene.scene.get('Dialogue') as Dialogue).line } : null,
+        dialogue: scene.scene.isActive('Dialogue') ? (scene.scene.get('Dialogue') as Dialogue).view() : null,
         shaking: scene.cameras.main.shakeEffect.isRunning,
         worldMap: null,
       };
@@ -566,6 +568,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     enter: (map, hp = hero.logic.hp, mp = hero.logic.mp) => void scene.scene.restart({ ...scene.entry, map, hp, mp }),
     placeHero: (x, y = GROUND_Y) => hero.body.reset(x, y),
     spawn: (kind, x, mimic) => void scene.addEnemy(kind, x, mimic),
+    say: (talk) => scene.say(talk),
     enemyAttacks: (on) => void (scene.enemyAttacks = on),
     readyAttacks: () => scene.enemies.forEach(({ logic }) => logic.cool.fill(0)),
     hitEnemies: (times) => scene.enemies.forEach((e) => {

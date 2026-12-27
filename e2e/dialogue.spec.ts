@@ -151,3 +151,39 @@ test('史萊姆王開戰前的對話：死亡重來不重播', async ({ page }) 
   await until(page, "s.fight.state === 'on'");
   expect((await state(page)).dialogue).toBeNull();
 });
+
+const TALK = {
+  lines: [
+    { text: '「姊姊，你跳得高不高？」', who: '採莓少年' },
+    { text: '「看心情。」', face: 'serious' },
+    { text: '「那個草台好高喔！」', who: '採莓少年' },
+  ],
+  choices: ['去看看', '下次再說'],
+};
+const say = (page: Page) => game(page, `say(${JSON.stringify(TALK)})`);
+
+test('別人說話：名字是他的、小悠的立繪沿用上一次的表情並調暗；輪到小悠恢復亮度', async ({ page }) => {
+  await ready(page, '?stage=salgia');
+  await say(page);
+  await until(page, "s.dialogue?.name === '採莓少年' && s.dialogue.dim");
+  await shoot(page, { path: shotPath('dialogue-other') });
+  await pressOnce(page, 'z', "s.dialogue.name === '小悠' && !s.dialogue.dim && s.dialogue.choices === null");
+  await shoot(page, { path: shotPath('dialogue-yuu') });
+  await pressOnce(page, 'z', "s.dialogue.name === '採莓少年' && s.dialogue.dim");
+});
+
+test('最後一句出現選項：↑↓ 移動、Z 確認，按鍵不會漏進關卡；還沒問到時 ↑↓ 沒有作用', async ({ page }) => {
+  await ready(page, '?stage=salgia');
+  await say(page);
+  await until(page, 's.dialogue !== null');
+  await page.keyboard.press('ArrowDown');
+  await pressOnce(page, 'z', "s.dialogue.face === 'serious'");
+  await pressOnce(page, 'z', 's.dialogue.picked === 0');
+  expect((await state(page)).dialogue).toMatchObject({ choices: ['去看看', '下次再說'], picked: 0 });
+  await shoot(page, { path: shotPath('dialogue-choices') });
+  for (const [key, picked] of [['ArrowDown', 1], ['ArrowDown', 0], ['ArrowUp', 1], ['ArrowUp', 0]] as const) await pressOnce(page, key, `s.dialogue.picked === ${picked}`);
+  const { tick } = await state(page);
+  await page.keyboard.press('z');
+  await until(page, `s.dialogue === null && s.tick > ${tick + 15}`);
+  expect(await state(page)).toMatchObject({ paused: false, hero: { state: 'Idle', y: 900 } });
+});

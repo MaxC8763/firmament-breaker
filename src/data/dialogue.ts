@@ -1,14 +1,21 @@
-// 劇情對話：每段照順序播，一句一個表情。說話的都是小悠；開場另外有旁白
+// 劇情對話：每段照順序播，小悠的話一句一個表情，別人的話寫名字；開場另外有旁白
 
 import type { StageId } from './maps';
 
 /** 立繪的表情：assets/portraits/ 的 yuu_<表情> */
 export type Face = 'normal' | 'talk' | 'happy' | 'serious' | 'uncomfortable';
 export interface Line {
-  /** 用「」包起來的是小悠說的，沒有的是旁白 */
+  /** 用「」包起來的是有人說的，沒有的是旁白 */
   text: string;
-  /** 沒給就不放立繪 */
+  /** 小悠的表情。沒給的時候：別人說話就沿用上一次的，不然不放立繪 */
   face?: Face;
+  /** 說話的人；沒給就是小悠 */
+  who?: string;
+}
+/** 一段對話。最後一句可以帶兩個選項，「不要」的那一項放後面：按 Esc 跳過等於選它 */
+export interface Talk {
+  lines: Line[];
+  choices?: [string, string];
 }
 
 export const SPEAKER = '小悠';
@@ -38,6 +45,16 @@ export const DIALOGUE = {
     { text: '「……光斬，你怎麼還在鬧？」', face: 'uncomfortable' },
     { text: '「東邊？」', face: 'talk' },
     { text: '「好麻煩……早點弄完，早點睡。」', face: 'normal' },
+  ],
+  /** 第一次進薩爾吉亞 */
+  salgia: [
+    { text: '「有旅店。……有床。」', face: 'happy' },
+    { text: '「哎呀，旅人？你看起來好幾天沒睡了。」', who: '旅店老闆娘' },
+    { text: '「有把劍不讓我睡。」', face: 'uncomfortable' },
+    { text: '「這幾天大家都睡不好。流星落在礦山以後，入山的礦工一個都沒回來。」', who: '旅店老闆娘' },
+    { text: '「礦山……在東邊？」', face: 'normal' },
+    { text: '「往東的路上就是。急著走嗎？先在鎮上歇歇吧。」', who: '旅店老闆娘' },
+    { text: '「好麻煩……休息完就去看看。」', face: 'talk' },
   ],
 } satisfies Record<string, Line[]>;
 /** 開場：一張圖（assets/backgrounds/ 的檔名）配一段話 */

@@ -11,7 +11,7 @@ import { handPoint, newSword, stepSword, type Sword } from '../combat/sword';
 import { hitVolume, mixTick, nextKey, type HitSound, type SfxVariants } from '../combat/sfx';
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
-import { DIALOGUE, STAGE_TALK, type DialogueId } from '../data/dialogue';
+import { DIALOGUE, STAGE_TALK, type DialogueId, type Talk } from '../data/dialogue';
 import type { Manifest } from '../data/manifest';
 import { DOOR, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, widthOf, type Entry, type MapData, type StageData } from '../data/maps';
 import { CAMERA, DASH, ENEMIES, FOREST, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, ticks, type EnemyKind, type ForestKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
@@ -474,26 +474,38 @@ export class Stage extends Phaser.Scene {
 
   /**
    * 這一關在這個時機有對話就播，播完做 then；回傳有沒有播。還沒打過這一關、這次開遊戲也沒播過才播，不然就不播。
-   * 不用 scene.pause()：那會連音樂一起停。風聲與 HUD 在對話中收起來
    */
   private talk(when: 'enter' | 'boss' | 'clear', then: () => void = () => {}): boolean {
     const id = STAGE_TALK[this.entry.stage]?.[when];
     if (!id || this.registry.get(PRACTICE_KEY) || played.has(id) || cleared().includes(this.entry.stage)) return false;
     played.add(id);
+    this.say({ lines: DIALOGUE[id] }, then);
+    return true;
+  }
+
+  /**
+   * 播一段對話，關掉之後做 then（有選項的，pick＝選了第幾項）。
+   * 不用 scene.pause()：那會連音樂一起停。風聲與 HUD 在對話中收起來
+   */
+  say(talk: Talk, then: (pick: number) => void = () => {}) {
     const winds = STAGE_SOUNDS.flatMap((key) => this.sound.getAll(key)).filter((s) => !s.pendingRemove);
     winds.forEach((s) => s.pause());
     this.showHud(false);
+    let pick = 0;
     const talking = {
       over: false,
       then: () => {
         winds.forEach((s) => s.pendingRemove || s.resume());
         this.showHud(true);
-        then();
+        then(pick);
       },
     };
     this.talking = talking;
-    this.scene.launch('Dialogue', { lines: DIALOGUE[id], done: () => void (talking.over = true) } satisfies DialogueData);
-    return true;
+    const done = (n: number) => {
+      pick = n;
+      talking.over = true;
+    };
+    this.scene.launch('Dialogue', { ...talk, done } satisfies DialogueData);
   }
 
   private showHud(on: boolean) {

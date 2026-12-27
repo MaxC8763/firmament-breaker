@@ -49,7 +49,7 @@ export class Opening extends Phaser.Scene {
     });
 
     if (import.meta.env.DEV)
-      installSceneTools(this, () => ({ opening: { image, fading: this.cameras.main.fadeEffect.isRunning, top: back.getTopCenter().y, bottom: back.getBottomCenter().y }, dialogue: this.scene.isActive('Dialogue') ? { ...dialogue.line } : null }));
+      installSceneTools(this, () => ({ opening: { image, fading: this.cameras.main.fadeEffect.isRunning, top: back.getTopCenter().y, bottom: back.getBottomCenter().y }, dialogue: this.scene.isActive('Dialogue') ? dialogue.view() : null }));
   }
 
   private leave(next: number) {
