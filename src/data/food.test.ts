@@ -4,28 +4,30 @@ import { levelStart } from './maps';
 import { HERO } from './tuning';
 
 describe('食物', () => {
-  test.each<[string, Food | null, Food, Food]>([
-    ['沒帶東西：帶著拿到的', null, 'skewer', 'skewer'],
-    ['野莓派取代角兔燒烤', 'skewer', 'pie', 'pie'],
-    ['野莓派不會被角兔燒烤換掉', 'pie', 'skewer', 'pie'],
-    ['同一份再拿一次還是一份', 'pie', 'pie', 'pie'],
-  ])('只帶一份——%s', (_name, now, got, after) => expect(take(now, got)).toBe(after));
+  test.each<[string, Food[], Food, Food[]]>([
+    ['沒帶東西：帶著拿到的', [], 'skewer', ['skewer']],
+    ['拿到野莓派，角兔燒烤還在；剛拿到的排前面', ['skewer'], 'pie', ['pie', 'skewer']],
+    ['帶著野莓派也能再拿角兔燒烤', ['pie'], 'skewer', ['skewer', 'pie']],
+    ['同一種只帶一份', ['skewer', 'pie'], 'pie', ['pie', 'skewer']],
+  ])('不同的食物各帶一份——%s', (_name, now, got, after) => expect(take(now, got)).toEqual(after));
 
   test('角兔燒烤開場 MP 100，野莓派全滿', () => {
     expect([FOODS.skewer.mp, FOODS.pie.mp]).toEqual([100, HERO.mpMax]);
   });
 
-  test('進戰鬥的關卡：開場就有 MP，吃完就沒了', () => {
-    for (const food of ['skewer', 'pie'] as const) expect(eat(levelStart('forest-1'), food)).toEqual({ entry: { ...levelStart('forest-1'), mp: FOODS[food].mp }, food: null });
+  test('進戰鬥的關卡：吃掉選的那一份，開場就有 MP，另一份留著', () => {
+    for (const [picked, left] of [['skewer', 'pie'], ['pie', 'skewer']] as const)
+      expect(eat(levelStart('forest-1'), ['pie', 'skewer'], picked)).toEqual({ entry: { ...levelStart('forest-1'), mp: FOODS[picked].mp }, foods: [left] });
   });
 
-  test('進城不會吃掉；沒帶食物就照舊', () => {
-    expect(eat(levelStart('salgia'), 'pie')).toEqual({ entry: levelStart('salgia'), food: 'pie' });
-    expect(eat(levelStart('forest-1'), null)).toEqual({ entry: levelStart('forest-1'), food: null });
+  test('選了先不吃、或進城：都留著', () => {
+    expect(eat(levelStart('forest-1'), ['pie'], null)).toEqual({ entry: levelStart('forest-1'), foods: ['pie'] });
+    expect(eat(levelStart('salgia'), ['pie'], 'pie')).toEqual({ entry: levelStart('salgia'), foods: ['pie'] });
   });
 
-  test('大地圖上寫得出帶著什麼、有什麼效果', () => {
-    expect(foodLine('skewer')).toBe('帶著角兔燒烤：下一關開場 MP 100');
-    expect(foodLine('pie')).toBe('帶著野莓派：下一關開場 MP 300');
+  test('大地圖上寫得出要吃什麼、有什麼效果', () => {
+    expect(foodLine('skewer')).toBe('下一關吃角兔燒烤（開場 MP 100）　　↑↓ 更換');
+    expect(foodLine('pie')).toBe('下一關吃野莓派（開場 MP 300）　　↑↓ 更換');
+    expect(foodLine(null)).toBe('下一關先不吃，食物留著　　↑↓ 更換');
   });
 });

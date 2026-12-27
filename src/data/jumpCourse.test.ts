@@ -104,7 +104,7 @@ const range = (from: number, to: number, step: number) => Array.from({ length: M
 const some = <T>(list: T[], ok: (v: T) => boolean) => list.some(ok);
 
 describe('跳躍挑戰的平台', () => {
-  test('7 個平台，寬 12000，沒有敵人也沒有門', () => {
+  test('7 個平台，最後一個接到地圖右端的牆，沒有敵人也沒有門', () => {
     expect(maps).toHaveLength(1);
     expect(platforms.map((p) => [p.x, GROUND_Y - p.top, p.w])).toEqual([
       [600, 400, 480],
@@ -115,7 +115,8 @@ describe('跳躍挑戰的平台', () => {
       [9560, 620, 480],
       [11340, 700, 480],
     ]);
-    expect(widthOf(COURSE)).toBe(12000);
+    // 右端的牆緊接著平台：跳過頭也不會掉下去
+    expect(widthOf(COURSE)).toBe(platforms.at(-1)!.x + platforms.at(-1)!.w);
     expect(COURSE).toMatchObject({ enemies: [], noDoor: true });
     // 野莓在最後一個平台上
     const { goal } = COURSE;

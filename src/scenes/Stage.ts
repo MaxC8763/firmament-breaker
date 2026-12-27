@@ -25,7 +25,7 @@ import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/
 import { airborne, isForest, openingCool, spitBall } from '../entities/forestLogic';
 import { isPillar, maySpawn, spawnKinds } from '../entities/pillarLogic';
 import { Hero } from '../entities/Hero';
-import { Npc, TALK_RANGE } from '../entities/Npc';
+import { Npc, TALK_HINT, TALK_HINT_UP, TALK_RANGE } from '../entities/Npc';
 import { activeFrame, casting, cutinProgress, dropInputs, eatItem, frameAt, HeroState, hurtHero, runDirection, skipToRecovery, standFor, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
 import { noButtons, snapFrame, TICK_MS, type Button, type InputFrame } from '../input/input';
 import { cleared, saveClear } from '../save';
@@ -63,7 +63,7 @@ const BACKDROP = { farScale: 1.45, midScale: 0.7, groundScale: 1.5, platformBoar
 /** 手繪那一套的大小：地面與平台的圖上方有突出的草，surface＝草皮上緣在圖上的 y；擺設的底部在每格由上往下 460 */
 const PAINTED = { groundScale: 0.7, groundSurface: 300, tuft: 11, platformScale: 0.4, platformSurface: 7, propScale: 0.45, propBase: 460, decorScale: 0.6 };
 
-/** 門與野莓上面的「↑」 */
+/** 門上面的「↑」 */
 const UP = { fontFamily: 'sans-serif', fontSize: '72px', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 8 };
 
 /** 頭目的血條：畫面上方中央 */
@@ -180,6 +180,7 @@ const KEYS: Record<Button, number> = {
   superA: Phaser.Input.Keyboard.KeyCodes.A,
   superS: Phaser.Input.Keyboard.KeyCodes.S,
   superD: Phaser.Input.Keyboard.KeyCodes.D,
+  talk: Phaser.Input.Keyboard.KeyCodes.SPACE,
 };
 
 /**
@@ -266,7 +267,7 @@ export class Stage extends Phaser.Scene {
   private dropY: number | null;
   /** 跳躍挑戰的示範：t＝第幾個 tick，row＝頭上的鍵帽，skip＝右上角的「ESC 跳過」；沒在示範是 null */
   demo: { t: number; row: Phaser.GameObjects.Container; skip: Phaser.GameObjects.Container; then: () => void } | null;
-  /** 終點的野莓上面的「↑」 */
+  /** 終點的野莓上面的「SPACE」 */
   goalHint: Phaser.GameObjects.Text | null;
   private door: Phaser.GameObjects.Image;
   private doorHint: Phaser.GameObjects.Text;
@@ -382,7 +383,8 @@ export class Stage extends Phaser.Scene {
       .setOrigin(0.5);
     this.npcs = (map.npcs ?? []).map((n) => new Npc(this, n));
     const { goal } = map;
-    this.goalHint = goal ? this.add.text(goal.x, goal.y - 200, '↑', UP).setOrigin(0.5).setVisible(false) : null;
+    // 野莓靠近右端的牆，字靠右對齊才不會超出畫面。鏡頭縮小也一樣大
+    this.goalHint = goal ? this.add.text(this.mapWidth - WALL, goal.y - TALK_HINT_UP, 'SPACE', TALK_HINT).setOrigin(1, 0.5).setScale(1 / this.zoom).setVisible(false) : null;
     if (goal) this.add.image(goal.x, goal.y, 'forest_props', 'bush').setOrigin(0.5, PAINTED.propBase / 512).setScale(PAINTED.propScale);
     this.items = map.items.map(({ kind, x, y }) => {
       const g = manifest.groups[`items/${kind}`];
@@ -548,8 +550,8 @@ export class Stage extends Phaser.Scene {
     const { name, job } = npc.who;
     const times = talked.get(name) ?? 0;
     talked.set(name, times + 1);
-    const food: Food | null = this.registry.get(FOOD_KEY) ?? null;
-    const talk = talkOf(npc.who, times, { food: food !== null, jumped: cleared().includes('salgia-jump') });
+    const foods: Food[] = this.registry.get(FOOD_KEY) ?? [];
+    const talk = talkOf(npc.who, times, { food: foods.includes('skewer'), jumped: cleared().includes('salgia-jump') });
     this.say(talk, (pick) => {
       if (!talk.choices || pick !== 0) return;
       if (job === 'food') this.takeFood('skewer');
@@ -622,7 +624,7 @@ export class Stage extends Phaser.Scene {
   }
 
   private takeFood(got: Food) {
-    this.registry.set(FOOD_KEY, take(this.registry.get(FOOD_KEY) ?? null, got));
+    this.registry.set(FOOD_KEY, take(this.registry.get(FOOD_KEY) ?? [], got));
     this.sfx('pickup');
   }
 
@@ -774,18 +776,20 @@ export class Stage extends Phaser.Scene {
       e.destroy();
     }
     this.enemies = this.enemies.filter((e) => e.logic.state !== EnemyState.Gone);
-    // 站在開著的門前按 ↑：進下一張的入口；最後一張的門是關卡完成，城鎮的門回大地圖。打盹中按 ↑ 只會驚醒
+    // SPACE：和走近的居民說話、摘野莓。站在開著的門前按 ↑：進下一張的入口；最後一張的門是關卡完成，城鎮的門回大地圖。
+    // 打盹中按只會驚醒
     const hero = this.hero;
     const awake = ![HeroState.Dead, HeroState.Doze, HeroState.Wake].includes(hero.logic.state);
-    const interact = frame.pressed.up && awake && hero.body.blocked.down;
+    const ready = awake && hero.body.blocked.down;
+    const talk = frame.pressed.talk && ready;
     for (const n of this.npcs) n.step(hero.logic.tick, hero.x);
-    const npc = interact && this.npcs.find((n) => n.near(hero.x));
+    const npc = talk && this.npcs.find((n) => n.near(hero.x));
     if (npc) this.talkTo(npc);
     const { goal } = this.map;
     const atGoal = !!goal && hero.body.blocked.down && Math.abs(hero.body.bottom - goal.y) < 1 && Math.abs(hero.x - goal.x) <= TALK_RANGE;
     this.goalHint?.setVisible(atGoal);
-    if (interact && atGoal) this.pickBerries();
-    if (interact && Math.abs(hero.x - DOOR.x) <= DOOR.w / 2 && this.isDoorOpen()) {
+    if (talk && atGoal) this.pickBerries();
+    if (frame.pressed.up && ready && Math.abs(hero.x - DOOR.x) <= DOOR.w / 2 && this.isDoorOpen()) {
       if (this.map.town) this.toMap();
       else {
         const next = nextEntry('door', this.entry, hero.logic);

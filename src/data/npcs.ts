@@ -12,7 +12,7 @@ export interface Npc {
   job?: 'food' | 'jump' | 'back';
 }
 
-/** 現在說哪一段：times＝開遊戲後和他說過幾次，food＝帶著食物，jumped＝完成過跳躍挑戰 */
+/** 現在說哪一段：times＝開遊戲後和他說過幾次，food＝帶著烤肉攤的食物，jumped＝完成過跳躍挑戰 */
 export function talkOf({ talks, job }: Npc, times: number, { food, jumped }: { food: boolean; jumped: boolean }): Talk {
   if (job === 'food') return talks[Number(food)];
   // 帶路的只有第一次說來龍去脈，之後只問要不要去

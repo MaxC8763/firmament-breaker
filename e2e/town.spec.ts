@@ -57,13 +57,13 @@ test('薩爾吉亞的暫停畫面有地區簡介', async ({ page }) => {
 });
 
 const lineIs = (text: string) => `s.dialogue?.text === '${text}'`;
-/** 站在 x、按 ↑ 說話，等第一句出現 */
+/** 站在 x、按 SPACE 說話，等第一句出現 */
 async function talk(page: Page, x: number, first: string) {
   await stand(page, x);
-  await pressOnce(page, 'ArrowUp', lineIs(first));
+  await pressOnce(page, 'Space', lineIs(first));
 }
 
-test('七位居民：走近才出現「↑」，按 ↑ 對話，兩個人面對面；每次換下一段，輪完從頭', async ({ page }) => {
+test('七位居民：走近才出現「SPACE」，按 SPACE 對話，兩個人面對面；每次換下一段，輪完從頭', async ({ page }) => {
   await ready(page, TOWN);
   for (const [i, { name, x, talks }] of SALGIA_NPCS.entries()) {
     await stand(page, x - 85);
@@ -71,7 +71,7 @@ test('七位居民：走近才出現「↑」，按 ↑ 對話，兩個人面對
     await stand(page, x - 75);
     await until(page, `s.npcs[${i}].hint`);
     await shoot(page, { path: shotPath(`town-npc-${i}`) });
-    await pressOnce(page, 'ArrowUp', lineIs(talks[0].lines[0].text));
+    await pressOnce(page, 'Space', lineIs(talks[0].lines[0].text));
     const s = await state(page);
     expect(s.dialogue).toMatchObject({ name, dim: true });
     expect([s.hero.facing, s.npcs[i].facing, s.npcs[i].hint]).toEqual([1, -1, false]);
@@ -84,17 +84,21 @@ test('七位居民：走近才出現「↑」，按 ↑ 對話，兩個人面對
   await talk(page, 620, SALGIA_NPCS[0].talks[0].lines[0].text);
 });
 
-test('走過去說話：人停下來，說完不會繼續滑、也不會跳', async ({ page }) => {
+test('走過去說話：人停下來，說完不會繼續滑、也不會跳；按 SPACE 看完，最後那一下不會又開始說話，↑ 只用來進門', async ({ page }) => {
   await ready(page, TOWN);
   await stand(page, 400);
   await doubleTap(page, 'ArrowRight');
   await until(page, 's.npcs[0].hint');
-  await pressOnce(page, 'ArrowUp', 's.dialogue !== null');
+  // 居民旁邊按 ↑ 沒有作用
+  await page.keyboard.press('ArrowUp');
+  await until(page, `s.npcs[0].hint && s.tick > ${(await state(page)).tick + 1}`);
+  expect((await state(page)).dialogue).toBeNull();
+  await pressOnce(page, 'Space', 's.dialogue !== null');
   const { tick, hero: { x } } = await state(page);
   expect((await state(page)).hero.state).toBe('Idle');
   await page.keyboard.up('ArrowRight');
-  await pressOnce(page, 'z', "s.dialogue?.name === '小悠'");
-  await page.keyboard.press('z');
+  await pressOnce(page, 'Space', "s.dialogue?.name === '小悠'");
+  await page.keyboard.press('Space');
   await until(page, `s.dialogue === null && s.tick > ${tick + 15}`);
   expect(await state(page)).toMatchObject({ hero: { x, y: 900, state: 'Idle' } });
 });
@@ -157,7 +161,7 @@ test('食物攤：領一份角兔燒烤，大地圖寫得出來；進戰鬥的�
   await talk(page, 2050, FULL.lines[0].text);
   await pressOnce(page, 'Escape', 's.dialogue === null');
   await goOut(page);
-  expect((await state(page)).worldMap.label).toBe('薩爾吉亞　　Z 進入\n帶著角兔燒烤：下一關開場 MP 100');
+  expect((await state(page)).worldMap.label).toBe('薩爾吉亞　　Z 進入\n下一關吃角兔燒烤（開場 MP 100）　　↑↓ 更換');
   await shoot(page, { path: shotPath('map-food') });
   // 進城不會吃掉
   await page.keyboard.press('z');
@@ -169,7 +173,7 @@ test('食物攤：領一份角兔燒烤，大地圖寫得出來；進戰鬥的�
   // 回大地圖再進來：已經吃掉了
   await pressOnce(page, 'Escape', 's.paused');
   await page.keyboard.press('ArrowDown');
-  await pressOnce(page, 'z', "s.worldMap && !s.worldMap.label.includes('帶著')");
+  await pressOnce(page, 'z', "s.worldMap && !s.worldMap.label.includes('下一關')");
   for (const at of [2, 1, 0]) await pressOnce(page, 'ArrowLeft', `s.worldMap.selected === ${at}`);
   await page.keyboard.press('z');
   await until(page, "s.stage === 'forest-1' && s.tick > 5");

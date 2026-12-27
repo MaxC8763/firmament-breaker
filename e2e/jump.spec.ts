@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DEMO, DEMO_KEYS } from '../src/data/demo';
 import { DIALOGUE } from '../src/data/dialogue';
-import { STAGES } from '../src/data/maps';
+import { DOOR, STAGES } from '../src/data/maps';
 import { JUMP_NPCS, SALGIA_NPCS } from '../src/data/npcs';
 import { ITEM } from '../src/data/tuning';
 import { shotPath } from './env';
@@ -87,18 +87,18 @@ test('MP 藥水：吃掉就不見，5 秒後長回來；暫停的時候不計時
 const boy = SALGIA_NPCS[6];
 const saved = (page: Page) => page.evaluate(() => localStorage.getItem('firmament-breaker:cleared'));
 const CAME = '["forest-1","forest-2","forest-3","salgia"]';
-/** 從大地圖進城，走到採莓少年旁邊說話，停在選項；choose＝↓ 幾次再按 Z */
+/** 從大地圖進城，走到採莓少年旁邊說話，停在選項；choose＝↓ 幾次再確認 */
 async function askBoy(page: Page, first: string, down: number) {
   await game(page, `placeHero(${boy.x - 60})`);
   await until(page, `s.hero.x === ${boy.x - 60} && s.hero.state === 'Idle'`);
-  await pressOnce(page, 'ArrowUp', `s.dialogue?.text === '${first}'`);
+  await pressOnce(page, 'Space', `s.dialogue?.text === '${first}'`);
   await choose(page, down);
 }
-/** 按 Z 到最後一句的選項，選第 down 項 */
+/** 按 SPACE 到最後一句的選項，選第 down 項 */
 async function choose(page: Page, down: number) {
-  while (!(await state(page)).dialogue.choices) await page.keyboard.press('z');
+  while (!(await state(page)).dialogue.choices) await page.keyboard.press('Space');
   if (down) await pressOnce(page, 'ArrowDown', 's.dialogue.picked === 1');
-  await page.keyboard.press('z');
+  await page.keyboard.press('Space');
 }
 const inTown = "s.stage === 'salgia' && s.tick > 5";
 const inJump = "s.stage === 'salgia-jump' && s.tick > 5";
@@ -122,9 +122,17 @@ test('從鎮上進挑戰、摘野莓、回鎮上拿派：記進存檔，可以�
   await until(page, `s.hero.y === ${goal!.y} && s.hero.state === 'Idle'`);
   expect((await state(page)).goalHint).toBe(false);
   await game(page, `placeHero(${goal!.x - 60}, ${goal!.y})`);
-  await until(page, `s.goalHint && !s.fading && s.hero.state === 'Idle' && s.camera.view.right > ${goal!.x + 200}`);
+  await until(page, `s.goalHint && !s.fading && s.hero.state === 'Idle' && s.camera.view.right > ${goal!.x + 70}`);
   await shoot(page, { path: shotPath('jump-goal') });
-  await pressOnce(page, 'ArrowUp', `s.dialogue?.text === '${DIALOGUE.berries[0].text}'`);
+  // 右邊緊接著牆：一直往右走也不會掉下去
+  const { tick } = await state(page);
+  await page.keyboard.down('ArrowRight');
+  await until(page, `s.tick > ${tick + 60}`);
+  await page.keyboard.up('ArrowRight');
+  await until(page, "s.hero.state === 'Idle'");
+  expect((await state(page)).hero.y).toBe(goal!.y);
+  expect((await state(page)).hero.x).toBeGreaterThan(goal!.x);
+  await pressOnce(page, 'Space', `s.dialogue?.text === '${DIALOGUE.berries[0].text}'`);
   expect(await saved(page)).toBe(CAME.replace(']', ',"salgia-jump"]'));
   await page.keyboard.press('z');
   for (const { text } of DIALOGUE.pie) {
@@ -133,7 +141,7 @@ test('從鎮上進挑戰、摘野莓、回鎮上拿派：記進存檔，可以�
     if (text === DIALOGUE.pie[1].text) await shoot(page, { path: shotPath('jump-pie') });
     await page.keyboard.press('z');
   }
-  await until(page, "s.food === 'pie' && s.dialogue === null && s.tick > 5");
+  await until(page, "s.food.join() === 'pie' && s.dialogue === null && s.tick > 5");
   expect((await state(page)).hero.x).toBe(boy.x - 70);
   // 再去一次：只問要不要看示範，直接開始
   await askBoy(page, boy.talks[1].lines[0].text, 0);
@@ -146,11 +154,29 @@ test('從鎮上進挑戰、摘野莓、回鎮上拿派：記進存檔，可以�
   for (const down of [1, 0]) {
     await game(page, `placeHero(${guide.x - 60})`);
     await until(page, `s.hero.x === ${guide.x - 60} && s.hero.state === 'Idle'`);
-    await pressOnce(page, 'ArrowUp', `s.dialogue?.text === '${guide.talks[0].lines[0].text}'`);
+    await pressOnce(page, 'Space', `s.dialogue?.text === '${guide.talks[0].lines[0].text}'`);
     await choose(page, down);
     await until(page, down ? `s.dialogue === null && ${inJump}` : inTown);
   }
-  expect(await state(page)).toMatchObject({ food: 'pie', hero: { x: boy.x - 70 }, dialogue: null });
+  expect(await state(page)).toMatchObject({ food: ['pie'], hero: { x: boy.x - 70 }, dialogue: null });
+
+  // 帶著派也領得到角兔燒烤，兩份都在；大地圖上按 ↑↓ 選下一關吃哪一份、或先不吃
+  const griller = SALGIA_NPCS[3];
+  await game(page, `placeHero(${griller.x - 60})`);
+  await until(page, `s.hero.x === ${griller.x - 60} && s.hero.state === 'Idle'`);
+  await pressOnce(page, 'Space', `s.dialogue?.text === '${griller.talks[0].lines[0].text}'`);
+  await choose(page, 0);
+  await until(page, "s.food.join() === 'skewer,pie' && s.dialogue === null");
+  await game(page, `placeHero(${DOOR.x})`);
+  await until(page, `s.hero.x === ${DOOR.x} && s.hero.state === 'Idle'`);
+  await pressOnce(page, 'ArrowUp', "s.worldMap?.label.includes('下一關吃角兔燒烤')");
+  await pressOnce(page, 'ArrowUp', "s.worldMap.label.includes('下一關先不吃')");
+  await pressOnce(page, 'ArrowUp', "s.worldMap.label.includes('下一關吃野莓派')");
+  await shoot(page, { path: shotPath('map-foods') });
+  for (const at of [2, 1, 0]) await pressOnce(page, 'ArrowLeft', `s.worldMap.selected === ${at}`);
+  await page.keyboard.press('z');
+  await until(page, "s.stage === 'forest-1' && s.hero.mp === 300");
+  expect((await state(page)).food).toEqual(['skewer']);
 });
 
 /** 進挑戰看示範：從 ?stage=salgia 找少年 */
@@ -214,7 +240,7 @@ async function meet2(page: Page) {
   const [guide] = JUMP_NPCS;
   await game(page, `placeHero(${guide.x - 60})`);
   await until(page, `s.hero.x === ${guide.x - 60} && s.hero.state === 'Idle'`);
-  await pressOnce(page, 'ArrowUp', `s.dialogue?.text === '${guide.talks[0].lines[0].text}'`);
+  await pressOnce(page, 'Space', `s.dialogue?.text === '${guide.talks[0].lines[0].text}'`);
   await choose(page, 0);
   await until(page, inTown);
   await askBoy(page, boy.talks[1].lines[0].text, 0);

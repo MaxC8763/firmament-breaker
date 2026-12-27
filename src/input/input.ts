@@ -6,7 +6,7 @@ export const TICK_MS = 1000 / TICK_HZ;
 /** 這一幀的毫秒和一個 tick 差不到 1 ms，就當成剛好一個 tick：60 Hz 的螢幕上每幀都動一步，不會有時沒動、有時動兩步 */
 export const snapFrame = (ms: number) => (Math.abs(ms - TICK_MS) < 1 ? TICK_MS : ms);
 
-export type Button = 'left' | 'right' | 'up' | 'down' | 'jump' | 'attack' | 'dash' | 'superA' | 'superS' | 'superD';
+export type Button = 'left' | 'right' | 'up' | 'down' | 'jump' | 'attack' | 'dash' | 'superA' | 'superS' | 'superD' | 'talk';
 
 export interface InputFrame {
   /** 這個 tick 按著的鍵 */
@@ -26,6 +26,7 @@ export const noButtons = (): Record<Button, boolean> => ({
   superA: false,
   superS: false,
   superD: false,
+  talk: false,
 });
 
 /** 測試與場景共用：給按著、剛按下的鍵名，組成一個 tick 的輸入 */

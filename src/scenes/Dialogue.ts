@@ -13,8 +13,7 @@ const CHOICE = { x: 1360, y: 620, w: 460, h: 160, row: 60 };
 const FILL = 0x1c1633;
 
 export interface DialogueData extends Talk {
-  /** 最後一句按完、或整段跳過；有選項的，pick＝選了第幾項 */
-  /** pick＝選了第幾項，skipped＝按 Esc 跳過的 */
+  /** 最後一句按完、或整段跳過：pick＝選了第幾項，skipped＝按 Esc 跳過的 */
   done: (pick: number, skipped: boolean) => void;
 }
 
@@ -49,13 +48,14 @@ export class Dialogue extends Phaser.Scene {
     const text = (x: number, y: number, s: string, size: number, color: string) => this.add.text(x, y, s, { fontFamily: 'sans-serif', fontSize: `${size}px`, color });
     this.speaker = text(BOX.x + 60, BOX.y + 28, SPEAKER, 34, '#ffe14d');
     this.words = text(BOX.x + 60, BOX.y + 88, '', 42, '#ffffff');
-    this.hint = text(BOX.x + BOX.w - 40, BOX.y + BOX.h - 24, 'Z 下一句　Esc 跳過', 26, '#b9b3cc').setOrigin(1);
+    this.hint = text(BOX.x + BOX.w - 40, BOX.y + BOX.h - 24, 'SPACE 下一句　Esc 跳過', 26, '#b9b3cc').setOrigin(1);
     this.options = [];
 
     this.show(this.line);
 
     onKey(this, KEY.UP, () => this.choose(-1));
     onKey(this, KEY.DOWN, () => this.choose(1));
+    onKey(this, KEY.SPACE, () => this.next());
     onKey(this, KEY.Z, () => this.next());
     onKey(this, KEY.ENTER, () => this.next());
   }
@@ -91,7 +91,7 @@ export class Dialogue extends Phaser.Scene {
   private ask(choices: [string, string]) {
     this.panel(CHOICE);
     this.options = choices.map((s, i) => this.add.text(CHOICE.x + 40, CHOICE.y + CHOICE.h / 2 + (i - 0.5) * CHOICE.row, s, { fontFamily: 'sans-serif', fontSize: '36px' }).setOrigin(0, 0.5));
-    this.hint.setText('↑↓ 選擇　Z 確認');
+    this.hint.setText('↑↓ 選擇　SPACE 確認');
     this.picked = 0;
     this.mark();
   }
