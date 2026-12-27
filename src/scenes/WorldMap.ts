@@ -7,11 +7,12 @@ import { cleared, latest, unlocked } from '../save';
 import { onKey, playMusic, PRACTICE_KEY } from './Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
-/** 關卡點的位置（畫面座標）：森林裡的三塊空地，照冒險的順序。還沒有關卡的點畫成鎖著的 */
+/** 關卡點的位置（畫面座標），照冒險的順序：森林裡的三塊空地、小鎮的廣場 */
 const SPOTS = [
   [237, 712],
   [384, 547],
   [562, 722],
+  [685, 600],
 ] as const;
 const INK = 0x201a33;
 /** 點的顏色：打過的、進得去的、鎖著的 */
@@ -55,7 +56,8 @@ export class WorldMap extends Phaser.Scene {
       const node = this.nodes[i];
       g.fillStyle(COLOR[node]).fillCircle(x, y, RADIUS).lineStyle(6, INK).strokeCircle(x, y, RADIUS);
       if (node === 'cleared') g.beginPath().moveTo(x - 12, y).lineTo(x - 3, y + 10).lineTo(x + 13, y - 11).strokePath();
-      else text(x, y, `${i + 1}`, 36, node === 'open' ? '#ffffff' : '#201a33');
+      // 數字是第幾關，城鎮不標
+      else if (!STAGES[ROUTE[i]].maps[0].town) text(x, y, `${i + 1}`, 36, node === 'open' ? '#ffffff' : '#201a33');
     });
     this.cursor = this.add.triangle(0, 0, 0, 0, 40, 0, 20, 32, 0xffffff).setStrokeStyle(5, INK);
     this.add.graphics().fillStyle(INK, 0.95).fillRoundedRect(width / 2 - 400, 960, 800, 84, 20);

@@ -362,8 +362,8 @@ export const STAGES = {
 } satisfies Record<string, StageData>;
 export type StageId = keyof typeof STAGES;
 
-/** 冒險的順序：打過一關就解鎖下一關。測試關不在裡面，也不進存檔 */
-export const ROUTE: readonly StageId[] = ['forest-1', 'forest-2', 'forest-3'];
+/** 冒險的順序，也是大地圖上的點：打過一關就解鎖下一關。測試關不在裡面，也不進存檔 */
+export const ROUTE: readonly StageId[] = ['forest-1', 'forest-2', 'forest-3', 'salgia'];
 
 /** 開發模式的網址寫了不存在的關卡時進哪一關 */
 export const FIRST_STAGE: StageId = 'forest-1';
