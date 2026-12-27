@@ -147,11 +147,11 @@ describe('地圖資料', () => {
     }
   });
 
-  test('薩爾吉亞：一張 3840 寬的平地，沒有敵人與道具，有自己的音樂', () => {
+  test('薩爾吉亞：一張 3840 寬的平地，只有練習用的木樁，有自己的音樂', () => {
     const { name, region, music, maps } = STAGES.salgia;
     expect({ name, region, music }).toEqual({ name: '薩爾吉亞', region: 'salgia', music: 'rabbit_revel' });
     expect(maps).toHaveLength(1);
-    expect(maps[0]).toMatchObject({ town: true, platforms: [], enemies: [], items: [] });
+    expect(maps[0]).toMatchObject({ town: true, platforms: [], enemies: [{ kind: 'dummy', x: 3050 }], items: [] });
     expect(widthOf(maps[0])).toBe(3840);
   });
 

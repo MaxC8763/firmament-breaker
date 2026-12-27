@@ -51,6 +51,10 @@
       "body":    { "type": "rect", "x": -70, "y": -350, "w": 140, "h": 350 },
       "hurtbox": { "type": "rect", "x": -76, "y": -370, "w": 152, "h": 370 }
     },
+    "dummy": {
+      "body":    { "type": "rect", "x": -40, "y": -210, "w": 80, "h": 210 },
+      "hurtbox": { "type": "rect", "x": -52, "y": -225, "w": 104, "h": 225 }
+    },
     "rabbit_chief": {
       "body":    { "type": "rect", "x": -90, "y": -216, "w": 180, "h": 216 },
       "hurtbox": { "type": "rect", "x": -112, "y": -238, "w": 230, "h": 238 },

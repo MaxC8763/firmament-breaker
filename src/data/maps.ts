@@ -33,6 +33,8 @@ export interface MapData {
   width?: number;
   /** 城鎮：不顯示 HP、MP，門一直開著、直接回大地圖 */
   town?: true;
+  /** 練習場：主角在這個範圍裡顯示 HP、MP，MP 一直是滿的 */
+  practice?: { left: number; right: number };
   /** 站在地面上、可以對話的人 */
   npcs?: Npc[];
   platforms: Platform[];
@@ -341,7 +343,7 @@ const FOREST_3: MapData[] = [
 ];
 
 /** 薩爾吉亞：城鎮 */
-const SALGIA: MapData[] = [{ town: true, npcs: SALGIA_NPCS, platforms: [], enemies: [], items: [], theme: FOREST_THEME }];
+const SALGIA: MapData[] = [{ town: true, npcs: SALGIA_NPCS, practice: { left: 2750, right: 3300 }, platforms: [], enemies: [{ kind: 'dummy', x: 3050 }], items: [], theme: FOREST_THEME }];
 
 /** 有關卡的地區 */
 export type RegionId = 'forest' | 'salgia';

@@ -55,7 +55,7 @@ export interface EnemyLogic extends Target {
   burst?: ArtGroup;
   /** 泰山壓頂的動作 meta；只有史萊姆王有 */
   slam?: ArtGroup;
-  /** 出招後經過的 tick */
+  /** 出招後經過的 tick；木樁是開始晃之後 */
   attackT: number;
   /** 砲手：主角在射程內經過的 tick，滿了就射；重甲兵：還要幾個 tick 才能再揮；異空柱：距上次生怪經過的 tick */
   timer: number;
@@ -137,6 +137,18 @@ export const melts = (e: EnemyLogic) => e.mimic || e.kind === 'void_rabbit';
  */
 export function hurtEnemy(e: EnemyLogic, dir: number, damaged = true, knockback: number = ENEMY.knockback): void {
   if (e.state === EnemyState.Death || e.state === EnemyState.Gone) return;
+  if (e.kind === 'dummy') {
+    e.hp = ENEMIES.dummy.hp;
+    e.dying = false;
+    e.hitBy.clear();
+    // 還在晃就接著晃，不重來：連續的刺擊每幾個 tick 一下，每次都從正中間開始會看不出來在晃
+    if (e.ticks === 0) {
+      e.attackT = 0;
+      e.knockVx = dir;
+    }
+    e.ticks = ticks(ENEMIES.dummy.swayMs);
+    return;
+  }
   // 柱子不硬直、不被擊退：只有打碎時才有反應
   if (isPillar(e)) {
     if (!e.dying) return;
@@ -164,8 +176,15 @@ function stagger(e: EnemyLogic, vx: number, hurtTicks: number) {
 /** 這個 tick 的擊退速度；退完是 0 */
 const knock = (e: EnemyLogic) => (e.knockTicks-- > 0 ? e.knockVx : 0);
 
-/** 硬直中與待死亡的雜兵、異空柱、剛冒出來的擬體不造成碰撞傷害；霸體中被打不會硬直，所以照樣有碰撞傷害 */
-export const enemyHarmful = (e: EnemyLogic) => !isPillar(e) && e.emerge === 0 && (e.state === EnemyState.Idle || e.state === EnemyState.Walk || e.state === EnemyState.Attack);
+/** 木樁現在歪幾度（＋＝往右）：被打的方向先歪，來回晃、越晃越小 */
+export function dummySway(e: EnemyLogic): number {
+  const { swayMs, swayDeg } = ENEMIES.dummy;
+  if (e.kind !== 'dummy' || e.ticks <= 0) return 0;
+  return e.knockVx * swayDeg * (e.ticks / ticks(swayMs)) * Math.sin((e.attackT * 4 * Math.PI) / ticks(swayMs));
+}
+
+/** 硬直中與待死亡的雜兵、異空柱、木樁、剛冒出來的擬體不造成碰撞傷害；霸體中被打不會硬直，所以照樣有碰撞傷害 */
+export const enemyHarmful = (e: EnemyLogic) => !isPillar(e) && e.kind !== 'dummy' && e.emerge === 0 && (e.state === EnemyState.Idle || e.state === EnemyState.Walk || e.state === EnemyState.Attack);
 
 /** 出招中顯示哪一格；不在出招是 undefined */
 export const attackFrame = (e: EnemyLogic): ArtFrame | undefined => {
@@ -227,6 +246,11 @@ export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false, fro
   }
   const dx = heroX - e.x;
   if (isPillar(e)) return tickPillar(e, dx, heroInReach);
+  if (e.kind === 'dummy') {
+    e.ticks = Math.max(0, e.ticks - 1);
+    e.attackT++;
+    return { vx: 0 };
+  }
   if (e.emerge > 0) {
     e.emerge--;
     e.state = EnemyState.Idle;

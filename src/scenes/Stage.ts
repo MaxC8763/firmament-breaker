@@ -539,10 +539,16 @@ export class Stage extends Phaser.Scene {
 
   private showHud(on: boolean) {
     for (const o of [this.pauseHint, ...this.startHints]) o.setVisible(on);
-    this.showBars(on && !this.map.town);
+    this.showBars(on && (!this.map.town || this.practicing));
   }
 
-  /** HP、MP 條與頭目的血條；城鎮裡不顯示 */
+  /** 主角在練習場裡 */
+  private get practicing() {
+    const { practice } = this.map;
+    return !!practice && this.hero.x >= practice.left && this.hero.x <= practice.right;
+  }
+
+  /** HP、MP 條與頭目的血條；城鎮裡只有在練習場才顯示 */
   private showBars(on: boolean) {
     for (const o of [this.hud, this.mpText, this.bossName]) o.setVisible(on);
   }
@@ -683,6 +689,10 @@ export class Stage extends Phaser.Scene {
         if (next) this.leave(next);
         else this.finish();
       }
+    }
+    if (this.map.practice && !this.talking) {
+      if (this.practicing) hero.logic.mp = HERO.mpMax;
+      this.showBars(this.practicing);
     }
     if (hero.logic.wantsRestart) this.gameOver();
     if (!this.ko && this.bossBeaten()) this.startKo();
@@ -893,7 +903,7 @@ export class Stage extends Phaser.Scene {
 
   /** 這張地圖的敵人全部 HP 歸零就開門；打倒頭目的演出播完才開 */
   isDoorOpen() {
-    return !this.ko && !this.bossBeaten() && doorOpen(this.enemies.map((e) => e.logic.hp));
+    return !!this.map.town || (!this.ko && !this.bossBeaten() && doorOpen(this.enemies.map((e) => e.logic.hp)));
   }
 
   /** 門：關著是木門，開著是黑色的門洞，上面顯示「↑」 */

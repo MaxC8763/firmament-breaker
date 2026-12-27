@@ -404,6 +404,8 @@ export const ENEMIES = {
    * 生之前 warnMs 換圖預告，擬體從柱子中心往主角那一側 spawnX 冒出，先站 emergeMs 才行動，這段時間碰到不受傷
    */
   void_pillar: { hp: 240, armorHits: 0, breakMs: 0, breakStaggerMs: 0, range: 1400, everyMs: 6000, warnMs: 500, max: 3, spawnX: 95, emergeMs: 500 },
+  /** 練習用的木樁：打不壞，HP 每次被打都補滿；只會晃 */
+  dummy: { hp: 9999, armorHits: 0, breakMs: 0, breakStaggerMs: 0, swayMs: 500, swayDeg: 7 },
   ...FOREST,
 };
 

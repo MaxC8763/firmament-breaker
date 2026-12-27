@@ -21,7 +21,7 @@ test('薩爾吉亞：走、跑、跳、出招都照常，沒有 HP、MP 條；�
   await ready(page, TOWN);
   await until(page, "Object.keys(s.music).join() === 'rabbit_revel' && s.music.rabbit_revel.state === 'playing'");
   const s = await state(page);
-  expect(s).toMatchObject({ stage: 'salgia', hud: false, enemies: [], items: [], bounds: { left: 24, right: 3816 } });
+  expect(s).toMatchObject({ stage: 'salgia', hud: false, enemies: [{ kind: 'dummy', x: 3050 }], items: [], bounds: { left: 24, right: 3816 } });
   expect(s.hints.pause).not.toBeNull();
   await page.keyboard.down('ArrowRight');
   await until(page, "s.hero.state === 'Walk' && s.hero.x > 260");
@@ -175,3 +175,53 @@ test('食物攤：領一份角兔燒烤，大地圖寫得出來；進戰鬥的�
   await until(page, "s.stage === 'forest-1' && s.tick > 5");
   expect((await state(page)).hero.mp).toBeLessThan(100);
 });
+
+/** 站到木樁左邊、面向它；S 要木樁在畫面裡才放得出來，等鏡頭跟上 */
+async function face(page: Page, x: number) {
+  await game(page, `placeHero(${x})`);
+  await until(page, `s.hero.x === ${x} && s.hero.state === 'Idle' && s.hero.mp === 300 && s.cameraX > 1500`);
+  if ((await state(page)).hero.facing < 0) await pressOnce(page, 'ArrowRight', 's.hero.facing === 1');
+  await until(page, "s.hero.state === 'Idle'");
+}
+
+test('練習場：走進去 HP、MP 出現、MP 是滿的，離開就收起來', async ({ page }) => {
+  await ready(page, TOWN);
+  await stand(page, 2700);
+  expect((await state(page)).hud).toBe(false);
+  await page.keyboard.down('ArrowRight');
+  await until(page, 's.hud && s.hero.mp === 300 && s.hero.x >= 2750');
+  await page.keyboard.up('ArrowRight');
+  await stand(page, 3290);
+  expect((await state(page)).hud).toBe(true);
+  await stand(page, 3320);
+  await until(page, '!s.hud');
+  // 在練習場裡說完話，HP、MP 還在
+  await talk(page, 2850, SALGIA_NPCS[5].talks[0].lines[0].text);
+  expect((await state(page)).hud).toBe(false);
+  await pressOnce(page, 'z', 's.dialogue === null && s.hud');
+});
+
+for (const [name, keys, from] of [
+  ['X 三段', ['x', 'x', 'x'], 2930],
+  ['C', ['c'], 2860],
+  ['A', ['a'], 2850],
+  ['S', ['s'], 2850],
+  ['D', ['d'], 2850],
+] as const)
+  test(`木樁：${name}打得中、會晃、有音效；不會倒、不後退、碰到不受傷`, async ({ page }) => {
+    await ready(page, TOWN);
+    await face(page, from);
+    await watch(page, 'const d = s.enemies[0]; if (d.flash !== null) r.flash = true; r.sway = Math.max(r.sway ?? 0, Math.abs(d.angle)); r.x = d.x; r.hp = s.hero.hp');
+    for (const key of keys) {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(150);
+    }
+    await untilRec(page, 'r.flash && r.sway > 2', 15_000);
+    await shoot(page, { path: shotPath(`dummy-${keys[0]}`) });
+    await until(page, "s.hero.state === 'Idle' && !s.frozen && s.hero.move === null");
+    const s = await state(page);
+    expect(Object.keys(s.sounds).some((k) => /hit|cut|stab/.test(k))).toBe(true);
+    expect(s.enemies).toMatchObject([{ kind: 'dummy', x: 3050, state: 'Idle', hp: 9999 }]);
+    expect(await rec(page)).toMatchObject({ x: 3050, hp: 1000 });
+    expect(s.doorOpen).toBe(true);
+  });

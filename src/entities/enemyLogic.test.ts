@@ -4,7 +4,7 @@ import { multiHit, newAttack, strike } from '../combat/attack';
 import { MOVE_HIT } from '../combat/moves';
 import type { ArtGroup } from '../data/manifest';
 import { ENEMIES, ENEMY, SUPER_D, TICK_HZ, ticks } from '../data/tuning';
-import { enemyHarmful, EnemyState, hurtEnemy, newEnemy, skinOf, swingActive, tickEnemy, type EnemyLogic } from './enemyLogic';
+import { contact, dummySway, enemyHarmful, EnemyState, hurtEnemy, newEnemy, skinOf, swingActive, tickEnemy, type EnemyLogic } from './enemyLogic';
 
 const DEATH_TICKS = 40;
 
@@ -463,5 +463,50 @@ describe('異空擬體', () => {
   test('用紅黑色的那組圖，原版用自己的', () => {
     expect(skinOf(mimicOf('slime'))).toBe('void_slime');
     expect(skinOf(newEnemy('slime', 1000, DEATH_TICKS))).toBe('slime');
+  });
+});
+
+describe('練習用的木樁', () => {
+  test('怎麼打都不會倒：HP 每次補滿，不硬直、不後退、碰到不受傷', () => {
+    const d = newEnemy('dummy', 3050, DEATH_TICKS);
+    for (let t = 0; t < 2000; t++) {
+      if (t % 5 === 0) {
+        const a = newAttack({ maxHits: 1, intervalTicks: Infinity, damage: 400, mp: 5 });
+        expect(strike(a, d, t)).toEqual({ result: 'damage', mp: 5 });
+        hurtEnemy(d, 1);
+      }
+      expect(tickEnemy(d, 3000).vx).toBe(0);
+      expect(d).toMatchObject({ state: EnemyState.Idle, hp: ENEMIES.dummy.hp, dying: false });
+      expect([enemyHarmful(d), contact(d)]).toEqual([false, null]);
+    }
+    // 打過它的招式不會一直累積
+    expect(d.hitBy.size).toBe(0);
+  });
+
+  test('被打會往打的方向晃一下，慢慢停下來；靜止中不動', () => {
+    const d = newEnemy('dummy', 3050, DEATH_TICKS);
+    expect(dummySway(d)).toBe(0);
+    hurtEnemy(d, -1);
+    tickEnemy(d, 3000, false, true);
+    expect(dummySway(d)).toBeCloseTo(0);
+    const sway: number[] = [];
+    for (let t = 0; t < 60; t++) {
+      tickEnemy(d, 3000);
+      sway.push(dummySway(d));
+    }
+    expect(sway[3]).toBeLessThan(-1);
+    expect(Math.max(...sway)).toBeGreaterThan(1);
+    expect(sway.at(-1)).toBeCloseTo(0);
+  });
+
+  test('連續被打：接著晃，不會每次都從正中間重來', () => {
+    const d = newEnemy('dummy', 3050, DEATH_TICKS);
+    let most = 0;
+    for (let t = 0; t < 60; t++) {
+      if (t % 4 === 0) hurtEnemy(d, t % 8 ? 1 : -1);
+      tickEnemy(d, 3000);
+      most = Math.max(most, Math.abs(dummySway(d)));
+    }
+    expect(most).toBeGreaterThan(5);
   });
 });
