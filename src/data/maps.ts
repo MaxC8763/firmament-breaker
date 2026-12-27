@@ -33,6 +33,10 @@ export interface MapData {
   width?: number;
   /** 城鎮：不顯示 HP、MP，門一直開著、直接回大地圖 */
   town?: true;
+  /** 鏡頭：zoom＝縮放幾倍，lead＝跑步時往前移幾 px；沒給就是原大小與 CAMERA.lead */
+  camera?: { zoom: number; lead: number };
+  /** 沒有出口的門：打光敵人也不會過關 */
+  noDoor?: true;
   /** 練習場：主角在這個範圍裡顯示 HP、MP，MP 一直是滿的 */
   practice?: { left: number; right: number };
   /** 站在地面上、可以對話的人 */
@@ -345,6 +349,27 @@ const FOREST_3: MapData[] = [
 /** 薩爾吉亞：城鎮 */
 const SALGIA: MapData[] = [{ town: true, npcs: SALGIA_NPCS, practice: { left: 2750, right: 3300 }, platforms: [], enemies: [{ kind: 'dummy', x: 3050 }], items: [], theme: FOREST_THEME }];
 
+/** 薩爾吉亞的跳躍挑戰：平台越來越遠，第 1 個以後的都要在空中出招才到得了（jumpCourse.test.ts 用主角邏輯驗證） */
+const SALGIA_JUMP: MapData[] = [
+  {
+    width: 12000,
+    camera: { zoom: 0.6, lead: 400 },
+    noDoor: true,
+    platforms: [
+      { x: 600, top: HIGH, w: 480 },
+      { x: 2230, top: GROUND_Y - 560, w: 480 },
+      { x: 3860, top: GROUND_Y - 640, w: 480 },
+      { x: 5740, top: GROUND_Y - 560, w: 240 },
+      { x: 7230, top: GROUND_Y - 700, w: 480 },
+      { x: 9560, top: GROUND_Y - 620, w: 480 },
+      { x: 11340, top: GROUND_Y - 700, w: 480 },
+    ],
+    enemies: [],
+    items: [],
+    theme: FOREST_THEME,
+  },
+];
+
 /** 有關卡的地區 */
 export type RegionId = 'forest' | 'salgia';
 
@@ -363,6 +388,7 @@ export const STAGES = {
   'forest-2': { name: '邂逅之森 第二關', region: 'forest', music: 'sunbeam_dash', maps: FOREST_2 },
   'forest-3': { name: '邂逅之森 第三關', region: 'forest', music: 'obsidian_pulse', maps: FOREST_3 },
   salgia: { name: '薩爾吉亞', region: 'salgia', music: 'rabbit_revel', maps: SALGIA },
+  'salgia-jump': { name: '薩爾吉亞 跳躍挑戰', region: 'salgia', music: 'sunbeam_dash', maps: SALGIA_JUMP },
   test: { name: '測試關', maps: MAPS },
 } satisfies Record<string, StageData>;
 export type StageId = keyof typeof STAGES;

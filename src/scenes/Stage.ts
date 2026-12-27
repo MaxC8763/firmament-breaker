@@ -146,8 +146,6 @@ export type Sfx = FoeSfx | KoSfx | 'slime_land' | 'hit' | 'stab' | 'storm' | 'da
 /** 音效管理器建立的音效（瀏覽器支援哪一種就是哪一種） */
 type GameSound = Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound | Phaser.Sound.NoAudioSound;
 
-/** 跑步時鏡頭往前移，一個 tick 移幾 px */
-const LEAD_STEP = CAMERA.lead / ticks(CAMERA.leadMs);
 /** 卡頓後最多補多少時間，避免一次補跑太多 tick */
 const MAX_DELTA_MS = 100;
 /** 兩端的邊界離地圖邊緣多遠；邊界看不見，背景一直畫到地圖邊緣 */
@@ -367,7 +365,7 @@ export class Stage extends Phaser.Scene {
           ]
         : [];
     // 門畫在角色後面
-    this.door = this.add.image(DOOR.x, GROUND_Y, 'common_door', 'closed').setOrigin(0.5, 1).setDisplaySize(DOOR.w, DOOR.h);
+    this.door = this.add.image(DOOR.x, GROUND_Y, 'common_door', 'closed').setOrigin(0.5, 1).setDisplaySize(DOOR.w, DOOR.h).setVisible(!map.noDoor);
     this.doorHint = this.add
       .text(DOOR.x, GROUND_Y - DOOR.h - 56, '↑', { fontFamily: 'sans-serif', fontSize: '72px', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 8 })
       .setOrigin(0.5);
@@ -430,9 +428,11 @@ export class Stage extends Phaser.Scene {
       .setDepth(960)
       .setVisible(false);
     this.cutin = { texture, image, layers, shown: null, draws: 0, totalMs: 0, maxMs: 0 };
+    for (const o of [this.hud, this.mpText, this.bossName, this.pauseHint, image]) this.pin(o);
 
-    // 鏡頭只水平跟隨
-    this.cameras.main.setBounds(0, 0, this.mapWidth, this.scale.height);
+    // 鏡頭只水平跟隨；縮小的時候，多看到的都在上面
+    const { top } = this.view;
+    this.cameras.main.setZoom(this.zoom).setBounds(0, top, this.mapWidth, this.scale.height - top);
     this.cameras.main.startFollow(this.hero, false, CAMERA.follow, 0);
 
     this.keys = this.input.keyboard!.addKeys(KEYS) as Record<Button, Phaser.Input.Keyboard.Key>;
@@ -621,7 +621,9 @@ export class Stage extends Phaser.Scene {
     });
     // 跟隨點是主角減掉偏移：往右看得遠，偏移要是負的
     const offset = this.cameras.main.followOffset;
-    offset.x += Phaser.Math.Clamp(-runDirection(this.hero.logic) * CAMERA.lead - offset.x, -LEAD_STEP, LEAD_STEP);
+    const { lead } = this.map.camera ?? CAMERA;
+    const step = lead / ticks(CAMERA.leadMs);
+    offset.x += Phaser.Math.Clamp(-runDirection(this.hero.logic) * lead - offset.x, -step, step);
     if (out.dropThrough) this.dropY = this.hero.body.bottom;
     if (out.superFlash) {
       this.cameras.main.flash(SUPER.flashMs, 255, 255, 255, true);
@@ -903,6 +905,7 @@ export class Stage extends Phaser.Scene {
 
   /** 這張地圖的敵人全部 HP 歸零就開門；打倒頭目的演出播完才開 */
   isDoorOpen() {
+    if (this.map.noDoor) return false;
     return !!this.map.town || (!this.ko && !this.bossBeaten() && doorOpen(this.enemies.map((e) => e.logic.hp)));
   }
 
@@ -1423,17 +1426,36 @@ export class Stage extends Phaser.Scene {
    * 背景與地形（左右重複的圖）：遠景半速、中景 3/4 速捲動；地面上面一排是地表、下面是土；
    * 單向平台用平台圖上半部的板子，縮到平台的厚度
    */
-  private drawBackground(map: MapData) {
+  private get zoom() {
+    return this.map.camera?.zoom ?? 1;
+  }
+
+  /** 鏡頭看得到多寬、最上面的 y（最下面固定是畫面底部） */
+  private get view() {
     const { width, height } = this.scale;
+    return { width: width / this.zoom, top: height - height / this.zoom };
+  }
+
+  /** 不跟鏡頭捲動的東西照畫面座標擺好之後呼叫：鏡頭以畫面中心縮小，這裡放大回來、從中心推開，畫面上的位置與大小不變 */
+  private pin(o: Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Transform) {
+    const { width, height } = this.scale;
+    o.setPosition(width / 2 + (o.x - width / 2) / this.zoom, height / 2 + (o.y - height / 2) / this.zoom).setScale(o.scaleX / this.zoom, o.scaleY / this.zoom);
+  }
+
+  private drawBackground(map: MapData) {
+    const { height } = this.scale;
+    const { width, top: sky } = this.view;
     const { far, farTint, mid, midTint, ground, painted, props = 'forest_props' } = map.theme;
     // 捲動係數 f 的圖層要涵蓋的寬度：畫面寬，加上鏡頭捲到底時這一層跟著移動的距離
     const span = (f: number) => width + (this.mapWidth - width) * f;
+    // 鏡頭縮小時，捲到最左邊的 scrollX 不是 0：捲動慢的圖層要往左挪，左緣才對得齊
+    const left = (f: number) => ((this.scale.width - width) / 2) * (1 - f);
     const imageHeight = (key: string) => this.textures.get(key).getSourceImage().height;
-    const back = this.add.tileSprite(0, 0, span(0.5), GROUND_Y, far).setOrigin(0).setScrollFactor(0.5).setTileScale(painted ? GROUND_Y / imageHeight(far) : BACKDROP.farScale);
+    const back = this.add.tileSprite(left(0.5), sky, span(0.5), GROUND_Y - sky, far).setOrigin(0).setScrollFactor(0.5, 1).setTileScale(painted ? (GROUND_Y - sky) / imageHeight(far) : BACKDROP.farScale);
     if (farTint !== undefined) back.setTint(farTint);
-    const midScale = painted ? GROUND_Y / imageHeight(mid) : BACKDROP.midScale;
+    const midScale = painted ? (GROUND_Y - sky) / imageHeight(mid) : BACKDROP.midScale;
     const midHeight = imageHeight(mid) * midScale;
-    this.add.tileSprite(0, GROUND_Y - midHeight, span(0.75), midHeight, mid).setOrigin(0).setScrollFactor(0.75).setTileScale(midScale).setTint(midTint ?? 0xffffff);
+    this.add.tileSprite(left(0.75), GROUND_Y - midHeight, span(0.75), midHeight, mid).setOrigin(0).setScrollFactor(0.75, 1).setTileScale(midScale).setTint(midTint ?? 0xffffff);
 
     if (painted) {
       const { groundScale, groundSurface, tuft, platformScale, platformSurface, propScale, propBase } = PAINTED;

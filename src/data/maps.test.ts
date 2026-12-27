@@ -170,7 +170,7 @@ describe('地圖資料', () => {
   test('每一張的道具都站在地面或平台的上緣，平台不蓋到門', () => {
     for (const { maps } of Object.values(STAGES))
       for (const map of maps) {
-        for (const p of map.platforms) expect(p.x + p.w).toBeLessThanOrEqual(DOOR.x - DOOR.w / 2);
+        if (!('noDoor' in map)) for (const p of map.platforms) expect(p.x + p.w).toBeLessThanOrEqual(DOOR.x - DOOR.w / 2);
         for (const i of map.items) expect(i.y === GROUND_Y || map.platforms.some((p) => p.top === i.y && p.x < i.x && i.x < p.x + p.w)).toBe(true);
       }
   });
