@@ -403,11 +403,15 @@ export function dropInputs(h: HeroLogic): void {
 export function hurtHero(h: HeroLogic, damage: number, dir: number): boolean {
   if (h.invincible || h.invulnTicks > 0 || h.state === HeroState.Dead || dashing(h) || casting(h)) return false;
   h.hp = Math.max(0, h.hp - damage);
+  const grounded = !airborne(h);
   h.attack = null;
   h.slideV = 0;
   h.xReadyAt = 0;
   h.stateTicks = 0;
   h.knockDir = dir;
+  h.state = HeroState.Hurt;
+  // 站在地上被打的，擊退掉出邊緣時是重新離地，不沿用跑步或上一次跳躍的速度與二段跳
+  if (grounded) takeoff(h, 0);
   h.state = h.hp === 0 ? HeroState.Dead : HeroState.Hurt;
   h.invulnTicks = ticks(HERO.invulnMs);
   return true;
@@ -445,7 +449,7 @@ function decide(h: HeroLogic, input: HeroInput): HeroOutput {
   // 往滑行的方向被擋住（撞牆、到了地圖兩端），滑行就結束
   if (h.slideV && (h.facing * h.slideV > 0 ? input.blocked.right : input.blocked.left)) h.slideV = 0;
   // 地面滑行每個 tick 減速；按著反方向減速更快，轉身出招後往背後滑的另有倍率。帶到空中的不減速
-  const inAir = h.state === HeroState.Air || (h.attack?.air && !h.attack.landed);
+  const inAir = airborne(h);
   if (h.slideV > 0 && !inAir) h.slideV = Math.max(0, h.slideV - h.slideDecel * (dir === -h.facing ? HERO.brakeTurnFactor : 1));
   else if (h.slideV < 0) h.slideV = Math.min(0, h.slideV + h.slideDecel * HERO.turnSlashBrakeFactor);
 
@@ -849,6 +853,9 @@ export function activeFrame(h: HeroLogic): { move: Move; air: boolean; file: str
   const frame = moveFrame(h, a.move, a.t);
   return frame?.phase === 'active' ? { move: a.move, air: a.air && !a.landed, file: frame.file } : null;
 }
+
+/** 在空中：跳躍、掉落，或還沒落地的空中招式 */
+const airborne = (h: HeroLogic) => h.state === HeroState.Air || !!(h.attack?.air && !h.attack.landed);
 
 function takeoff(h: HeroLogic, dir: number) {
   h.airSpeed = h.state === HeroState.Run ? HERO.runSpeed : HERO.walkSpeed;
