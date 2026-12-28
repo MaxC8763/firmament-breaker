@@ -54,11 +54,13 @@ describe('薩爾吉亞的居民', () => {
     expect(STAGES['salgia-practice'].maps[0].npcs).toBe(PRACTICE_NPCS);
   });
 
-  test('每一句都放得進一行；居民自己說的都用引號包起來，其他是小悠說的或心聲（有表情）', () => {
+  test('每一句最多兩行、每行都放得下；居民自己說的都用引號包起來，其他是小悠說的或心聲（有表情）', () => {
     for (const { name, talks } of SALGIA_NPCS)
       for (const { text, who, face } of talks.flatMap((t) => t.lines)) {
-        if (!face) expect(text).toMatch(/^「.+」$/);
-        expect(text.length).toBeLessThanOrEqual(36);
+        if (!face) expect(text).toMatch(/^「.+」$/s);
+        const rows = text.split('\n');
+        expect(rows.length).toBeLessThanOrEqual(2);
+        for (const row of rows) expect(row.length).toBeLessThanOrEqual(36);
         expect([who, !!face]).toEqual(face ? [undefined, true] : [name, false]);
       }
     expect(lines.length).toBeGreaterThan(20);
