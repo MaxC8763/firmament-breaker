@@ -16,6 +16,9 @@ export interface SafeSpot {
   noFoes?: true;
 }
 
+/** mine_props.png 的擺設，由左到右、由上到下（每格 512×512） */
+export const MINE_PROPS = ['cart', 'lamp', 'beams', 'tools', 'barrel', 'mushrooms'] as const;
+
 /** 礦山的地形：整張岩石挖掉 rooms、再放回 rocks。有這一份的地圖，鏡頭上下也跟著主角 */
 export interface Cave {
   height: number;
@@ -29,6 +32,10 @@ export interface Cave {
   vents: Vent[];
   /** 安全位置：站在這幾段地面上就會記住。noFoes＝怪物不會走進來 */
   safe: SafeSpot[];
+  /** 擺設：只是畫面，在角色後面。[哪一種, 中心的 x, 底部的 y] */
+  props: [kind: (typeof MINE_PROPS)[number], x: number, y: number][];
+  /** 背景的坑木架：[中心的 x, 天花板, 地板]，腳不要懸在坑上 */
+  beams: [x: number, top: number, bottom: number][];
   /** 入口：主角的腳底 */
   start: { x: number; y: number };
   /** 門的中心與門檻的 y */
@@ -63,6 +70,8 @@ export const MINE_1: MapData[] = [
       ],
       vents: [vent(4080, 2640, 'up')],
       safe: [safe(100, 900, 1080), safe(1920, 2160, 1360), safe(3040, 3340, 1920)],
+      beams: [[840, 240, 1080], [4080, 1440, 2640]],
+      props: [['lamp', 420, 1080], ['cart', 1400, 1080], ['beams', 1840, 1920], ['barrel', 2480, 1920], ['mushrooms', 3180, 1920], ['tools', 3560, 2640], ['lamp', 4420, 2640]],
       start: { x: 240, y: 1080 },
       door: { x: 4640, y: 2640 },
     },
@@ -99,6 +108,8 @@ export const MINE_1: MapData[] = [
       ],
       vents: [vent(2280, 1480, 'up'), vent(1200, 1700, 'right'), vent(2280, 2120, 'up'), vent(2040, 2840, 'up')],
       safe: [safe(100, 1140, 1080), safe(1440, 1680, 1280), safe(1320, 1780, 2440), safe(3280, 3560, 2840)],
+      beams: [[580, 240, 1080]],
+      props: [['barrel', 420, 1080], ['lamp', 900, 1080], ['tools', 1660, 1800], ['beams', 2520, 2120], ['cart', 1480, 2840], ['lamp', 2640, 2840], ['mushrooms', 3420, 2840]],
       start: { x: 240, y: 1080 },
       door: { x: 3680, y: 2840 },
     },
@@ -133,6 +144,8 @@ export const MINE_1: MapData[] = [
       ],
       vents: [vent(3980, 2040, 'up')],
       safe: [safe(100, 900, 1080), safe(2300, 2620, 1200), { ...safe(3120, 3360, 2040), noFoes: true }, safe(5320, 5520, 2040)],
+      beams: [[340, 240, 1080], [1900, 240, 1500]],
+      props: [['tools', 460, 1080], ['lamp', 780, 1080], ['mushrooms', 2580, 1200], ['cart', 3720, 2040], ['beams', 4560, 2040], ['lamp', 5400, 2040]],
       start: { x: 240, y: 1080 },
       door: { x: 5600, y: 2040 },
     },

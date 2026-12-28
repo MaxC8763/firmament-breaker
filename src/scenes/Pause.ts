@@ -7,9 +7,7 @@ import { onKey, SOUND_EVENT, type Stage } from './Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
 /** 分頁上的遠景圖 */
-const IMAGES = import.meta.glob<string>(['../../assets/backgrounds/*_far.png', '../../assets/backgrounds/world_map.webp'], { query: '?url', import: 'default', eager: true });
-/** 圖檔名（不含副檔名）→ 網址 */
-const urlOf = (name: string) => Object.entries(IMAGES).find(([path]) => path.includes(`/${name}.`))?.[1];
+const IMAGES = import.meta.glob<string>('../../assets/backgrounds/*_far.png', { query: '?url', import: 'default', eager: true });
 const OPTIONS = ['繼續遊戲', '回到大地圖'];
 /** 樣式用 1280×720 的座標，放大到遊戲的 1920×1080 */
 export const SCALE = 1.5;
@@ -88,7 +86,7 @@ export class Pause extends Phaser.Scene {
     const idle = `enemies/${foe}/idle`;
     const { groups }: Manifest = this.cache.json.get('manifest');
     const portrait = foe ? `<img src="${this.textures.getBase64(groups[idle].atlas, `${idle}/idle_00`)}" alt="">` : '';
-    return `<div class="${foe ? 'banner foe' : 'banner'}" style="background-image: url(${urlOf(image)})">${portrait}<h2>${title}</h2></div>${divs(text, 'p')}`;
+    return `<div class="${foe ? 'banner foe' : 'banner'}" style="background-image: url(${IMAGES[`../../assets/backgrounds/${image}.png`]})">${portrait}<h2>${title}</h2></div>${divs(text, 'p')}`;
   }
 
   private choose(d: number) {

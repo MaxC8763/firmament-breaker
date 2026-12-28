@@ -83,6 +83,8 @@ const KING_PLATFORM = GROUND_Y - 280;
 
 /** 出口的門：每張都在右端，x 是門的中心；主角腳底在門的寬度內按 ↑ 就進門 */
 export const DOOR = { x: WORLD_WIDTH - 160, w: 160, h: 240 };
+/** 礦坑的門比較大：橫樑上的燈才不會被站在門前的主角擋住 */
+export const MINE_DOOR = { w: 240, h: 360 };
 
 /** 測試關：三種測試雜兵，招式與規則的瀏覽器測試都在這裡跑 */
 export const MAPS: MapData[] = [

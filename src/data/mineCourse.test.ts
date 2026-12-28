@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { overlaps, toWorld, type Box } from '../combat/hitbox';
 import { lapOf, moverAt } from '../combat/mover';
-import { footingAt } from '../combat/terrain';
+import { footingAt, solidsOf } from '../combat/terrain';
 import type { Button } from '../input/input';
 import { caveCourse, HALF, Sim, type Course } from './courseSim';
 import hitboxes from './hitboxes.json';
@@ -26,6 +26,13 @@ function surfaces({ platforms, solids, crystals }: Course) {
     }
   return found;
 }
+
+test('擺設都放在岩石的地面上', () => {
+  for (const { cave } of maps) {
+    const solids = solidsOf({ width: 6000, ...cave! });
+    for (const [kind, x, y] of cave!.props) expect(solids.some((s) => s.top === y && s.left + 60 <= x && x <= s.right - 60), `${kind} ${x},${y}`).toBe(true);
+  }
+});
 
 /** 腳下是哪一塊：移動平台會動，用編號認 */
 const under = (s: Sim) => {

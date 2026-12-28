@@ -18,7 +18,7 @@ import { DIALOGUE, STAGE_TALK, type DialogueId, type Talk } from '../data/dialog
 import type { Manifest } from '../data/manifest';
 import { DEMO, DEMO_ROWS, demoFrame, litCaps, rowAt, TOUR_END, tourAt } from '../data/demo';
 import { FOOD_KEY, take, type Food } from '../data/food';
-import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, startOf, widthOf, type Entry, type MapData, type Platform, type StageData } from '../data/maps';
+import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, MINE_DOOR, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, startOf, widthOf, type Entry, type MapData, type Platform, type StageData } from '../data/maps';
 import { talkOf } from '../data/npcs';
 import { CAMERA, CAVE_FOLLOW_Y, DASH, ENEMIES, FOREST, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, VENT, WALL_SHAKE, WAVE, ticks, type EnemyKind, type ForestKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
@@ -34,7 +34,7 @@ import { direction, noButtons, snapFrame, TICK_MS, type Button, type InputFrame 
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
-import { drawCave, drawRails, drawVents, drawMineDoor } from './caveView';
+import { drawCave, drawRails, drawVents } from './caveView';
 import { keyHint, lightCaps } from './keyHint';
 import { FADE_MS, fadeOut } from './Title';
 
@@ -273,7 +273,7 @@ export class Stage extends Phaser.Scene {
   private drop: { top: number } | null;
   /** 移動平台，與它們的圖 */
   rails: Rail[];
-  private railViews: Phaser.GameObjects.Graphics[];
+  private railViews: Phaser.GameObjects.Image[];
   /** 主角踩得到的單向平台：固定的與移動的 */
   private ledges: Platform[];
   /** 跳躍挑戰的示範：t＝第幾個 tick，row＝頭上的鍵帽，skip＝右上角的「ESC 跳過」；沒在示範是 null */
@@ -286,7 +286,6 @@ export class Stage extends Phaser.Scene {
   goalHint: Phaser.GameObjects.Text | null;
   private door: Phaser.GameObjects.Image;
   /** 礦坑的門；不是礦山就沒有 */
-  private mineDoor: Phaser.GameObjects.Graphics | null;
   doorHint: Phaser.GameObjects.Text;
   /** 第一關起點的三行操作提示；其他地圖是空的 */
   startHints: Phaser.GameObjects.Container[];
@@ -315,7 +314,7 @@ export class Stage extends Phaser.Scene {
   /** 礦山的機關走到第幾個 tick：必殺技靜止、關卡停住時不走 */
   caveT: number;
   /** 噴口與毒煙；礦山才有 */
-  private vents: Phaser.GameObjects.Graphics | null;
+  private showVents: (t: number) => void;
   /** 正在送回安全位置：經過幾個 tick、蓋住畫面的黑幕 */
   returning: { t: number; black: Phaser.GameObjects.Rectangle } | null;
   /** 礦山裡，主角腳下的單向平台；踩著岩石或在空中是 null */
@@ -411,8 +410,7 @@ export class Stage extends Phaser.Scene {
     this.physics.disableUpdate();
 
     this.railViews = drawRails(this, this.rails);
-    // 毒煙畫在角色前面：人在煙裡看得出來
-    this.vents = map.cave ? this.add.graphics().setDepth(5) : null;
+    this.showVents = drawVents(this, map.cave?.vents ?? []);
     const { manifest } = this;
     // 第一關起點的路牌上方：開頭用得到的三個操作，畫在角色後面，跟著地圖捲動。技能等有 MP 才放得出來，留給操作說明
     this.startHints =
@@ -425,10 +423,10 @@ export class Stage extends Phaser.Scene {
         : [];
     // 門畫在角色後面
     const door = doorOf(map);
-    this.door = this.add.image(door.x, door.y, 'common_door', 'closed').setOrigin(0.5, 1).setDisplaySize(DOOR.w, DOOR.h).setVisible(!map.noDoor && !map.cave);
-    this.mineDoor = map.cave ? this.add.graphics() : null;
+    const size = map.cave ? MINE_DOOR : DOOR;
+    this.door = this.add.image(door.x, door.y, map.cave ? 'mine_door' : 'common_door', 'closed').setOrigin(0.5, 1).setDisplaySize(size.w, size.h).setVisible(!map.noDoor);
     this.doorHint = this.add
-      .text(door.x, door.y - DOOR.h - (map.cave ? 116 : 56), '↑', UP)
+      .text(door.x, door.y - size.h - (map.cave ? 36 : 56), '↑', UP)
       .setOrigin(0.5);
     // 城鎮的兩端：走近才顯示，再往外走就離開
     this.exitHints = map.town ? ['←', '→'].map((cap) => keyHint(this, EXIT.margin, GROUND_Y - EXIT.up, [cap], '離開城鎮').setVisible(false)) : [];
@@ -791,7 +789,7 @@ export class Stage extends Phaser.Scene {
       else b.sprite.anims.resume();
     }
     this.rails.forEach(({ ledge }, i) => this.railViews[i].setPosition(ledge.x, ledge.top));
-    if (this.vents) drawVents(this.vents, this.map.cave!.vents, this.caveT);
+    this.showVents(this.caveT);
     this.drawHud();
     this.updateCutin();
     const open = this.isDoorOpen();
@@ -1247,7 +1245,6 @@ export class Stage extends Phaser.Scene {
   private drawDoor(open: boolean) {
     this.doorShown = open;
     this.door.setFrame(open ? 'open' : 'closed');
-    if (this.mineDoor) drawMineDoor(this.mineDoor, doorOf(this.map), open);
     this.doorHint.setText('↑').setVisible(open);
   }
 

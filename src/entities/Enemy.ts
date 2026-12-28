@@ -139,7 +139,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     if ('boss' in ENEMIES[kind] || isPillar(this.logic) || kind === 'dummy') return false;
     this.logic.webbed = true;
     const { w, h } = hitboxes.enemies[kind].hurtbox;
-    this.web ??= this.scene.add.image(this.x, this.y, 'foes', 'enemies/mine_spider/web/web_00').setDisplaySize(w * 1.1, h * 1.1);
+    this.web ??= this.scene.add.image(this.x, this.y, 'foes', 'enemies/mine_spider/web/web_00').setDisplaySize(w * 2.2, h * 1.3);
     return true;
   }
 

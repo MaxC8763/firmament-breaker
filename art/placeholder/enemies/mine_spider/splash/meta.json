@@ -14,7 +14,7 @@
     {
       "file": "splash_00",
       "hold": 3,
-      "grounded": false
+      "grounded": true
     }
   ]
 }
