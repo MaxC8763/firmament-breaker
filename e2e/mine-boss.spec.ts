@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { shotPath } from './env';
-import { pressOnce, ready, rec, shoot, shootFailure, state, until, untilRec, watch, xxx } from './helpers';
+import { pressOnce, ready, rec, retry, shoot, shootFailure, state, until, untilRec, watch, xxx } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
@@ -167,6 +167,26 @@ test('打倒深淵巨蛛：場上的蜘蛛一起倒下，鏡頭拉近牠；演�
   await until(page, "s.hero.x === 2700 && s.hero.state === 'Idle'");
   await page.keyboard.press('ArrowUp');
   await until(page, 's.complete');
+});
+
+test('被深淵巨蛛打倒：從巢穴重來，HP 全滿、MP 是進來時的值，巨蛛回到滿血、還沒開戰', async ({ page }) => {
+  await ready(page, '?stage=mine-1&map=4');
+  await game(page, 'enter(3, 500, 120)');
+  await until(page, "s.map === 3 && s.hero.hp === 500 && s.hero.state === 'Idle'");
+  await game(page, 'placeHero(700, 1980)');
+  await until(page, "s.fight.state === 'on'");
+  await game(page, 'setBossHp(1000)');
+  await pressOnce(page, '1', 's.hero.mp === 300');
+  // 站著不動，等牠咬
+  await game(page, 'setHp(1)');
+  await until(page, 's.gameOver !== null');
+  await retry(page);
+  await until(page, "s.map === 3 && s.gameOver === null && s.hero.hp === 1000 && s.fight.state === 'waiting'");
+  const { hero, enemies } = await state(page);
+  expect(hero.x).toBe(240);
+  expect(hero.mp).toBeGreaterThanOrEqual(120);
+  expect(hero.mp).toBeLessThan(130);
+  expect(enemies.map((e: any) => [!!e.abyss, e.hp])).toEqual([[true, 2800]]);
 });
 
 test('彈回去的黏網打到深淵巨蛛：只是濺開，牠沒有被纏住', async ({ page }) => {
