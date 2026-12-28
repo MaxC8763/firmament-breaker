@@ -1,0 +1,25 @@
+{
+  "canvas": [
+    128,
+    128
+  ],
+  "pivot": [
+    64,
+    64
+  ],
+  "scale": 2,
+  "fps": 12,
+  "loop": true,
+  "frames": [
+    {
+      "file": "bullet_00",
+      "hold": 2,
+      "grounded": false
+    },
+    {
+      "file": "bullet_01",
+      "hold": 2,
+      "grounded": false
+    }
+  ]
+}

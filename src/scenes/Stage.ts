@@ -26,10 +26,10 @@ import { Enemy } from '../entities/Enemy';
 import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/enemyLogic';
 import { airborne, isForest, openingCool, spitBall } from '../entities/forestLogic';
 import { isPillar, maySpawn, spawnKinds } from '../entities/pillarLogic';
-import { isSpider, lookAround } from '../entities/spiderLogic';
+import { isSpider, lookAround, webBall } from '../entities/spiderLogic';
 import { Hero } from '../entities/Hero';
 import { Npc, TALK_HINT, TALK_HINT_UP, TALK_RANGE } from '../entities/Npc';
-import { activeFrame, casting, cutinProgress, dropInputs, eatItem, frameAt, HeroState, hurtHero, runDirection, skipToRecovery, spikeHero, standAgain, standFor, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
+import { activeFrame, casting, cutinProgress, dropInputs, eatItem, frameAt, HeroState, hurtHero, runDirection, skipToRecovery, spikeHero, standAgain, standFor, swingSoundDue, webHero, type Attack, type Move, type XSpace } from '../entities/heroLogic';
 import { direction, noButtons, snapFrame, TICK_MS, type Button, type InputFrame } from '../input/input';
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
@@ -42,7 +42,7 @@ const HITBOXES = hitboxes as unknown as HitboxData;
 const { storm } = SUPER_D;
 const { beam } = SUPER_A;
 /** 彈丸；kind＝誰射的，決定圖與判定框 */
-type Bullet = { p: Projectile; kind: 'gunner' | 'poison_slime'; sprite: Phaser.GameObjects.Sprite };
+type Bullet = { p: Projectile; kind: 'gunner' | 'poison_slime' | 'mine_spider'; sprite: Phaser.GameObjects.Sprite };
 
 /** 被反射的彈丸染成主角陣營的顏色 */
 const REFLECTED_TINT = 0xffe14d;
@@ -1660,9 +1660,9 @@ export class Stage extends Phaser.Scene {
   private spawnBullet(e: Enemy) {
     const { muzzleX, muzzleY, bulletSpeed, bulletDamage } = ENEMIES.gunner;
     const dir = e.logic.facing;
-    const kind = e.logic.kind === 'poison_slime' ? 'poison_slime' : 'gunner';
-    const p: Projectile = kind === 'poison_slime'
-      ? spitBall(e.logic, this.hero.x)
+    const kind = e.logic.kind as Bullet['kind'];
+    const p: Projectile = kind === 'poison_slime' ? spitBall(e.logic, this.hero.x)
+      : kind === 'mine_spider' ? webBall(e.logic, this.hero)
       : { x: e.x + dir * muzzleX, y: e.y - muzzleY, vx: (dir * bulletSpeed) / TICK_HZ, damage: bulletDamage };
     this.bullets.push({ p, kind, sprite: this.add.sprite(p.x, p.y, 'foes').play(`enemies/${kind}/bullet`) });
     if (kind === 'gunner') this.sfx('gunner_shot');
@@ -1696,22 +1696,24 @@ export class Stage extends Phaser.Scene {
       }
       const hit = p.attack ? this.targets().find((e) => overlaps(this.bulletBox(b), e.hurtbox())) : undefined;
       if (hit) this.strikeEnemy(p.attack!, hit, Math.sign(p.vx), 'hero_hurt');
-      const gone = hit || result === 'wall' || result === 'cut' || (result === 'hero' && this.hurt(p.damage, Math.sign(p.vx)));
+      const web = b.kind === 'mine_spider';
+      const gone = hit || result === 'wall' || result === 'cut' || (result === 'hero' && (web ? webHero(this.hero.logic) : this.hurt(p.damage, Math.sign(p.vx))));
       if (!gone) {
         sprite.setPosition(p.x, p.y);
         return true;
       }
       if (p.attack) p.attack.ended = true;
       sprite.destroy();
-      if (result === 'wall' && b.kind === 'poison_slime') this.splash(p);
+      if (web && result === 'hero') this.sfx('slime_land');
+      if (result === 'wall' && b.kind !== 'gunner') this.splash(p, b.kind);
       return false;
     });
   }
 
   /** 酸液球在碰到的地方濺開：只是畫面，不造成傷害 */
-  private splash({ x, y }: Projectile) {
+  private splash({ x, y }: Projectile, kind: Bullet['kind']) {
     this.sfx('slime_land');
-    const s = this.add.sprite(x, y, 'foes').play('enemies/poison_slime/splash');
+    const s = this.add.sprite(x, y, 'foes').play(`enemies/${kind}/splash`);
     s.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => s.destroy());
   }
 

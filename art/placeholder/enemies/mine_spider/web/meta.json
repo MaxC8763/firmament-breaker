@@ -1,0 +1,30 @@
+{
+  "canvas": [
+    192,
+    256
+  ],
+  "pivot": [
+    96,
+    244
+  ],
+  "scale": 2,
+  "fps": 12,
+  "loop": false,
+  "frames": [
+    {
+      "file": "web_00",
+      "hold": 1,
+      "grounded": false
+    },
+    {
+      "file": "web_01",
+      "hold": 1,
+      "grounded": false
+    },
+    {
+      "file": "web_02",
+      "hold": 1,
+      "grounded": false
+    }
+  ]
+}

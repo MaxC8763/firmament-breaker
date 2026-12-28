@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { newAttack, strike } from '../combat/attack';
 import { MOVE_HIT } from '../combat/moves';
+import { stepProjectile, type Projectile } from '../combat/projectile';
 import { overlaps, toWorld, type Box } from '../combat/hitbox';
 import { slide, zoneBox } from '../combat/terrain';
 import { caveCourse } from '../data/courseSim';
@@ -9,7 +10,7 @@ import { STAGES, type MapData, type Platform } from '../data/maps';
 import type { SafeSpot } from '../data/mine';
 import { ENEMIES, GRAVITY, TICK_HZ, ticks } from '../data/tuning';
 import { contact, EnemyState, hurtEnemy, newEnemy, tickEnemy } from './enemyLogic';
-import { lookAround } from './spiderLogic';
+import { lookAround, webBall } from './spiderLogic';
 
 const SPIDER = ENEMIES.mine_spider;
 const { body } = hitboxes.enemies.mine_spider;
@@ -31,6 +32,10 @@ class Foe {
   min: number;
   max: number;
   log: string[] = [];
+  /** 准不准出招 */
+  attacks = true;
+  /** 吐出來的網 */
+  webs: Projectile[] = [];
   constructor(public x: number, public y: number, private readonly at: Cave) {
     this.logic = newEnemy('mine_spider', x, 30);
     this.logic.floor = y;
@@ -45,8 +50,9 @@ class Foe {
       Object.assign(this.logic, { x: this.x, y: this.y });
       lookAround(this.logic, this, hero, this.at);
       const was = this.logic.state;
-      const out = tickEnemy(this.logic, hero.x, true);
-      if (this.logic.state === EnemyState.Attack && was !== EnemyState.Attack) this.log.push('咬');
+      const out = tickEnemy(this.logic, hero.x, this.attacks);
+      if (this.logic.state === EnemyState.Attack && was !== EnemyState.Attack) this.log.push(this.logic.move!.i ? '網' : '咬');
+      if (out.shoot) this.webs.push(webBall(this.logic, hero));
       if (out.vy !== undefined) this.vy = out.vy;
       this.vy += GRAVITY / TICK_HZ;
       const m = slide(this.body, out.vx / TICK_HZ, this.vy / TICK_HZ, this.at.solids, this.at.platforms);
@@ -76,7 +82,7 @@ describe('礦坑蜘蛛', () => {
   });
 
   test('水平 700、上下 400 以內才看得到主角，看到了每秒走 160 px 靠近', () => {
-    const seen = (hero: { x: number; y: number }) => new Foe(1000, 1000, GROUND).run(60, hero).x;
+    const seen = (hero: { x: number; y: number }) => Object.assign(new Foe(1000, 1000, GROUND), { attacks: false }).run(60, hero).x;
     expect(seen({ x: 1701, y: 1000 })).toBe(1000);
     expect(seen({ x: 1500, y: 599 })).toBe(1000);
     expect(seen({ x: 1690, y: 1000 })).toBeCloseTo(1160, 0);
@@ -105,6 +111,36 @@ describe('礦坑蜘蛛', () => {
     f.run(ticks(SPIDER.bite.recoverMs) + 1, hero);
     expect(f.logic.state).not.toBe(EnemyState.Attack);
     expect(new Foe(1000, 1000, GROUND).run(ticks(4100), hero).log).toHaveLength(3);
+  });
+
+  test('500 px：預備 500 ms 吐一顆網，收招 400 ms，每 3 秒一次，走近到 300 px 內就改成咬', () => {
+    const hero = { x: 1500, y: 1000 };
+    const f = new Foe(1000, 1000, GROUND).run(ticks(SPIDER.spit.windupMs), hero);
+    expect([f.log, f.webs.length]).toEqual([['網'], 0]);
+    f.run(1, hero);
+    expect([f.x, f.webs.length]).toEqual([1000, 1]);
+    f.run(ticks(SPIDER.spit.recoverMs) + 1, hero);
+    expect(f.logic.state).not.toBe(EnemyState.Attack);
+    const g = new Foe(1000, 1000, GROUND);
+    for (let i = 0; i < ticks(6100); i++) g.run(1, { x: g.x + 500, y: 1000 });
+    expect(g.log).toEqual(['網', '網', '網']);
+    expect(f.run(ticks(4000), hero).log.slice(1)).toEqual(['咬', '咬']);
+  });
+
+  test('網飛 900 ms，落在出手那一刻主角的腳底；主角站得高也丟得到', () => {
+    for (const hero of [{ x: 1500, y: 1000 }, { x: 600, y: 1000 }, { x: 1550, y: 620 }, { x: 1550, y: 1390 }]) {
+      const f = new Foe(1000, 1000, GROUND).run(ticks(SPIDER.spit.windupMs) + 1, hero);
+      const [w] = f.webs;
+      const { bullet } = hitboxes.enemies.mine_spider;
+      let top = Infinity;
+      for (let i = 0; i < ticks(900); i++) {
+        stepProjectile(w, bullet, { left: -Infinity, right: Infinity }, toWorld(body, -5000, 0, 1), []);
+        top = Math.min(top, w.y);
+      }
+      expect(w.x).toBeCloseTo(hero.x);
+      expect(w.y + bullet.y + bullet.h).toBeCloseTo(hero.y);
+      expect(top).toBeLessThan(hero.y - 60);
+    }
   });
 
   test('走到邊緣就停，咬也不會跳出去；被擊退會掉下去，之後在新的地面活動', () => {

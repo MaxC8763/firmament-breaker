@@ -65,6 +65,8 @@ export interface GameState {
     mp: number;
     /** 作弊鍵 3 的無敵 */
     invincible: boolean;
+    /** 被蛛網纏住；cuts＝已經砍了幾段 */
+    web: { on: boolean; cuts: number };
     /** A 的 cut-in 進行到哪（0～1）；不在 cut-in 是 null */
     cutin: number | null;
   };
@@ -480,6 +482,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
           hp: hero.logic.hp,
           mp: hero.logic.mp,
           invincible: hero.logic.invincible,
+          web: { on: hero.logic.web.on, cuts: hero.logic.web.cuts },
           cutin: cutinProgress(hero.logic),
         },
         cutinView: {

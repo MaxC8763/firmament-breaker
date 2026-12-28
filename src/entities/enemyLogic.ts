@@ -60,6 +60,8 @@ export interface EnemyLogic extends Target {
   burst?: ArtGroup;
   /** 泰山壓頂的動作 meta；只有史萊姆王有 */
   slam?: ArtGroup;
+  /** 噴網的動作 meta；只有礦坑蜘蛛有 */
+  spit?: ArtGroup;
   /** 出招後經過的 tick；木樁是開始晃之後 */
   attackT: number;
   /** 砲手：主角在射程內經過的 tick，滿了就射；重甲兵：還要幾個 tick 才能再揮；異空柱：距上次生怪經過的 tick */
@@ -122,7 +124,7 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   emerge: 0,
   hopT: 0,
   move: null,
-  cool: isForest(kind) ? openingCool(kind) : kind === 'mine_spider' ? [0] : [],
+  cool: isForest(kind) ? openingCool(kind) : kind === 'mine_spider' ? [0, 0] : [],
   wake: 0,
   armor: newArmor(ENEMIES[kind].armorHits),
   swingHit: false,
@@ -133,7 +135,7 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
 /** 回到原點、解除警覺：換一份新的狀態，只留 HP 和打過牠的攻擊 */
 export function resetEnemy(e: EnemyLogic, home: { x: number; facing: 1 | -1 }): void {
   const { hp, hitBy, floor, roam } = e;
-  Object.assign(e, newEnemy(e.kind, home.x, e.deathTicks, e.attack, e.charge, e.stun), { hp, hitBy, floor, roam, y: floor, facing: home.facing, mimic: e.mimic, burst: e.burst, slam: e.slam });
+  Object.assign(e, newEnemy(e.kind, home.x, e.deathTicks, e.attack, e.charge, e.stun), { hp, hitBy, floor, roam, y: floor, facing: home.facing, mimic: e.mimic, burst: e.burst, slam: e.slam, spit: e.spit });
 }
 
 /** 用哪一組圖：enemies/<這個>/<動作> */

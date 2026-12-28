@@ -49,7 +49,8 @@
     },
     "mine_spider": {
       "body":    { "type": "rect", "x": -70, "y": -110, "w": 140, "h": 110 },
-      "hurtbox": { "type": "rect", "x": -90, "y": -126, "w": 180, "h": 126 }
+      "hurtbox": { "type": "rect", "x": -90, "y": -126, "w": 180, "h": 126 },
+      "bullet":  { "type": "rect", "x": -22, "y": -22, "w": 44, "h": 44 }
     },
     "void_pillar": {
       "body":    { "type": "rect", "x": -70, "y": -350, "w": 140, "h": 350 },

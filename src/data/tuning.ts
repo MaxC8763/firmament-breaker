@@ -81,6 +81,8 @@ export const HERO = {
 export const CAMERA = { follow: 0.15, lead: 160, leadMs: 500 };
 /** 毒煙噴口：冒泡預告、噴、停各多久，同一張圖的下一個晚 gapMs；噴出來多長多寬、碰到扣多少 */
 export const VENT = { warnMs: 600, blowMs: 1500, restMs: 1900, gapMs: 1000, length: 300, width: 160, damage: 60 };
+/** 被黏網纏住：走、跑的速度與跳躍高度剩多少、揮幾段解除、解除後多久不會再被纏住、被揮砍與破掉的圖各顯示多久 */
+export const WEB = { slow: 0.6, cuts: 3, immuneMs: 1000, cutMs: 250, tearMs: 300 };
 /** 移動平台：每秒幾 px、兩端各停多久 */
 export const MOVER = { speed: 180, stopMs: 500 };
 /** 礦山的鏡頭上下也跟：腳底放在畫面中間，下面看得到半個畫面，跳下去之前看得見坑底 */
@@ -414,11 +416,13 @@ export const ENEMIES = {
   void_pillar: { hp: 240, armorHits: 0, breakMs: 0, breakStaggerMs: 0, range: 1400, everyMs: 6000, warnMs: 500, max: 3, spawnX: 95, emergeMs: 500 },
   /**
    * 礦坑蜘蛛：在水平 sight.x、上下 sight.y 以內看得到主角，靠近到 stopRange 就停。
-   * bite＝range 內、上下差 reachY 以內就預備、往前跳 px 遠、height 高咬人
+   * bite＝range 內、上下差 reachY 以內就預備、往前跳 px 遠、height 高咬人；
+   * spit＝比 bite.range 遠時吐黏網：球從 muzzle 出手、飛 flyMs，最高點至少在出手點上方 peak
    */
   mine_spider: {
     hp: 80, speed: 160, sight: { x: 700, y: 400 }, stopRange: 60, armorHits: 0, breakMs: 0, breakStaggerMs: 0,
     bite: { range: 300, reachY: 220, everyMs: 2000, windupMs: 400, recoverMs: 500, damage: 70, px: 260, height: 80, sfx: 'monster_dash' as FoeSfx },
+    spit: { everyMs: 3000, windupMs: 500, recoverMs: 400, sfx: 'slime_spit' as FoeSfx, flyMs: 900, peak: 260, muzzleX: 40, muzzleY: 60 },
   },
   /** 練習用的木樁：打不壞，HP 每次被打都補滿；只會晃 */
   dummy: { hp: 9999, armorHits: 0, breakMs: 0, breakStaggerMs: 0, swayMs: 500, swayDeg: 7 },

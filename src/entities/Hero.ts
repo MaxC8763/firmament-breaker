@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { webFrame } from '../combat/web';
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { GROUND_Y, HERO, TICK_HZ, ticks } from '../data/tuning';
@@ -9,6 +10,9 @@ import { HeroState, heroView, newHero, slideLean, tickHero, type HeroInput, type
 export class Hero extends Phaser.Physics.Arcade.Sprite {
   declare body: Phaser.Physics.Arcade.Body;
   readonly logic: ReturnType<typeof newHero>;
+  /** 身上的蛛網：平常、被揮砍、破掉三張 */
+  private web: Phaser.GameObjects.Sprite;
+  private webFiles: string[];
   /** 打盹時頭上的 Zzz */
   private zzz: Phaser.GameObjects.Text;
 
@@ -28,6 +32,9 @@ export class Hero extends Phaser.Physics.Arcade.Sprite {
     this.body.setSize(box.w, box.h, false).setOffset(px + box.x, py + box.y);
     this.body.setCollideWorldBounds(true);
     this.body.setGravityY(HERO.gravity).setMaxVelocityY(HERO.maxFallSpeed);
+    const web = manifest.groups['enemies/mine_spider/web'];
+    this.webFiles = web.frames!.map((f) => `enemies/mine_spider/web/${f.file}`);
+    this.web = scene.add.sprite(0, 0, web.atlas, this.webFiles[0]).setOrigin(web.pivot![0] / web.canvas[0], web.pivot![1] / web.canvas[1]).setVisible(false);
     this.zzz = scene.add
       .text(0, 0, '', { fontFamily: 'sans-serif', fontSize: '40px', fontStyle: 'bold', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 6 })
       .setOrigin(0, 1);
@@ -60,6 +67,9 @@ export class Hero extends Phaser.Physics.Arcade.Sprite {
     const breathing = h.state === HeroState.Idle && h.landTicks === 0;
     this.setScale(1, breathing ? 1 + HERO.breathScale * Math.sin((h.tick * 2 * Math.PI) / ticks(HERO.breathMs)) : 1);
     this.setAngle(slideLean(h));
+    const web = webFrame(h.web);
+    this.web.setVisible(web !== null).setPosition(this.x, this.y).setFlipX(h.facing < 0);
+    if (web !== null) this.web.setFrame(this.webFiles[web]);
     // 打盹：頭上的 Z 一個一個冒出來
     const dozing = h.state === HeroState.Doze;
     this.zzz.setVisible(dozing);

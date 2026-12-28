@@ -760,6 +760,24 @@ const SPIDER_ACTIONS = {
   death: A([F(2, { squash: 0.7, curl: 0.3, eyes: 'dead' }), F(2, { curl: 0.5, flip: true, eyes: 'dead' }), F(4, { curl: 0.9, flip: true, eyes: 'dead' })]),
 };
 
+/** 黏網：飛行的球 2 格、濺開 1 格、身上的蛛網 3 格（平常、被揮砍、破掉） */
+const WEB_COL = { silk: '#f4f6fa', line: '#8a97a8' };
+const silk = (d, w = 5) => `<path d="${d}" fill="none" stroke="${WEB_COL.line}" stroke-width="${w + 5}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${WEB_COL.silk}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const webBallSVG = (k) =>
+  `<ellipse cx="64" cy="64" rx="${k ? 26 : 24}" ry="${k ? 23 : 25}" fill="${WEB_COL.silk}" stroke="${WEB_COL.line}" stroke-width="3.5"/>` +
+  ['M 42,58 Q 64,74 86,56', 'M 52,44 Q 48,66 60,86', 'M 74,44 Q 84,62 72,84'].map((d) => `<path d="${d}" fill="none" stroke="${WEB_COL.line}" stroke-width="3" stroke-linecap="round"/>`).join('');
+const webSplatSVG = () => silk('M 14,83 Q 64,72 114,83') + silk('M 22,66 Q 48,78 64,81 Q 84,76 106,62') + silk('M 44,46 L 64,80 L 86,44');
+const webOnSVG = (k) => {
+  // 破掉：一塊一塊往外飛
+  if (k === 2) return [[18, 50, -30], [118, 40, 25], [10, 140, 15], [122, 150, -20], [66, 14, 5]].map(([x, y, a]) => `<g transform="translate(${x} ${y}) rotate(${a})">${silk('M 0,0 L 40,8 L 34,44 M 6,26 L 52,30')}</g>`).join('');
+  const ring = silk('M 96,24 C 148,30 160,90 156,140 C 152,200 128,236 96,238 C 62,236 38,200 36,140 C 32,90 44,30 96,24 Z');
+  const lines = k === 0
+    ? ['M 96,24 L 96,238', 'M 58,42 Q 72,140 62,222', 'M 134,42 Q 120,140 130,222', 'M 42,82 Q 96,104 150,82', 'M 36,136 Q 96,160 156,136', 'M 44,190 Q 96,210 148,190']
+    : ['M 96,24 L 104,100', 'M 58,42 Q 72,140 62,222', 'M 134,42 Q 128,90 142,112', 'M 42,82 Q 72,96 92,94', 'M 36,136 Q 96,160 156,136', 'M 120,204 L 148,190', 'M 110,170 L 96,238'];
+  const net = ring + lines.map((d) => silk(d, 4)).join('');
+  return k ? `<g transform="translate(10 0) skewX(-4)">${net}</g>` : net;
+};
+
 /** 練習用的木樁：粗木柱加一根橫木，身體綁著繩子 */
 const DUMMY = { w: 320, h: 288, px: 160, py: 268 };
 const dummySVG = () => ({
@@ -989,6 +1007,18 @@ async function main() {
     canvas: [128, 128], pivot: [64, 86], scale: SCALE, fps: FPS, loop: false,
     frames: SPLASH.map((_, k) => ({ file: `splash_${id2(k)}`, hold: 1, grounded: true })),
   });
+  // 黏網：身上的蛛網定位點是主角的腳底
+  for (const [name, size, pivot, svgs, hold] of [
+    ['bullet', [128, 128], [64, 64], [webBallSVG(0), webBallSVG(1)], 2],
+    ['splash', [128, 128], [64, 86], [webSplatSVG()], 3],
+    ['web', [192, 256], [96, 244], [0, 1, 2].map(webOnSVG), 1],
+  ]) {
+    for (const [k, svg] of svgs.entries()) await put(`enemies/mine_spider/${name}/${name}_${id2(k)}.png`, await toPng(svgDoc(...size, svg)));
+    await putJson(`enemies/mine_spider/${name}/meta.json`, {
+      canvas: size, pivot, scale: SCALE, fps: FPS, loop: name === 'bullet',
+      frames: svgs.map((_, k) => ({ file: `${name}_${id2(k)}`, hold, grounded: false })),
+    });
+  }
   for (const kind of ['hp', 'mp']) {
     await put(`items/${kind}/${kind}_00.png`, await renderGrounded(ITEM, itemSVG(kind), `items/${kind}`));
     await putJson(`items/${kind}/meta.json`, {

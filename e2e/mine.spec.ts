@@ -223,3 +223,30 @@ test('礦山：異空柱在平台上生出紅黑色的蜘蛛，牠會自己下�
   await stand(page, 5420, 2040);
   await until(page, 's.enemies.some((e) => e.mimic && Math.abs(e.y - 2040) < 0.1)', 20_000);
 });
+
+test('礦山：隔一段距離的蜘蛛會吐黏網，打中就纏住變慢，揮三段解除', async ({ page }) => {
+  await ready(page, MAP_1);
+  await stand(page, 940, 1080);
+  await until(page, "s.enemies[0].frame.includes('spit_01')");
+  await shoot(page, { path: shotPath('mine-web-windup') });
+  await until(page, 's.bullets.length === 1 && s.bullets[0].x < 1250');
+  await shoot(page, { path: shotPath('mine-web-fly') });
+  await until(page, 's.hero.web.on');
+  await game(page, 'enemyAttacks(false)');
+  const { hero } = await state(page);
+  expect([hero.hp, hero.state]).toEqual([1000, 'Idle']);
+  await shoot(page, { path: shotPath('mine-web-on') });
+  await page.keyboard.down('ArrowLeft');
+  await until(page, 's.hero.vx === -180');
+  await page.keyboard.up('ArrowLeft');
+  await stand(page, 700, 1080);
+  for (const cuts of [1, 2]) {
+    await page.keyboard.press('x');
+    await until(page, `s.hero.web.cuts === ${cuts}`);
+    if (cuts === 2) await shoot(page, { path: shotPath('mine-web-cut') });
+    await until(page, "s.hero.state === 'Idle'");
+  }
+  await page.keyboard.press('x');
+  await until(page, '!s.hero.web.on');
+  await shoot(page, { path: shotPath('mine-web-torn') });
+});
