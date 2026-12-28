@@ -81,6 +81,7 @@ function leapDown(e: EnemyLogic, first: number, speed: number, ok: (y: number) =
 /** 能自由行動的一個 tick */
 export function tickSpider(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyOutput {
   if (airborne(e)) return wait(e);
+  e.falling = false;
   const { sense, roam } = e;
   const dir = dx < 0 ? -1 : 1;
   // 從柱子生在平台上的：先下到地面
@@ -158,8 +159,8 @@ export function webBall(e: EnemyLogic, hero: { x: number; y: number }): Projecti
   return { x, y, damage: 0, ...lob(hero.x - x, drop, Math.max(peak, 60 - drop), ticks(flyMs)) };
 }
 
-/** 跳咬在空中碰到主角的傷害；其他時候是 null */
-export const biteHit = (e: EnemyLogic): number | null => (e.state === EnemyState.Attack && e.move?.phase === 'active' ? SPIDER.bite.damage : null);
+/** 跳咬在空中、從天花板掉下來時碰到主角的傷害；其他時候是 null */
+export const biteHit = (e: EnemyLogic): number | null => (e.falling ? ENEMIES.abyss_spider.rain.spiderDamage : e.state === EnemyState.Attack && e.move?.phase === 'active' ? SPIDER.bite.damage : null);
 
 /** 出招播哪個動作 */
 export const spiderAction = (e: EnemyLogic) => (e.move?.i === SPIT ? 'spit' : 'attack');

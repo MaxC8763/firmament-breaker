@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { AttackInstance, HitResult } from '../combat/attack';
 import { koAt } from '../combat/ko';
 import { beamReach } from '../combat/beam';
-import type { Area, Box } from '../combat/hitbox';
+import { toWorld, type Area, type Box } from '../combat/hitbox';
 import type { XMoveMode } from '../combat/resolveXMove';
 import hitboxes from '../data/hitboxes.json';
 import type { Talk } from '../data/dialogue';
@@ -11,6 +11,7 @@ import { litCaps } from '../data/demo';
 import { FOOD_KEY, type Food } from '../data/food';
 import { GROUND_Y, HERO, KO, KO_SFX, MUSIC, TICK_HZ, X_SPACING, ticks, type EnemyKind } from '../data/tuning';
 import type { Enemy } from '../entities/Enemy';
+import { abyssHarm } from '../entities/abyssLogic';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { shadowOf } from '../entities/slimeKing';
 import { cutinProgress, heroView, HeroState, phaseOf, webHero, type Attack, type XMoveStats } from '../entities/heroLogic';
@@ -96,8 +97,11 @@ export interface GameState {
   };
   /** id＝這張地圖裡的編號，對得上長條劍氣的 hits；mimic＝異空擬體、owner＝生出它的異空柱的編號；outlined＝霸體的外框有沒有顯示、flash＝整隻正在閃什麼顏色、dazed＝頭上有星星在轉；
    * shadow＝泰山壓頂的影子（locked＝已經固定），沒有是 null；
+   * abyss＝深淵巨蛛正在做什麼、八隻腳踩在哪；
    * frame＝顯示中的格名、lift＝小跳讓圖離地多高、bodyBottom＝身體判定框的下緣 */
-  enemies: { id: number; kind: string; mimic: boolean; webbed: boolean; owner: number | null; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null; angle: number; dazed: boolean; shadow: { x: number; locked: boolean } | null }[];
+  enemies: { id: number; kind: string; mimic: boolean; webbed: boolean; owner: number | null; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null; angle: number; dazed: boolean; shadow: { x: number; locked: boolean } | null; abyss: { phase: string; feet: { x: number; y: number }[] } | null }[];
+  /** 正要掉下來的蜘蛛：影子在哪 */
+  drops: { x: number; y: number }[];
   /** 地圖上還沒被吃掉的道具 */
   items: { kind: string; x: number; y: number }[];
   /** 居民：看著左邊還是右邊、頭上有沒有「SPACE」 */
@@ -108,6 +112,8 @@ export interface GameState {
   goalHint: boolean;
   /** 進跳躍挑戰的開場鏡頭播到第幾個 tick；沒在播是 null */
   tour: number | null;
+  /** 頭目正在進場 */
+  entrance: boolean;
   /** 跳躍挑戰的示範演到第幾個 tick、這一段哪幾個鍵帽亮著；沒在示範是 null */
   demo: { t: number; lit: boolean[] } | null;
   /** 換圖的淡出、淡入還在進行 */
@@ -165,7 +171,7 @@ export interface GameState {
   /** 遊戲結束的視窗：有哪些選項、選到哪一個；沒開是 null */
   gameOver: ReturnType<GameOver['view']> | null;
   /** 選關清單開著時的項目與選到第幾項；沒開是 null */
-  stageSelect: { options: string[]; selected: number } | null;
+  stageSelect: { options: string[]; selected: number; firstTalk: boolean } | null;
   /** 這一局播過的音效：鍵 → 每次播放時的 tick */
   sounds: Record<string, number[]>;
   /** 暴風圈的風聲，看音效管理器裡實際的音效：有在播是 'playing'，都暫停中是 'paused'，沒有是 null */
@@ -363,7 +369,8 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
       if (fill) boxes.fillStyle(color, 0.25).fillPoints(points, true);
     };
     rect(scene.heroHurtbox(), COLOR.hurtbox);
-    for (const e of scene.enemies) if (e.hittable) rect(e.hurtbox(), COLOR.hurtbox);
+    for (const e of scene.enemies) if (e.hittable) for (const b of e.hurtboxes()) rect(b, COLOR.hurtbox);
+    for (const e of scene.enemies) if (e.logic.abyss) for (const b of abyssHarm(e.logic)?.boxes ?? []) rect(toWorld(b, e.x, e.y, e.logic.facing), COLOR.enemyAttack, abyssHarm(e.logic)!.attack);
     const attack = scene.heroAttackArea();
     if (attack) area(attack, COLOR.attack, true);
     for (const w of scene.waves) rect(scene.waveBox(w), COLOR.wave, true);
@@ -527,13 +534,16 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
           outlined: e.outlined,
           dazed: e.dazed,
           shadow: shadowOf(e.logic),
+          abyss: e.logic.abyss && { phase: e.logic.abyss.phase, feet: e.logic.abyss.feet.map(({ x, y }) => ({ x, y })) },
           flash: e.flashColor,
           angle: e.angle,
         })),
+        drops: scene.drops.map(({ x, y }) => ({ x, y })),
         npcs: scene.npcs.map((n) => ({ name: n.who.name, x: n.x, facing: n.flipX ? -1 : 1, hint: n.hint.visible })),
         exitHints: scene.exitHints.map((o) => o.visible),
         goalHint: !!scene.goalHint?.visible,
         tour: scene.tour && scene.tour.t,
+        entrance: !!scene.entrance,
         demo: scene.demo && { t: scene.demo.t, lit: litCaps(scene.demo.t - 1) },
         fading: scene.cameras.main.fadeEffect.isRunning,
         food: scene.registry.get(FOOD_KEY) ?? [],
@@ -614,7 +624,11 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
       if (hp === 0) beat(boss);
       else boss.logic.hp = hp;
     },
-    placeBoss: (x) => scene.fight!.boss.body.reset(x, GROUND_Y),
+    placeBoss: (x) => {
+      const { boss } = scene.fight!;
+      if (boss.logic.abyss) boss.placeAt(x, boss.y);
+      else boss.body.reset(x, GROUND_Y);
+    },
     enter: (map, hp = hero.logic.hp, mp = hero.logic.mp) => void scene.scene.restart({ ...scene.entry, map, hp, mp }),
     setCaveT: (t) => void (scene.caveT = t),
     placeHero: (x, y = GROUND_Y) => hero.body.reset(x, y),

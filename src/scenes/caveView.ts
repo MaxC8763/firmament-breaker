@@ -45,14 +45,17 @@ export function drawRails(scene: Phaser.Scene, rails: Rail[]) {
     for (let i = 1; i < mid.length; i++) {
       const [a, b] = [mid[i - 1], mid[i]];
       const length = a.distance(b) - half * 2;
-      scene.add.tileSprite((a.x + b.x) / 2, (a.y + b.y) / 2, length, 48 * scale, 'mine_mover', 'rail').setTileScale(scale).setRotation(Phaser.Math.Angle.BetweenPoints(a, b));
+      // 剛好鋪整數張，鉚釘才不會被切一半；兩端各多 1 px 墊在接點的圖底下，看不到縫
+      const along = length / (Math.round(length / (512 * scale)) * 512);
+      scene.add.tileSprite((a.x + b.x) / 2, (a.y + b.y) / 2, length + 2, 48 * scale, 'mine_mover', 'rail').setTileScale(along, scale).setRotation(Phaser.Math.Angle.BetweenPoints(a, b));
     }
     mid.forEach((p, i) => {
       const sides = [mid[i - 1], mid[i + 1]].filter((q) => q).map((q) => q.clone().subtract(p).normalize());
       const toward = sides.reduce((s, q) => s.add(q), new Phaser.Math.Vector2()).angle();
       // 端點的圖從左邊接進來；轉角的圖接左邊與下面，也就是朝左下
       const [frame, facing] = sides.length === 1 ? ['end', Math.PI] : ['corner', (Math.PI * 3) / 4];
-      scene.add.image(p.x, p.y, 'mine_mover', frame).setScale(scale).setRotation(toward - facing);
+      // 軌道在右邊的端點是左右翻面：只轉 180 度的話，亮的那一邊會跑到下面
+      scene.add.image(p.x, p.y, 'mine_mover', frame).setScale(scale).setRotation(toward - facing).setFlipY(frame === 'end' && toward === 0);
     });
     return scene.add.image(ledge.x, ledge.top, 'mine_mover', 'board').setOrigin(0).setScale(scale);
   });
@@ -76,6 +79,27 @@ export function drawVents(scene: Phaser.Scene, vents: Vent[]): (t: number) => vo
         if (phase === 'blow') s.setFrame(`smoke_${progress < 0.05 ? 0 : progress > 0.93 ? 3 : 1 + ((Math.floor(t / 8) + k) % 2)}`);
       });
     });
+}
+
+/** 巢穴的天花板垂下來的蛛絲，最長的到離地 up 的高度。兩張左右相反、在中間接起來，超出去的被岩壁擋住 */
+function drawSilk(scene: Phaser.Scene, width: number, up: number, solids: Box[]) {
+  const [top, floor] = [Math.max(...solids.filter((s) => s.top < 0).map((s) => s.bottom)), Math.min(...solids.filter((s) => s.top > up).map((s) => s.top))];
+  // 圖裡最長的一條到 955
+  const scale = (floor - up - top) / 955;
+  for (const side of [1, -1]) scene.add.image(width / 2, top, 'mine_nest_silk', 'web').setOrigin(0, 0).setScale(scale * side, scale);
+}
+
+/** 蜘蛛要掉下來的地方：地上的影子，與上面飄下來的絲 */
+export function dropShadow(scene: Phaser.Scene, x: number, y: number) {
+  const silk = [-34, 8, 40].map((dx, i) => scene.add.rectangle(dx, -260 - i * 70, 4, 46, 0xe8ecf4));
+  return scene.add.container(x, y, [scene.add.ellipse(0, 0, 210, 30, 0x14061f), ...silk]).setAlpha(0);
+}
+/** u＝離掉下來還有多近（0～1） */
+export function showDrop(view: Phaser.GameObjects.Container, u: number) {
+  view.setAlpha(0.3 + 0.55 * u);
+  const [shadow, ...silk] = view.list as Phaser.GameObjects.Shape[];
+  shadow.setScale(0.5 + 0.5 * u);
+  silk.forEach((s, i) => s.setY((-260 - i * 70) * (1 - u)).setAlpha(1 - u * 0.6));
 }
 
 /** from～to 裡沒有被 covers 蓋住的幾段 */
@@ -140,6 +164,7 @@ export function drawCave(scene: Phaser.Scene, map: MapData, solids: Box[]) {
   scene.add.tileSprite(0, 0, map.width! / 2 + width, cave.height / 2 + height, map.theme.far).setOrigin(0).setScrollFactor(0.5);
   // 坑木架從天花板撐到地板；調暗一點，才不會搶過前面的角色
   for (const [x, top, bottom] of cave.beams) scene.add.image(x, bottom, map.theme.mid).setOrigin(0.5, 1).setScale((bottom - top) / 1024).setTint(0x9a9a9a);
+  if (cave.silk) drawSilk(scene, map.width!, cave.silk, solids);
   drawRock(scene, solids);
   for (const p of map.platforms) scene.add.image(p.x, p.top, 'mine_platform', `${p.w}`).setOrigin(0).setScale(SCALE.platform);
   for (const [kind, x, y] of cave.props) scene.add.image(x, y, 'mine_props', kind).setOrigin(0.5, BASE).setScale(SCALE.prop);

@@ -1,0 +1,20 @@
+{
+  "canvas": [
+    608,
+    320
+  ],
+  "pivot": [
+    304,
+    160
+  ],
+  "scale": 2,
+  "fps": 12,
+  "loop": false,
+  "frames": [
+    {
+      "file": "body_00",
+      "hold": 1,
+      "grounded": false
+    }
+  ]
+}

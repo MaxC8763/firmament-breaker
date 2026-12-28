@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { installSceneTools } from '../dev/devTools';
 import { cleared } from '../save';
-import { playMusic } from './Stage';
+import { FIRST_TALK_KEY, playMusic } from './Stage';
 
 /** 換場淡出、淡入各多久 */
 export const FADE_MS = 400;
@@ -61,6 +61,6 @@ export class Title extends Phaser.Scene {
     if (this.leaving) return;
     this.leaving = true;
     this.sound.play('pickup');
-    fadeOut(this, () => this.scene.start(cleared().length ? 'WorldMap' : 'Opening'));
+    fadeOut(this, () => this.scene.start(cleared().length && !this.registry.get(FIRST_TALK_KEY) ? 'WorldMap' : 'Opening'));
   }
 }

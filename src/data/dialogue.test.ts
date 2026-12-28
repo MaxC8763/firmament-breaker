@@ -19,6 +19,7 @@ describe('對話', () => {
       ['berries', 1],
       ['pie', 2],
       ['mine1', 2],
+      ['mine1End', 3],
     ]);
     for (const { text, face } of lines) {
       if (!face) expect(text).toMatch(/^「.+」$/s);

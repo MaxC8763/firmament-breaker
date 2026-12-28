@@ -1,0 +1,20 @@
+{
+  "canvas": [
+    160,
+    704
+  ],
+  "pivot": [
+    80,
+    34
+  ],
+  "scale": 2,
+  "fps": 12,
+  "loop": false,
+  "frames": [
+    {
+      "file": "claw_00",
+      "hold": 1,
+      "grounded": false
+    }
+  ]
+}

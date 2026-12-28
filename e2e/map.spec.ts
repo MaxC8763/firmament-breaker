@@ -84,7 +84,18 @@ test('大地圖：到過薩爾吉亞的舊存檔，蠱毒礦山進得去；走�
   await pressOnce(page, '4', 's.doorOpen');
   await game(page, 'placeHero(5600, 2040)');
   await until(page, "s.hero.x === 5600 && s.hero.state === 'Idle'");
+  // 門通到巨蛛的巢穴
   await page.keyboard.press('ArrowUp');
+  await until(page, "s.map === 3 && s.fight.state === 'waiting' && s.hero.state === 'Idle'");
+  await pressOnce(page, '4', 's.doorOpen');
+  await game(page, 'placeHero(2700, 1980)');
+  await until(page, "s.hero.x === 2700 && s.hero.state === 'Idle'");
+  await page.keyboard.press('ArrowUp');
+  for (const { text } of DIALOGUE.mine1End) {
+    await until(page, `s.dialogue?.text === ${JSON.stringify(text)}`);
+    await shoot(page, { path: shotPath('mine-end-talk') });
+    await page.keyboard.press('z');
+  }
   await until(page, 's.complete');
   expect(await saved(page)).toBe('["forest-1","forest-2","forest-3","salgia","mine-1"]');
 });

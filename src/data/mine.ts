@@ -36,6 +36,8 @@ export interface Cave {
   props: [kind: (typeof MINE_PROPS)[number], x: number, y: number][];
   /** 背景的坑木架：[中心的 x, 天花板, 地板]，腳不要懸在坑上 */
   beams: [x: number, top: number, bottom: number][];
+  /** 天花板垂下來的蛛絲，最低到離地多高；沒有就不畫 */
+  silk?: number;
   /** 入口：主角的腳底 */
   start: { x: number; y: number };
   /** 門的中心與門檻的 y */
@@ -156,5 +158,26 @@ export const MINE_1: MapData[] = [
       { kind: 'hp', x: 4800, y: 2040 },
     ],
     theme: THEME,
+  },
+  // 第 4 張：巨蛛的巢穴。兩個畫面高，上半部只有岩壁與蛛絲：站到巨蛛頭上，牠就打不到了
+  {
+    width: 2880,
+    cave: {
+      height: 2160,
+      rooms: [[0, 60, 2880, 1980]],
+      crystals: [],
+      vents: [],
+      safe: [safe(100, 560, 1980)],
+      props: [],
+      beams: [],
+      silk: 700,
+      start: { x: 240, y: 1980 },
+      door: { x: 2700, y: 1980 },
+    },
+    arena: { left: 0, start: 620, music: 'hundred_legs' },
+    platforms: [plat(420, 1780, 240), plat(780, 1580, 240), plat(1860, 1580, 240), plat(2220, 1780, 240)],
+    enemies: [{ kind: 'abyss_spider', x: 2520, y: 1980 }],
+    items: [],
+    theme: { ...THEME, far: 'mine_nest_far' },
   },
 ];

@@ -113,6 +113,7 @@ assets/backgrounds/salgia_far.png,,MaxC8763,All rights reserved,,,2026-12-27,ass
 assets/backgrounds/salgia_mid.png,,MaxC8763,All rights reserved,,,2026-12-27,assets/licenses/maxc8763.txt,no,薩爾吉亞的中景；ChatGPT 協助製作
 assets/terrain/salgia_ground.png,,MaxC8763,All rights reserved,,,2026-12-27,assets/licenses/maxc8763.txt,no,薩爾吉亞的石板地面；ChatGPT 協助製作
 assets/music/silken_fumes.mp3,,MaxC8763,All rights reserved,,,2026-12-28,assets/licenses/maxc8763.txt,no,蠱毒礦山的音樂，整首循環
+assets/music/hundred_legs.mp3,,MaxC8763,All rights reserved,,,2026-12-28,assets/licenses/maxc8763.txt,no,深淵巨蛛頭目戰的音樂，整首循環
 assets/backgrounds/mine_far.png,,MaxC8763,All rights reserved,,,2026-12-28,assets/licenses/maxc8763.txt,no,蠱毒礦山的遠景；ChatGPT 協助製作
 assets/backgrounds/mine_mid.png,,MaxC8763,All rights reserved,,,2026-12-28,assets/licenses/maxc8763.txt,no,蠱毒礦山的背景的坑木架；ChatGPT 協助製作
 assets/terrain/mine_rock_edge.png,,MaxC8763,All rights reserved,,,2026-12-28,assets/licenses/maxc8763.txt,no,蠱毒礦山的地面與天花板的岩面；ChatGPT 協助製作
@@ -123,3 +124,5 @@ assets/props/mine_door.png,,MaxC8763,All rights reserved,,,2026-12-28,assets/lic
 assets/props/mine_hazards.png,,MaxC8763,All rights reserved,,,2026-12-28,assets/licenses/maxc8763.txt,no,蠱毒礦山的晶刺三種、噴口三種；ChatGPT 協助製作
 assets/props/mine_smoke.png,,MaxC8763,All rights reserved,,,2026-12-28,assets/licenses/maxc8763.txt,no,蠱毒礦山的毒煙四格；ChatGPT 協助製作
 assets/props/mine_props.png,,MaxC8763,All rights reserved,,,2026-12-28,assets/licenses/maxc8763.txt,yes,蠱毒礦山的擺設六種；ChatGPT 協助製作，補上燈芯
+assets/backgrounds/mine_nest_far.png,,MaxC8763,All rights reserved,,,2026-12-28,assets/licenses/maxc8763.txt,no,深淵巨蛛巢穴的遠景；ChatGPT 協助製作
+assets/props/mine_nest_silk.png,,MaxC8763,All rights reserved,,,2026-12-28,assets/licenses/maxc8763.txt,no,深淵巨蛛巢穴天花板的蛛絲；ChatGPT 協助製作

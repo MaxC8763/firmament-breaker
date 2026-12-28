@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
 import { armored } from '../combat/armor';
-import { toWorld } from '../combat/hitbox';
+import { toWorld, type Box } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup, Manifest } from '../data/manifest';
 import type { Platform } from '../data/maps';
 import { ARMOR_FX, ENEMIES, ENEMY, GROUND_Y, ticks, type EnemyKind } from '../data/tuning';
 import type { Stage } from '../scenes/Stage';
+import { AbyssBody } from './AbyssBody';
+import { abyssHurt, placeAbyss } from './abyssLogic';
 import { airborne, attackAction, bounceLift, gravityOf, hopView, hurtRect, starTicks } from './forestLogic';
 import { frameAt } from './heroLogic';
 import { isPillar, pillarAction } from './pillarLogic';
@@ -65,6 +67,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private web?: Phaser.GameObjects.Image;
   /** 從哪一根異空柱生出來的 */
   owner?: Enemy;
+  /** 深淵巨蛛用好幾個部件拼起來，自己的圖藏著 */
+  private readonly parts?: AbyssBody;
 
   /** id：種類加上在這張地圖配置裡的序號（例：heavy3）；mimic＝異空擬體 */
   constructor(scene: Phaser.Scene, manifest: Manifest, kind: EnemyKind, x: number, readonly id: string, mimic = false) {
@@ -73,21 +77,24 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     const idle = group('idle');
     super(scene, x, GROUND_Y, idle.atlas, `enemies/${skin}/idle/${idle.frames?.[0]?.file}`);
     // 比身體先加進場景，才會畫在後面
-    const copies = ENEMIES[kind].armorHits > 0 ? OUTLINE_COPIES : 0;
+    if (kind === 'abyss_spider') this.parts = new AbyssBody(scene, manifest);
+    const copies = ENEMIES[kind].armorHits > 0 && !this.parts ? OUTLINE_COPIES : 0;
     this.outline = Array.from({ length: copies }, () => scene.add.image(x, GROUND_Y, idle.atlas).setTint(ARMOR_FX.color).setTintMode(Phaser.TintModes.FILL));
     if (kind === 'slime_king') this.shadow = scene.add.ellipse(x, GROUND_Y, SHADOW.w, SHADOW.h, SHADOW.color).setVisible(false);
     scene.add.existing(this);
+    this.setVisible(!this.parts);
     scene.physics.add.existing(this);
     // 木樁打不倒，沒有倒下的圖
     const death = group('death') ?? idle;
-    this.logic = newEnemy(kind, x, holdTicks((death.frames ?? []).map((f) => f.hold), death.fps), group('attack'), group('charge'), group('dizzy'));
+    const deathTicks = this.parts ? ticks(ENEMIES.abyss_spider.deathMs) : holdTicks((death.frames ?? []).map((f) => f.hold), death.fps);
+    this.logic = newEnemy(kind, x, deathTicks, group('attack'), group('charge'), group('dizzy'));
     this.logic.mimic = mimic;
     this.home = { x, y: GROUND_Y, facing: this.logic.facing };
     this.logic.burst = group('burst');
     this.logic.slam = group('slam');
     this.logic.spit = group('spit');
 
-    this.stars = Array.from({ length: this.logic.stun ? STARS.count : 0 }, () =>
+    this.stars = Array.from({ length: this.logic.stun && !this.parts ? STARS.count : 0 }, () =>
       scene.add.star(x, GROUND_Y, 5, 13, 28, 0xffe14d).setStrokeStyle(4, 0x2a1a4a).setVisible(false),
     );
 
@@ -119,6 +126,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.body.setCollideWorldBounds(false).reset(x, y);
     this.logic.floor = y;
     Object.assign(this.home, { x, y });
+    if (this.logic.abyss) placeAbyss(this.logic.abyss, x, y, this.logic.facing);
   }
 
   /** 回到原點、解除警覺；被打倒的與異空柱不動 */
@@ -146,6 +154,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   destroy(fromScene?: boolean) {
     for (const o of [...this.outline, ...this.stars]) o.destroy();
     this.shadow?.destroy();
+    this.parts?.destroy();
     this.web?.destroy();
     super.destroy(fromScene);
   }
@@ -175,12 +184,29 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   /** 現在打不打得到：融化成一灘時打不到 */
   get hittable() {
-    return hurtRect(this.logic) !== null;
+    return this.logic.abyss ? abyssHurt(this.logic).length > 0 : hurtRect(this.logic) !== null;
   }
 
-  /** 被打的範圍（世界座標） */
-  hurtbox() {
-    return toWorld(hurtRect(this.logic) ?? hitboxes.enemies[this.logic.kind].hurtbox, this.x, this.y, this.logic.facing);
+  /** 被打的範圍（世界座標）：深淵巨蛛有好幾塊，其他的只有一塊 */
+  hurtboxes(): Box[] {
+    const { logic } = this;
+    const rects = logic.abyss ? abyssHurt(logic) : [hurtRect(logic) ?? hitboxes.enemies[logic.kind].hurtbox];
+    return rects.map((r) => toWorld(r, this.x, this.y, logic.facing));
+  }
+
+  /** 把被打的範圍整個包起來 */
+  hurtbox(): Box {
+    const all = this.hurtboxes();
+    if (all.length < 2) return all[0] ?? toWorld(hitboxes.enemies[this.logic.kind].hurtbox, this.x, this.y, this.logic.facing);
+    return { left: Math.min(...all.map((b) => b.left)), right: Math.max(...all.map((b) => b.right)), top: Math.min(...all.map((b) => b.top)), bottom: Math.max(...all.map((b) => b.bottom)) };
+  }
+
+  /** 飛劍瞄準的點 */
+  get aim() {
+    const { y, h } = hitboxes.enemies[this.logic.kind].hurtbox;
+    if (!this.logic.abyss) return { x: this.x, y: this.y + y + h / 2 };
+    const [b] = this.hurtboxes();
+    return b ? { x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 } : { x: this.x, y: this.y + y + h / 2 };
   }
 
   /** 重甲兵揮擊的範圍（世界座標）：身體前緣往前；其他雜兵是 null */
@@ -190,7 +216,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   /** 霸體的外框有沒有顯示 */
   get outlined() {
-    return this.outline[0]?.visible ?? false;
+    return this.parts?.outlined ?? this.outline[0]?.visible ?? false;
   }
 
   /** 頭上的星星有沒有在轉 */
@@ -232,6 +258,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   show() {
+    if (this.parts) return this.parts.show(this.logic, this.x, this.y, this.flashColor, this.hasOutline());
     this.setFlipX(this.logic.facing < 0);
     const hop = hopView(this.logic);
     const lift = hop?.lift ?? bounceLift(this.logic);
@@ -281,9 +308,14 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     });
   }
 
-  /** 有霸體（含打破時的閃光）、還沒被打倒、打得到的時候才有外框；跟著身體的位置、翻面與目前這一格的輪廓 */
+  /** 有霸體（含打破時的閃光）、還沒被打倒、打得到的時候才有外框 */
+  private hasOutline() {
+    return (armored(this.logic.armor) || this.breakTicks > 0) && !this.logic.dying && this.hittable;
+  }
+
+  /** 外框跟著身體的位置、翻面與目前這一格的輪廓 */
   private drawOutline() {
-    const shown = (armored(this.logic.armor) || this.breakTicks > 0) && !this.logic.dying && this.hittable;
+    const shown = this.hasOutline();
     this.outline.forEach((o, i) => {
       o.setVisible(shown);
       if (!shown) return;

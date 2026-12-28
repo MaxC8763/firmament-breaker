@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { FOREST, KO, ticks } from '../data/tuning';
 import type { Move } from '../entities/heroLogic';
-import { koAt, koSfx, koShake } from './ko';
+import { koAt, koCenter, koSfx, koShake } from './ko';
 
 describe('打倒頭目的演出', () => {
   test('演出長 3 秒：第 179 個 tick 還在演，第 180 個結束', () => {
@@ -34,6 +34,27 @@ describe('打倒頭目的演出', () => {
     expect(koAt(180)).toMatchObject({ zoom: 1, focus: 0 });
     for (let t = 1; t <= 12; t++) expect(koAt(t).zoom).toBeGreaterThan(koAt(t - 1).zoom);
     for (let t = 157; t <= 180; t++) expect(koAt(t).zoom).toBeLessThan(koAt(t - 1).zoom);
+  });
+
+  test('鏡頭：一個畫面高的地圖上下只跟著頭目，兩個畫面高的會移到頭目那裡、再回到主角，都不超出地圖', () => {
+    const view = { width: 1920, height: 1080 };
+    const box = { left: 2500, right: 2700, top: 700, bottom: 900 };
+    const at = (t: number, height: number, down: number) =>
+      koCenter(t, { from: { x: 1500, y: 540 + down }, hero: { x: 1200, y: 900 + down }, boss: { x: 2600, box: { ...box, top: box.top + down, bottom: box.bottom + down } }, view, map: { width: 2880, height } });
+    // 一個畫面高：中心沒有放大時永遠在正中間
+    expect(at(0, 1080, 0)).toMatchObject({ zoom: 1, cx: 1500, cy: 540 });
+    expect(at(180, 1080, 0)).toMatchObject({ zoom: 1, cx: 1200, cy: 540 });
+    expect(at(120, 1080, 0)).toMatchObject({ zoom: 1.6, cx: 2880 - 600, cy: 1080 - 337.5 });
+    // 兩個畫面高、都在下半部：和上面一樣，只是往下一個畫面
+    for (let t = 0; t <= 180; t++) {
+      const [one, two] = [at(t, 1080, 0), at(t, 2160, 1080)];
+      expect(two.x).toBeCloseTo(one.x);
+      if (t >= 12 && t <= 156) expect(two.y - 1080).toBeCloseTo(one.y);
+      const half = 540 / two.zoom;
+      expect(two.y + half).toBeLessThanOrEqual(2160 + 0.01);
+    }
+    // 在上半部打倒
+    expect(at(60, 2160, 0).cy).toBe(800);
   });
 
   test('只震一次：一開始最強，之後只減不增，2 秒時停下來', () => {

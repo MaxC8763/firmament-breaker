@@ -5,7 +5,7 @@ import { eat, FOOD_KEY, foodLine, type Food } from '../data/food';
 import { levelStart, numberOf, ROUTE, SPOTS, STAGES } from '../data/maps';
 import { installSceneTools } from '../dev/devTools';
 import { cleared, latest, unlocked } from '../save';
-import { onKey, playMusic, PRACTICE_KEY } from './Stage';
+import { FIRST_TALK_KEY, forgetTalks, onKey, playMusic, PRACTICE_KEY } from './Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
 const INK = 0x201a33;
@@ -111,6 +111,7 @@ export class WorldMap extends Phaser.Scene {
   private enter() {
     if (this.nodes[this.selected] === 'locked') return;
     this.registry.set(PRACTICE_KEY, false);
+    if (this.registry.get(FIRST_TALK_KEY)) forgetTalks();
     const { entry, foods } = eat(levelStart(ROUTE[this.selected]), this.foods, this.food);
     this.registry.set(FOOD_KEY, foods);
     this.scene.start('Stage', entry);

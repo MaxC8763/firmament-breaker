@@ -778,6 +778,40 @@ const webOnSVG = (k) => {
   return k ? `<g transform="translate(10 0) skewX(-4)">${net}</g>` : net;
 };
 
+// ---------------- 深淵巨蛛：頭、身體、脖子、腿的上節與下節分開畫，遊戲裡拼起來。定位點是關節 ----------------
+const ABYSS_COL = { body: '#4a4660', shade: '#35324a', leg: '#5b5672', joint: '#7d7697', mark: '#7fb5a4', fang: '#e9dfc9', eye: '#f0b43c' };
+/** 頭：定位點在中心，朝右；mouth＝毒牙張開幾度 */
+function abyssHead(mouth, eyes) {
+  const fang = (x, a) => `<g transform="translate(${x} 42) rotate(${n(-mouth * a)})">${group([shape('M -16,-10 Q -20,34 6,62 Q 18,30 16,-10 Z')], OUTLINE, ABYSS_COL.fang)}</g>`;
+  const eye = ([x, y, r]) => (eyes ? `<circle cx="${x}" cy="${y}" r="${r}" fill="${ABYSS_COL.eye}" stroke="${COL.line}" stroke-width="4"/>` : strokeSVG(`M ${x - r},${y - r} L ${x + r},${y + r} M ${x + r},${y - r} L ${x - r},${y + r}`));
+  return fang(20, 0.4) + fang(66, 1) + group([shape('M -96,6 Q -92,-84 0,-88 Q 88,-84 98,-4 Q 96,58 20,64 Q -80,66 -96,6 Z')], OUTLINE, ABYSS_COL.body) +
+    [[56, -18, 19], [16, -30, 16], [80, -46, 10], [44, -58, 9], [12, -66, 7], [-14, -46, 8]].map(eye).join('');
+}
+/** 腿的一節：從關節 (0,0) 往下長 length，中段往右彎出 bow，兩端在同一條直線上；上寬下窄，tip＝末端是尖的腳爪 */
+function abyssLimb(length, top, bottom, bow, tip) {
+  const side = (dir) => Array.from({ length: 25 }, (_, i) => {
+    const t = i / 24;
+    const half = tip && t > 0.7 ? bottom * (1 - ((t - 0.7) / 0.3) ** 1.6) : top + (bottom - top) * Math.min(1, t / (tip ? 0.7 : 1));
+    return [bow * 4 * t * (1 - t) + dir * half, length * t];
+  });
+  const d = poly([...side(-1), ...side(1).reverse()], true);
+  return group([shape(d)], OUTLINE, ABYSS_COL.leg) + group([circle([0, 0], top + 4)], OUTLINE, ABYSS_COL.joint) + (tip ? '' : group([circle([0, length], bottom + 5)], OUTLINE, ABYSS_COL.joint));
+}
+const abyssBody = () =>
+  group([ellipse([-120, -12], 168, 140), ellipse([90, 28], 125, 92)], OUTLINE, ABYSS_COL.body) +
+  `<ellipse cx="-120" cy="62" rx="128" ry="52" fill="${ABYSS_COL.shade}"/>` +
+  [[-210, -30], [-135, -62], [-60, -40]].map(([x, y]) => `<path d="M ${x - 26},${y + 34} L ${x},${y - 34} L ${x + 26},${y + 34} L ${x},${y + 10} Z" fill="${ABYSS_COL.mark}"/>`).join('');
+/** [名字, 畫布, 定位點, 圖] */
+const ABYSS_PARTS = [
+  ['idle', [272, 256], [136, 120], abyssHead(6, true)],
+  ['bite', [272, 256], [136, 120], abyssHead(38, true)],
+  ['dizzy', [272, 256], [136, 120], abyssHead(18, false)],
+  ['body', [608, 320], [304, 160], abyssBody()],
+  ['thigh', [128, 368], [64, 34], abyssLimb(280, 24, 19, 14)],
+  ['shin', [128, 704], [64, 34], abyssLimb(650, 18, 13, 30, true)],
+  ['claw', [160, 704], [80, 34], abyssLimb(650, 24, 30, 36, true)],
+];
+
 /** 練習用的木樁：粗木柱加一根橫木，身體綁著繩子 */
 const DUMMY = { w: 320, h: 288, px: 160, py: 268 };
 const dummySVG = () => ({
@@ -1018,6 +1052,10 @@ async function main() {
       canvas: size, pivot, scale: SCALE, fps: FPS, loop: name === 'bullet',
       frames: svgs.map((_, k) => ({ file: `${name}_${id2(k)}`, hold, grounded: name !== 'bullet' })),
     });
+  }
+  for (const [name, size, pivot, svg] of ABYSS_PARTS) {
+    await put(`enemies/abyss_spider/${name}/${name}_00.png`, await toPng(svgDoc(...size, `<g transform="translate(${pivot.join(' ')})">${svg}</g>`)));
+    await putJson(`enemies/abyss_spider/${name}/meta.json`, { canvas: size, pivot, scale: SCALE, fps: FPS, loop: false, frames: [{ file: `${name}_00`, hold: 1, grounded: false }] });
   }
   for (const kind of ['hp', 'mp']) {
     await put(`items/${kind}/${kind}_00.png`, await renderGrounded(ITEM, itemSVG(kind), `items/${kind}`));
