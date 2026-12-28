@@ -1,4 +1,5 @@
 // 每一關的小地圖與關卡流程：座標是世界座標，地面 y＝GROUND_Y，地圖兩端是牆，入口在左端、門在右端
+import { MINE_1, type Cave } from './mine';
 import { JUMP_NPCS, PRACTICE_NPCS, SALGIA_NPCS, type Npc } from './npcs';
 import { GROUND_Y, HERO, WORLD_WIDTH, type EnemyKind, type Music } from './tuning';
 
@@ -18,7 +19,7 @@ export interface Theme {
   farTint?: number;
   mid: string;
   midTint?: number;
-  ground: 'grass' | 'sand' | 'stone' | 'common_grass' | 'forest_void' | 'salgia';
+  ground: 'grass' | 'sand' | 'stone' | 'common_grass' | 'forest_void' | 'salgia' | 'mine';
   /** 手繪的整套圖：遠景與中景剛好一個畫面高，地面是一整條，平台是整塊（只有 480 和 240 寬） */
   painted?: true;
   /** 擺設用哪一張圖；沒給就是 forest_props */
@@ -31,6 +32,8 @@ export const PROPS = ['bush', 'bush_small', 'sign', 'log', 'rocks', 'fern'] as c
 export interface MapData {
   /** 地圖寬；沒給就是 WORLD_WIDTH */
   width?: number;
+  /** 礦山的地形；沒給就是一條平地 */
+  cave?: Cave;
   /** 城鎮：不顯示 HP、MP，走到左右兩端就回大地圖 */
   town?: true;
   /** 鏡頭：zoom＝縮放幾倍，lead＝跑步時往前移幾 px；沒給就是原大小與 CAMERA.lead */
@@ -61,6 +64,9 @@ export interface MapData {
 }
 
 export const widthOf = (map: MapData) => map.width ?? WORLD_WIDTH;
+
+/** 出口的門在哪：中心的 x 與門檻的 y */
+export const doorOf = (map: MapData) => map.cave?.door ?? { x: DOOR.x, y: GROUND_Y };
 
 /** 平台的厚度：畫出來的樣子，也是 ↓＋Z 往下穿時要掉過的距離 */
 export const PLATFORM_THICKNESS = 24;
@@ -442,6 +448,7 @@ export const STAGES = {
   salgia: { name: '薩爾吉亞', region: 'salgia', music: 'rabbit_revel', maps: SALGIA },
   'salgia-practice': { name: '薩爾吉亞 練習場', region: 'salgia', music: 'rabbit_revel', maps: SALGIA_PRACTICE },
   'salgia-jump': { name: '薩爾吉亞 跳躍挑戰', region: 'salgia', music: 'sunbeam_dash', maps: SALGIA_JUMP },
+  'mine-1': { name: '蠱毒礦山 第一關', music: 'sunbeam_dash', maps: MINE_1 },
   test: { name: '測試關', maps: MAPS },
 } satisfies Record<string, StageData>;
 export type StageId = keyof typeof STAGES;

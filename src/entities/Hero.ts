@@ -34,13 +34,11 @@ export class Hero extends Phaser.Physics.Arcade.Sprite {
   }
 
   /** 跑一個邏輯 tick，把結果交給物理；回傳邏輯的結果，讓場景處理生成劍氣這類事件。stage：場景才知道的事（裂空刃的落點、畫面內的敵人、飛劍、X 出招時的周遭） */
-  step(frame: InputFrame, stage: Pick<HeroInput, 'dashReach' | 'touching' | 'enemyInView' | 'swordHome' | 'swordReturning' | 'xSpace'>) {
+  step(frame: InputFrame, stage: Pick<HeroInput, 'onPlatform' | 'dashReach' | 'touching' | 'enemyInView' | 'swordHome' | 'swordReturning' | 'xSpace'>) {
     const { blocked, velocity } = this.body;
     const out = tickHero(this.logic, {
       frame,
       onGround: blocked.down,
-      // 能站的只有地面與單向平台：腳底比地面高就是踩在平台上
-      onPlatform: blocked.down && this.body.bottom < GROUND_Y - 1,
       vy: velocity.y,
       blocked: { left: blocked.left, right: blocked.right },
       ...stage,

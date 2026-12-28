@@ -1,0 +1,59 @@
+import { expect, test, type Page } from '@playwright/test';
+import { shotPath } from './env';
+import { ready, shoot, shootFailure, state, until } from './helpers';
+
+// CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
+test.describe.configure({ timeout: 120_000 });
+test.afterEach(shootFailure);
+
+const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
+/** 把主角放到 (x, y)，站好。等物理跑過幾步，才知道腳下踩的是什麼 */
+async function stand(page: Page, x: number, y: number) {
+  await game(page, `placeHero(${x}, ${y})`);
+  const { tick } = await state(page);
+  await until(page, `s.tick > ${tick + 2} && s.hero.x === ${x} && Math.abs(s.hero.y - ${y}) < 0.1 && s.hero.state === 'Idle'`);
+}
+const MAP_1 = '?stage=mine-1';
+
+test('礦山：從入口開始，牆、地面、天花板都擋得住，鏡頭上下也跟著走', async ({ page }) => {
+  await ready(page, MAP_1);
+  await until(page, "s.hero.state === 'Idle' && s.hero.x === 240 && Math.abs(s.hero.y - 1080) < 0.1");
+  // 左端的牆
+  await page.keyboard.down('ArrowLeft');
+  await until(page, 's.hero.x < 31 && s.hero.vx === 0');
+  await page.keyboard.up('ArrowLeft');
+  await stand(page, 700, 1080);
+  await shoot(page, { path: shotPath('mine-1-top') });
+  const top = (await state(page)).camera.view;
+  expect(top.top).toBeGreaterThanOrEqual(0);
+  // 走出台階，掉到下一個洞室
+  await stand(page, 1600, 1080);
+  await page.keyboard.down('ArrowRight');
+  await until(page, "s.hero.y > 1900 && s.hero.state === 'Walk'");
+  await page.keyboard.up('ArrowRight');
+  await until(page, "s.hero.state === 'Idle'");
+  expect((await state(page)).hero.y).toBeCloseTo(1920, 1);
+  await until(page, 's.camera.view.top > 1300');
+  await shoot(page, { path: shotPath('mine-1-middle') });
+  // 坑邊看得到坑底
+  await stand(page, 2600, 1920);
+  await until(page, 's.camera.view.bottom >= 2160');
+  // 最下面：鏡頭不會照到地圖外
+  await stand(page, 4600, 2640);
+  await until(page, 's.camera.view.bottom === 2820 && s.camera.view.right === 4800');
+  await shoot(page, { path: shotPath('mine-1-bottom') });
+});
+
+test('礦山：↓＋Z 只穿得過單向平台，穿不過岩石', async ({ page }) => {
+  await ready(page, MAP_1);
+  await stand(page, 2400, 1640);
+  await page.keyboard.down('ArrowDown');
+  await page.keyboard.press('z');
+  await until(page, "s.hero.state === 'Idle' && Math.abs(s.hero.y - 1920) < 0.1");
+  // 踩著岩石按：照一般的跳，落回原地
+  await page.keyboard.press('z');
+  await until(page, 's.hero.y < 1850');
+  await page.keyboard.up('ArrowDown');
+  await until(page, "s.hero.state === 'Idle'");
+  expect((await state(page)).hero.y).toBeCloseTo(1920, 1);
+});

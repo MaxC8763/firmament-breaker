@@ -79,6 +79,8 @@ export const HERO = {
  * 跑步與跑跳時往前進方向多移 lead px，看得到比較遠的前方；等速移動，從 0 移完要 leadMs，不跑了用同樣的速度移回來
  */
 export const CAMERA = { follow: 0.15, lead: 160, leadMs: 500 };
+/** 礦山的鏡頭上下也跟：腳底放在畫面中間，下面看得到半個畫面，跳下去之前看得見坑底 */
+export const CAVE_FOLLOW_Y = 0.2;
 /** 進跳躍挑戰先看路線：鏡頭從入口移到終點、停一下、移回來 */
 export const TOUR = { goMs: 2500, holdMs: 1000, backMs: 1500 };
 

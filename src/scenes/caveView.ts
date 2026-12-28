@@ -1,0 +1,46 @@
+import Phaser from 'phaser';
+import type { Box } from '../combat/hitbox';
+import { PLATFORM_THICKNESS, type MapData } from '../data/maps';
+
+/** 洞穴的配色：後面的岩壁、岩石、踩得到的岩面、天花板的邊、木板 */
+const COLOR = { back: 0x5a534a, backDark: 0x4b453e, rock: 0x3a3430, floor: 0x8d8272, edge: 0x26211e, wood: 0xb07a42, woodDark: 0x6e4826 };
+
+/** 礦山的背景、岩石與單向平台：畫在所有角色後面 */
+export function drawCave(scene: Phaser.Scene, map: MapData, solids: Box[]) {
+  const { width, height } = scene.scale;
+  const mapWidth = map.width!;
+  const mapHeight = map.cave!.height;
+  scene.add.rectangle(0, 0, width, height, COLOR.back).setOrigin(0).setScrollFactor(0);
+  // 遠處的岩壁：捲動慢一半，看得出自己在移動
+  const far = scene.add.graphics().setScrollFactor(0.5).fillStyle(COLOR.backDark);
+  for (let y = 0; y < mapHeight / 2 + height; y += 320)
+    for (let x = (y / 320) % 2 ? -180 : 0; x < mapWidth / 2 + width; x += 360) far.fillTriangle(x, y + 300, x + 150, y + 40, x + 300, y + 300);
+
+  const g = scene.add.graphics();
+  g.fillStyle(COLOR.rock);
+  for (const s of solids) g.fillRect(s.left, s.top, s.right - s.left, s.bottom - s.top);
+  // 露在外面的邊：上緣是踩得到的亮面，其他是暗邊。被別塊岩石蓋住的那一段不畫
+  for (const s of solids) {
+    const free = (from: number, to: number, covers: (o: Box) => boolean, span: (o: Box) => [number, number]) => {
+      let parts: [number, number][] = [[from, to]];
+      for (const o of solids) {
+        if (!covers(o)) continue;
+        const [a, b] = span(o);
+        parts = parts.flatMap(([p, q]) => (b <= p || a >= q ? [[p, q] as [number, number]] : ([[p, a], [b, q]] as [number, number][]).filter(([m, n]) => n > m)));
+      }
+      return parts;
+    };
+    const lr = (o: Box): [number, number] => [o.left, o.right];
+    const tb = (o: Box): [number, number] => [o.top, o.bottom];
+    g.fillStyle(COLOR.edge);
+    for (const [a, b] of free(s.left, s.right, (o) => o.top === s.bottom, lr)) g.fillRect(a, s.bottom - 10, b - a, 10);
+    for (const [a, b] of free(s.top, s.bottom, (o) => o.right === s.left, tb)) g.fillRect(s.left, a, 8, b - a);
+    for (const [a, b] of free(s.top, s.bottom, (o) => o.left === s.right, tb)) g.fillRect(s.right - 8, a, 8, b - a);
+    g.fillStyle(COLOR.floor);
+    for (const [a, b] of free(s.left, s.right, (o) => o.bottom === s.top, lr)) g.fillRect(a, s.top, b - a, 14);
+  }
+  for (const p of map.platforms) {
+    g.fillStyle(COLOR.woodDark).fillRect(p.x, p.top, p.w, PLATFORM_THICKNESS);
+    g.fillStyle(COLOR.wood).fillRect(p.x, p.top, p.w, 14);
+  }
+}
