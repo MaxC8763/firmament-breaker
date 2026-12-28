@@ -126,11 +126,14 @@ test('礦山：毒煙預告時不傷人，噴的時候碰到扣 60；必殺技�
   await stand(page, 4020, 2640);
   await shoot(page, { path: shotPath('mine-vent-rest') });
   await game(page, 'setCaveT(0)');
+  // 第一次扣血的那一刻：機器慢的時候，等到了再讀狀態已經過頭
+  await watch(page, 'if (s.hero.hp < 1000 && r.hp === undefined) { r.hp = s.hero.hp; r.t = s.caveT; }');
   await until(page, 's.caveT > 20');
   await shoot(page, { path: shotPath('mine-vent-warn') });
-  await until(page, 's.caveT >= 34');
-  expect((await state(page)).hero.hp).toBe(1000);
-  await until(page, 's.hero.hp === 940');
+  await untilRec(page, 'r.hp');
+  const hit = await rec(page);
+  expect(hit.hp).toBe(940);
+  expect(hit.t).toBeGreaterThanOrEqual(36);
   await until(page, 's.caveT > 60');
   await shoot(page, { path: shotPath('mine-vent-blow') });
   await until(page, "s.hero.state === 'Idle'");
@@ -190,7 +193,7 @@ test('礦山：蜘蛛會走過來跳咬，打倒會倒下；被推到晶刺上�
   await stand(page, 1000 - 60, 1080);
   // 走路 → 跳咬
   await game(page, 'placeEnemy(0, 1640, 1080)');
-  await watch(page, `const e = s.enemies.find((x) => x.id === 1); if (e) { r[e.state] = true; r.min = Math.min(r.min ?? 9999, e.x); }`);
+  await watch(page, `const e = s.enemies.find((x) => x.id === 1); if (e) { r[e.state] = true; r.min = Math.min(r.min ?? 9999, e.x); } if (s.hero.hp < 1000) r.hp ??= s.hero.hp;`);
   await untilRec(page, 'r.Walk');
   await shoot(page, { path: shotPath('mine-spider-walk') });
   await game(page, 'placeEnemy(0, 1300, 1080)');
@@ -199,8 +202,8 @@ test('礦山：蜘蛛會走過來跳咬，打倒會倒下；被推到晶刺上�
   await shoot(page, { path: shotPath('mine-spider-windup') });
   await until(page, 's.enemies[0].y < 1040');
   await shoot(page, { path: shotPath('mine-spider-bite') });
-  await until(page, 's.hero.hp < 1000');
-  expect((await state(page)).hero.hp).toBe(930);
+  await untilRec(page, 'r.hp');
+  expect((await rec(page)).hp).toBe(930);
   await until(page, "s.hero.state === 'Idle'");
   // 倒下
   await game(page, 'hitEnemies(1)');
