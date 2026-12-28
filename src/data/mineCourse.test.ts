@@ -129,6 +129,8 @@ describe.each(maps.map((map, i) => [i + 1, map] as const))('礦山第 %i 張', (
         const { x, top } = moverAt(m, t);
         expect(top === s.y && x < s.x2 && x + m.w > s.x1).toBe(false);
       }
+      // 原點貼著晶刺的話，一進場就倒了
+      for (const e of map.enemies) expect(course.crystals.some((c) => overlaps(c, toWorld(hitboxes.enemies[e.kind].body, e.x, e.y!, 1)))).toBe(false);
       for (const e of map.enemies) if (on({ x: e.x, y: e.y! }) === left) expect(Math.max(s.x1 - e.x, e.x - s.x2)).toBeGreaterThan(300);
     }
     expect(cave.safe.some((s) => s.y === cave.start.y && s.x1 <= cave.start.x && cave.start.x <= s.x2)).toBe(true);

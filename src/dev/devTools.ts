@@ -13,7 +13,7 @@ import { GROUND_Y, HERO, KO, KO_SFX, MUSIC, TICK_HZ, X_SPACING, ticks, type Enem
 import type { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { shadowOf } from '../entities/slimeKing';
-import { cutinProgress, heroView, HeroState, phaseOf, type Attack, type XMoveStats } from '../entities/heroLogic';
+import { cutinProgress, heroView, HeroState, phaseOf, webHero, type Attack, type XMoveStats } from '../entities/heroLogic';
 import type { Dialogue } from '../scenes/Dialogue';
 import type { GameOver } from '../scenes/GameOver';
 import type { Pause } from '../scenes/Pause';
@@ -97,7 +97,7 @@ export interface GameState {
   /** id＝這張地圖裡的編號，對得上長條劍氣的 hits；mimic＝異空擬體、owner＝生出它的異空柱的編號；outlined＝霸體的外框有沒有顯示、flash＝整隻正在閃什麼顏色、dazed＝頭上有星星在轉；
    * shadow＝泰山壓頂的影子（locked＝已經固定），沒有是 null；
    * frame＝顯示中的格名、lift＝小跳讓圖離地多高、bodyBottom＝身體判定框的下緣 */
-  enemies: { id: number; kind: string; mimic: boolean; owner: number | null; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null; angle: number; dazed: boolean; shadow: { x: number; locked: boolean } | null }[];
+  enemies: { id: number; kind: string; mimic: boolean; webbed: boolean; owner: number | null; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null; angle: number; dazed: boolean; shadow: { x: number; locked: boolean } | null }[];
   /** 地圖上還沒被吃掉的道具 */
   items: { kind: string; x: number; y: number }[];
   /** 居民：看著左邊還是右邊、頭上有沒有「SPACE」 */
@@ -242,6 +242,8 @@ interface Tools {
   spawn(kind: EnemyKind, x: number, mimic?: boolean, y?: number): void;
   /** 拿掉場上所有的敵人 */
   clearEnemies(): void;
+  /** 主角被黏網打中 */
+  webHero(): void;
   /** 把第 i 隻敵人放到礦山的 (x, y)；原點不變 */
   placeEnemy(i: number, x: number, y: number): void;
   /** 播一段對話：畫面不用等走到那個人面前就能單獨看 */
@@ -509,6 +511,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
           id: idOf(e),
           kind: e.logic.kind,
           mimic: e.logic.mimic,
+          webbed: e.logic.webbed,
           owner: e.owner ? idOf(e.owner) : null,
           x: e.x,
           y: e.y,
@@ -617,6 +620,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
       for (const e of scene.enemies) e.destroy();
       scene.enemies = [];
     },
+    webHero: () => void webHero(hero.logic),
     placeEnemy: (i, x, y) => {
       const e = scene.enemies[i];
       const { home } = e;

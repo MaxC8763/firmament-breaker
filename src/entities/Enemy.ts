@@ -61,6 +61,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   lift = 0;
   /** 原點：放在地圖上的位置，或從異空柱冒出來的位置；送主角回安全位置之前，沒被打倒的都回到這裡 */
   home: { x: number; y: number; facing: 1 | -1 };
+  /** 身上的蛛網；沒被纏住的沒有 */
+  private web?: Phaser.GameObjects.Image;
   /** 從哪一根異空柱生出來的 */
   owner?: Enemy;
 
@@ -131,9 +133,20 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.body.reset(this.home.x, this.home.y);
   }
 
+  /** 被彈回來的黏網打中：雜兵纏住，頭目、柱子、木樁沒有變化。回傳有沒有纏住 */
+  catchWeb(): boolean {
+    const { kind } = this.logic;
+    if ('boss' in ENEMIES[kind] || isPillar(this.logic) || kind === 'dummy') return false;
+    this.logic.webbed = true;
+    const { w, h } = hitboxes.enemies[kind].hurtbox;
+    this.web ??= this.scene.add.image(this.x, this.y, 'foes', 'enemies/mine_spider/web/web_00').setDisplaySize(w * 1.1, h * 1.1);
+    return true;
+  }
+
   destroy(fromScene?: boolean) {
     for (const o of [...this.outline, ...this.stars]) o.destroy();
     this.shadow?.destroy();
+    this.web?.destroy();
     super.destroy(fromScene);
   }
 
@@ -250,6 +263,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     else this.clearTint();
     this.drawOutline();
     this.drawStars();
+    const box = this.hurtbox();
+    this.web?.setPosition((box.left + box.right) / 2, (box.top + box.bottom) / 2 - this.lift).setVisible(this.logic.hp > 0);
     const shadow = shadowOf(this.logic);
     this.shadow?.setVisible(shadow !== null).setX(this.x).setAlpha(shadow?.locked ? SHADOW.locked : SHADOW.alpha);
   }

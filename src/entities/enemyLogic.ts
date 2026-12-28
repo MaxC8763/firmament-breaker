@@ -40,6 +40,8 @@ export interface EnemyLogic extends Target {
   sense: Sense | null;
   /** 從平台上的異空柱生出來，還沒下到地面 */
   descend: boolean;
+  /** 被彈回來的黏網纏住：變慢、不再噴網，不會解除 */
+  webbed: boolean;
   /** 1＝面向右、−1＝面向左 */
   facing: 1 | -1;
   /** 目前狀態還剩幾個 tick（硬直、死亡動畫） */
@@ -110,6 +112,7 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   roam: null,
   sense: null,
   descend: false,
+  webbed: false,
   facing: -1,
   ticks: 0,
   knockVx: 0,
@@ -132,10 +135,10 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   pendingHurt: null,
 });
 
-/** 回到原點、解除警覺：換一份新的狀態，只留 HP 和打過牠的攻擊 */
+/** 回到原點、解除警覺：換一份新的狀態，只留 HP、打過牠的攻擊、身上的蛛網 */
 export function resetEnemy(e: EnemyLogic, home: { x: number; facing: 1 | -1 }): void {
-  const { hp, hitBy, floor, roam } = e;
-  Object.assign(e, newEnemy(e.kind, home.x, e.deathTicks, e.attack, e.charge, e.stun), { hp, hitBy, floor, roam, y: floor, facing: home.facing, mimic: e.mimic, burst: e.burst, slam: e.slam, spit: e.spit });
+  const { hp, hitBy, floor, roam, webbed } = e;
+  Object.assign(e, newEnemy(e.kind, home.x, e.deathTicks, e.attack, e.charge, e.stun), { hp, hitBy, floor, roam, webbed, y: floor, facing: home.facing, mimic: e.mimic, burst: e.burst, slam: e.slam, spit: e.spit });
 }
 
 /** 用哪一組圖：enemies/<這個>/<動作> */

@@ -827,7 +827,7 @@ export class Stage extends Phaser.Scene {
     const heroBox = this.heroHurtbox();
     const spawns: [Enemy, number][] = [];
     const { cave } = this.map;
-    if (cave) for (const e of this.enemies) if (isSpider(e.logic)) lookAround(e.logic, e, this.hero, { solids: this.solids, platforms: this.map.platforms, crystals: this.crystals, safe: cave.safe });
+    if (cave) for (const e of this.enemies) if (isSpider(e.logic)) lookAround(e.logic, e, { y: this.hero.y, caught: this.hero.logic.web.on }, { solids: this.solids, platforms: this.map.platforms, crystals: this.crystals, safe: cave.safe });
     const shooters = this.enemies.filter((e) => {
       const reach = e.attackBox();
       // 還沒開戰的頭目站在原地
@@ -926,7 +926,7 @@ export class Stage extends Phaser.Scene {
   private touchCrystals() {
     const { hero } = this;
     if (!this.map.cave) return;
-    for (const e of this.enemies) if (e.logic.hp > 0 && !isPillar(e.logic) && !('boss' in ENEMIES[e.logic.kind]) && this.crystals.some((c) => overlaps(c, e.hurtbox()))) this.impale(e);
+    for (const e of this.enemies) if (e.logic.hp > 0 && !isPillar(e.logic) && !('boss' in ENEMIES[e.logic.kind]) && this.crystals.some((c) => overlaps(c, toWorld(hitboxes.enemies[e.logic.kind].body, e.x, e.y, 1)))) this.impale(e);
     if (hero.logic.state === HeroState.Dead) return;
     if (hero.body.blocked.down && safeAt(this.map.cave.safe, hero)) this.safe = { x: hero.x, y: hero.y };
     if (!this.crystals.some((c) => overlaps(c, this.heroHurtbox()))) return;
@@ -1695,8 +1695,9 @@ export class Stage extends Phaser.Scene {
         this.sfx('reflect');
       }
       const hit = p.attack ? this.targets().find((e) => overlaps(this.bulletBox(b), e.hurtbox())) : undefined;
-      if (hit) this.strikeEnemy(p.attack!, hit, Math.sign(p.vx), 'hero_hurt');
       const web = b.kind === 'mine_spider';
+      const caught = web && !!hit?.catchWeb();
+      if (hit && !web) this.strikeEnemy(p.attack!, hit, Math.sign(p.vx), 'hero_hurt');
       const gone = hit || result === 'wall' || result === 'cut' || (result === 'hero' && (web ? webHero(this.hero.logic) : this.hurt(p.damage, Math.sign(p.vx))));
       if (!gone) {
         sprite.setPosition(p.x, p.y);
@@ -1704,8 +1705,8 @@ export class Stage extends Phaser.Scene {
       }
       if (p.attack) p.attack.ended = true;
       sprite.destroy();
-      if (web && result === 'hero') this.sfx('slime_land');
-      if (result === 'wall' && b.kind !== 'gunner') this.splash(p, b.kind);
+      if (caught || (web && result === 'hero')) this.sfx('slime_land');
+      else if (b.kind !== 'gunner' && (result === 'wall' || (web && hit))) this.splash(p, b.kind);
       return false;
     });
   }

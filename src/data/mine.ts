@@ -103,7 +103,7 @@ export const MINE_1: MapData[] = [
       door: { x: 3680, y: 2840 },
     },
     platforms: [plat(1440, 1280, 240)],
-    enemies: [spider(1600, 1800), spider(2520, 2120), spider(1560, 2840), spider(2400, 2840)],
+    enemies: [spider(1600, 1800), spider(2400, 2120), spider(1560, 2840), spider(2400, 2840)],
     items: [
       { kind: 'hp', x: 1360, y: 2440 },
       { kind: 'mp', x: 2540, y: 1480 },

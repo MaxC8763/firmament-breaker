@@ -9,7 +9,7 @@ import hitboxes from '../data/hitboxes.json';
 import { STAGES, type MapData, type Platform } from '../data/maps';
 import type { SafeSpot } from '../data/mine';
 import { ENEMIES, GRAVITY, TICK_HZ, ticks } from '../data/tuning';
-import { contact, EnemyState, hurtEnemy, newEnemy, tickEnemy } from './enemyLogic';
+import { contact, EnemyState, hurtEnemy, newEnemy, resetEnemy, tickEnemy } from './enemyLogic';
 import { lookAround, webBall } from './spiderLogic';
 
 const SPIDER = ENEMIES.mine_spider;
@@ -45,10 +45,10 @@ class Foe {
   get body() {
     return toWorld(body, this.x, this.y, 1);
   }
-  run(n: number, hero: { x: number; y: number }) {
+  run(n: number, hero: { x: number; y: number; caught?: boolean }) {
     for (let i = 0; i < n; i++) {
       Object.assign(this.logic, { x: this.x, y: this.y });
-      lookAround(this.logic, this, hero, this.at);
+      lookAround(this.logic, this, { y: hero.y, caught: !!hero.caught }, this.at);
       const was = this.logic.state;
       const out = tickEnemy(this.logic, hero.x, this.attacks);
       if (this.logic.state === EnemyState.Attack && was !== EnemyState.Attack) this.log.push(this.logic.move!.i ? '網' : '咬');
@@ -143,6 +143,48 @@ describe('礦坑蜘蛛', () => {
     }
   });
 
+  test('主角被纏住：在 500 px 不噴網，用 260 px/s 趕過來咬', () => {
+    const f = new Foe(1000, 1000, GROUND).run(30, { x: 1500, y: 1000, caught: true });
+    expect(f.x - 1000).toBeCloseTo(SPIDER.rushSpeed / 2, 0);
+    f.run(60, { x: 1500, y: 1000, caught: true });
+    expect(f.log).toEqual(['咬']);
+  });
+
+  test('蜘蛛自己被纏住：不再噴網，走路與跳咬剩 60%，但還是會咬', () => {
+    const f = new Foe(1000, 1000, GROUND);
+    f.logic.webbed = true;
+    f.run(60, { x: 1690, y: 1000 });
+    expect(f.x - 1000).toBeCloseTo(SPIDER.speed * 0.6, 0);
+    expect(f.log).toEqual([]);
+    const g = new Foe(1000, 1000, GROUND);
+    g.logic.webbed = true;
+    let top = g.y;
+    for (let i = 0; i < 80; i++) top = Math.min(top, g.run(1, { x: 1200, y: 1000 }).y);
+    expect(g.log).toEqual(['咬']);
+    expect(g.max).toBeCloseTo(1000 + SPIDER.bite.px * 0.6, -1);
+    expect(1000 - top).toBeCloseTo(SPIDER.bite.height * 0.6, -1);
+    resetEnemy(g.logic, { x: 1000, facing: -1 });
+    expect(g.logic.webbed).toBe(true);
+  });
+
+  test('主角被纏住才會自己跳下平台：只往下，不跳進晶刺，不下到比主角低的地方', () => {
+    const platforms = [{ x: 800, top: 1000, w: 480 }];
+    const floor = zoneBox([0, 1400, 3000, 1500]);
+    const at = cave({ solids: [floor], platforms });
+    const ends = (c: Cave, hero: { x: number; y: number; caught?: boolean }) => new Foe(1000, 1000, c).run(300, hero).ground;
+    expect(ends(at, { x: 1500, y: 1400 })).toBe(1000);
+    expect(ends(at, { x: 1500, y: 1400, caught: true })).toBe(1400);
+    expect(ends(at, { x: 1500, y: 800, caught: true })).toBe(1000);
+    expect(ends(at, { x: 1500, y: 1200, caught: true })).toBe(1000);
+    // 主角那一側的底下是晶刺：改從另一側下去；兩側都是就不下去
+    const right = zoneBox([1280, 1340, 1700, 1400]);
+    const left = zoneBox([400, 1340, 800, 1400]);
+    const f = new Foe(1000, 1000, { ...at, crystals: [right] });
+    for (let i = 0; i < 300; i++) expect(f.run(1, { x: 1240, y: 1400, caught: true }).touches([right])).toBe(false);
+    expect([f.ground, f.min < 800]).toEqual([1400, true]);
+    expect(ends({ ...at, crystals: [left, right] }, { x: 1240, y: 1400, caught: true })).toBe(1000);
+  });
+
   test('走到邊緣就停，咬也不會跳出去；被擊退會掉下去，之後在新的地面活動', () => {
     const at = cave({ solids: [zoneBox([0, 1400, 3000, 1500])], platforms: [{ x: 800, top: 1000, w: 480 }] });
     const f = new Foe(1000, 1000, at).run(ticks(5000), { x: 1500, y: 1000 });
@@ -166,6 +208,26 @@ describe('礦坑蜘蛛', () => {
       expect(f.touches([spikes])).toBe(false);
     }
     expect(f.x).toBeGreaterThan(1200);
+  });
+});
+
+describe('蠱毒礦山第二張', () => {
+  const map = STAGES['mine-1'].maps[1] as MapData;
+  const at: Cave = { ...caveCourse(map), safe: map.cave!.safe };
+
+  test('主角被纏住：上面的兩隻都會跳過空隙追下來，追到安全位置上，不碰晶刺', () => {
+    const chase = (f: Foe, hero: { x: number; y: number }) => {
+      for (let i = 0; i < 480; i++) expect(f.run(1, { ...hero, caught: true }).touches(at.crystals)).toBe(false);
+      expect(f.ground).toBe(hero.y);
+    };
+    const [first, second] = map.enemies.map((e) => new Foe(e.x, e.y!, at));
+    const safe = { x: 1750, y: 2440 };
+    chase(second, safe);
+    // 第一隻離那裡太遠，看不到：主角在中間那層被纏住才會一路追下來
+    chase(first, { x: 2060, y: 2120 });
+    chase(first, safe);
+    // 沒被纏住就待在原本的岩台上
+    expect(new Foe(2400, 2120, at).run(480, safe).ground).toBe(2120);
   });
 });
 

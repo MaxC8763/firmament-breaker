@@ -250,3 +250,32 @@ test('礦山：隔一段距離的蜘蛛會吐黏網，打中就纏住變慢，�
   await until(page, '!s.hero.web.on');
   await shoot(page, { path: shotPath('mine-web-torn') });
 });
+
+test('礦山：旋風刀把黏網彈回去，蜘蛛被纏住、不扣血，送回安全位置之後網還在', async ({ page }) => {
+  await ready(page, MAP_1);
+  await stand(page, 860, 1080);
+  await page.keyboard.press('1');
+  // 網快飛到面前時放旋風刀
+  await until(page, 's.bullets.length === 1 && s.bullets[0].x < 1080');
+  await page.keyboard.press('d');
+  await until(page, 's.bullets[0].reflected');
+  await until(page, 's.enemies[0].webbed');
+  expect((await state(page)).enemies[0].hp).toBe(80);
+  // 送回安全位置之後，牠身上的網還在
+  await game(page, 'placeHero(1100, 1240)');
+  await until(page, 's.returning !== null');
+  await until(page, 's.returning === null');
+  const back = (await state(page)).enemies[0];
+  expect(back.webbed).toBe(true);
+  expect(back.x).toBeGreaterThan(1450);
+  await shoot(page, { path: shotPath('mine-web-back') });
+});
+
+test('礦山：主角在下一層被纏住，上面的蜘蛛會跳過空隙追下來', async ({ page }) => {
+  await ready(page, `${MAP_1}&map=2`);
+  await stand(page, 1700, 2440);
+  await game(page, 'webHero()');
+  await until(page, 's.enemies[1].y > 2140 && s.enemies[1].x < 2000');
+  await shoot(page, { path: shotPath('mine-web-chase') });
+  await until(page, 'Math.abs(s.enemies[1].y - 2440) < 0.1');
+});

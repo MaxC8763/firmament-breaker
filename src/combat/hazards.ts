@@ -1,6 +1,6 @@
 // 礦山的機關：晶刺與安全位置、毒煙噴口。不 import phaser，時間用 tick
 import type { SafeSpot, Vent } from '../data/mine';
-import { ticks, VENT } from '../data/tuning';
+import { GRAVITY, TICK_HZ, ticks, VENT } from '../data/tuning';
 import type { Platform } from '../data/maps';
 import { overlaps, toWorld, type Box } from './hitbox';
 import { slide } from './terrain';
@@ -39,6 +39,21 @@ export function roamOn(on: Platform, x: number, body: Shape, crystals: Box[], sa
   return left <= right ? { left, right } : { left: (left + right) / 2, right: (left + right) / 2 };
 }
 
+/** 從 (x, y) 以 vx、vy（px/s）跳出去，會落在哪個高度；途中會碰到晶刺、落點不能待、兩秒還沒落地都是 null */
+export function leapSpot(x: number, y: number, vx: number, vy: number, body: Shape, cave: Parameters<typeof dropSpot>[3]): number | null {
+  for (let t = 0; t < 2 * TICK_HZ; t++) {
+    vy += GRAVITY / TICK_HZ;
+    const m = slide(toWorld(body, x, y, 1), vx / TICK_HZ, vy / TICK_HZ, cave.solids, cave.platforms);
+    x += m.dx;
+    y += m.dy;
+    if (m.up) vy = 0;
+    const box = toWorld(body, x, y, 1);
+    if (cave.crystals.some((c) => overlaps(c, box))) return null;
+    if (m.down) return cave.safe.some((s) => s.noFoes && Math.abs(s.y - y) < 1 && s.x1 < box.right && box.left < s.x2) ? null : y;
+  }
+  return null;
+}
+
 /** 從 on 的左邊（-1）或右邊（1）走下去，會落在哪個高度；旁邊是牆、途中會碰到晶刺、落點不能待都是 null */
 export function dropSpot(on: Platform, dir: 1 | -1, body: Shape, cave: { solids: Box[]; platforms: Platform[]; crystals: Box[]; safe: SafeSpot[] }): number | null {
   // 走出邊緣那一刻，身體離開平台多遠是看當時的速度：左右都多看一點
@@ -50,7 +65,7 @@ export function dropSpot(on: Platform, dir: 1 | -1, body: Shape, cave: { solids:
   if (!down) return null;
   const path = { left: box.left - margin, right: box.right + margin, top: box.top, bottom: box.bottom + dy };
   const y = on.top + dy;
-  if (cave.crystals.some((c) => overlaps(c, path)) || cave.safe.some((s) => s.noFoes && s.y === y && s.x1 < path.right && path.left < s.x2)) return null;
+  if (cave.crystals.some((c) => overlaps(c, path)) || cave.safe.some((s) => s.noFoes && Math.abs(s.y - y) < 1 && s.x1 < path.right && path.left < s.x2)) return null;
   return y;
 }
 

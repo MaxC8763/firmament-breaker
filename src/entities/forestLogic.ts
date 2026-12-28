@@ -19,6 +19,8 @@ export interface ForestMove {
   x?: number;
   to?: number;
   n?: number;
+  /** 礦坑蜘蛛跳下平台：水平速度 */
+  leap?: number;
 }
 
 export const isForest = (kind: string): kind is ForestKind => Object.hasOwn(FOREST, kind);
