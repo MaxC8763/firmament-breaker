@@ -109,6 +109,9 @@ test('走過去說話：人停下來，說完不會繼續滑、也不會跳；�
   expect((await state(page)).hero.state).toBe('Idle');
   await page.keyboard.up('ArrowRight');
   await pressOnce(page, 'Space', "s.dialogue?.name === '小悠'");
+  // 最後一句是心聲：不顯示名字，立繪照常
+  await pressOnce(page, 'Space', "s.dialogue?.name === null && s.dialogue.portrait === 'yuu_normal' && !s.dialogue.dim");
+  await shoot(page, { path: shotPath('town-thought') });
   await page.keyboard.press('Space');
   await until(page, `s.dialogue === null && s.tick > ${tick + 15}`);
   expect(await state(page)).toMatchObject({ hero: { x, y: 900, state: 'Idle' } });
@@ -122,9 +125,9 @@ test('第一次從大地圖進城：旅店老闆娘先說話，播完就記成�
   await ready(page, '?stage=map');
   await page.keyboard.press('z');
   for (const { text } of DIALOGUE.salgia) {
-    await until(page, lineIs(text));
+    await until(page, `s.dialogue?.text === ${JSON.stringify(text)}`);
     expect(await saved(page)).toBe('["forest-1","forest-2","forest-3"]');
-    if (text === DIALOGUE.salgia[1].text) await shoot(page, { path: shotPath('town-enter') });
+    if (text.includes('\n')) await shoot(page, { path: shotPath('town-enter') });
     await page.keyboard.press('z');
   }
   await until(page, 's.dialogue === null && s.tick > 5');
@@ -163,13 +166,13 @@ test('食物攤：領一份角兔燒烤，大地圖寫得出來；進戰鬥的�
   await visit(page);
   // 先不用：沒有拿
   await talk(page, 2050, GIVE.lines[0].text);
-  await pressOnce(page, 'z', 's.dialogue.picked === 0');
+  expect((await state(page)).dialogue.picked).toBe(0);
   await shoot(page, { path: shotPath('town-food') });
   await pressOnce(page, 'ArrowDown', 's.dialogue.picked === 1');
   await pressOnce(page, 'z', 's.dialogue === null');
   // 拿一份，之後大叔不再給
   await talk(page, 2050, GIVE.lines[0].text);
-  await pressOnce(page, 'z', 's.dialogue.picked === 0');
+  expect((await state(page)).dialogue.picked).toBe(0);
   await pressOnce(page, 'z', 's.dialogue === null');
   await talk(page, 2050, FULL.lines[0].text);
   await pressOnce(page, 'Escape', 's.dialogue === null');

@@ -1,26 +1,29 @@
 import { describe, expect, test } from 'vitest';
 import { DIALOGUE, OPENING, SPEAKER, type Line } from './dialogue';
+import { JUMP_NPCS, PRACTICE_NPCS, SALGIA_NPCS } from './npcs';
 
 const lines: Line[] = Object.values(DIALOGUE).flat();
 const portraits = Object.keys(import.meta.glob('../../assets/portraits/*'));
 
 describe('對話', () => {
-  test('每一段都有台詞，每一句都用引號包起來、放得進一行', () => {
+  test('每一段都有台詞；別人說的都用引號包起來，沒有引號的是小悠的心聲；每一行都放得下，最多兩行', () => {
     expect(Object.entries(DIALOGUE).map(([id, l]) => [id, l.length])).toEqual([
       ['forest1', 4],
       ['forest2', 3],
       ['king', 3],
       ['forestEnd', 4],
-      ['salgia', 7],
+      ['salgia', 16],
       ['jumpAsk', 2],
-      ['jumpPraise', 3],
+      ['jumpPraise', 4],
       ['jumpAgain', 1],
       ['berries', 1],
       ['pie', 2],
     ]);
-    for (const { text } of lines) {
-      expect(text).toMatch(/^「.+」$/);
-      expect(text.length).toBeLessThanOrEqual(36);
+    for (const { text, face } of lines) {
+      if (!face) expect(text).toMatch(/^「.+」$/s);
+      const rows = text.split('\n');
+      expect(rows.length).toBeLessThanOrEqual(2);
+      for (const row of rows) expect(row.length).toBeLessThanOrEqual(36);
     }
   });
 
@@ -41,7 +44,14 @@ describe('對話', () => {
   });
 
   test('第一次進薩爾吉亞：和旅店老闆娘輪流說', () => {
-    expect(DIALOGUE.salgia.map((l: Line) => l.who ?? l.face)).toEqual(['happy', '旅店老闆娘', 'uncomfortable', '旅店老闆娘', 'normal', '旅店老闆娘', 'talk']);
+    expect(DIALOGUE.salgia.map((l: Line) => l.who ?? l.face)).toEqual([
+      'normal', 'happy', '旅店老闆娘', 'uncomfortable', '旅店老闆娘', 'uncomfortable', '旅店老闆娘', 'uncomfortable',
+      '旅店老闆娘', 'happy', '旅店老闆娘', '旅店老闆娘', 'talk', '旅店老闆娘', '旅店老闆娘', 'talk',
+    ]);
+  });
+
+  test('別人對小悠說話用「妳」「姊姊」', () => {
+    for (const { text, who } of [...lines, ...[SALGIA_NPCS, PRACTICE_NPCS, JUMP_NPCS].flat().flatMap((n) => n.talks.flatMap((t) => t.lines))]) if (who) expect(text).not.toMatch(/[你姐]/);
   });
 });
 

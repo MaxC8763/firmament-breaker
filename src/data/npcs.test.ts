@@ -32,7 +32,7 @@ describe('薩爾吉亞的居民', () => {
     expect([0, 1, 2].map((n) => talkOf(griller, n, { food: false, jumped: false }))).toEqual([griller.talks[0], griller.talks[0], griller.talks[0]]);
     expect([0, 1].map((n) => talkOf(griller, n, { food: true, jumped: false }))).toEqual([griller.talks[1], griller.talks[1]]);
     // 「不要」放後面：Esc 等於選它
-    expect(griller.talks[0].choices).toEqual(['拿一份', '先不用']);
+    expect(griller.talks[0].choices).toEqual(['給我來一份', '先不用']);
   });
 
   test('採莓少年：第一次說來龍去脈，之後或完成過挑戰就只問要不要去；挑戰裡的他問要不要回鎮上', () => {
@@ -40,7 +40,7 @@ describe('薩爾吉亞的居民', () => {
     expect(boy.job).toBe('jump');
     expect([0, 1, 2].map((n) => talkOf(boy, n, { food: false, jumped: false }))).toEqual([boy.talks[0], boy.talks[1], boy.talks[1]]);
     expect(talkOf(boy, 0, { food: false, jumped: true })).toBe(boy.talks[1]);
-    for (const t of boy.talks) expect(t.choices).toEqual(['去看看', '下次再說']);
+    for (const t of boy.talks) expect(t.choices).toEqual(['走吧', '好累，算了']);
     const [guide] = JUMP_NPCS;
     expect(guide).toMatchObject({ name: boy.name, art: boy.art, x: 360, job: 'back', talks: [{ choices: ['回鎮上', '再試一下'] }] });
     expect(STAGES['salgia-jump'].maps[0].npcs).toBe(JUMP_NPCS);
@@ -54,10 +54,10 @@ describe('薩爾吉亞的居民', () => {
     expect(STAGES['salgia-practice'].maps[0].npcs).toBe(PRACTICE_NPCS);
   });
 
-  test('每一句都用引號包起來、放得進一行；不是居民自己說的，就是小悠說的（有表情）', () => {
+  test('每一句都放得進一行；居民自己說的都用引號包起來，其他是小悠說的或心聲（有表情）', () => {
     for (const { name, talks } of SALGIA_NPCS)
       for (const { text, who, face } of talks.flatMap((t) => t.lines)) {
-        expect(text).toMatch(/^「.+」$/);
+        if (!face) expect(text).toMatch(/^「.+」$/);
         expect(text.length).toBeLessThanOrEqual(36);
         expect([who, !!face]).toEqual(face ? [undefined, true] : [name, false]);
       }

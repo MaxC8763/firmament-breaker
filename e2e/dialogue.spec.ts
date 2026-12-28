@@ -154,7 +154,7 @@ test('史萊姆王開戰前的對話：死亡重來不重播', async ({ page }) 
 
 const TALK = {
   lines: [
-    { text: '「姊姊，你跳得高不高？」', who: '採莓少年' },
+    { text: '「姊姊，妳跳得高不高？」', who: '採莓少年' },
     { text: '「看心情。」', face: 'serious' },
     { text: '「那個草台好高喔！」', who: '採莓少年' },
   ],
