@@ -104,6 +104,8 @@ export interface GameState {
   exitHints: boolean[];
   /** 站在終點的野莓前面，看得到「SPACE」 */
   goalHint: boolean;
+  /** 進跳躍挑戰的開場鏡頭播到第幾個 tick；沒在播是 null */
+  tour: number | null;
   /** 跳躍挑戰的示範演到第幾個 tick、這一段哪幾個鍵帽亮著；沒在示範是 null */
   demo: { t: number; lit: boolean[] } | null;
   /** 換圖的淡出、淡入還在進行 */
@@ -510,6 +512,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         npcs: scene.npcs.map((n) => ({ name: n.who.name, x: n.x, facing: n.flipX ? -1 : 1, hint: n.hint.visible })),
         exitHints: scene.exitHints.map((o) => o.visible),
         goalHint: !!scene.goalHint?.visible,
+        tour: scene.tour && scene.tour.t,
         demo: scene.demo && { t: scene.demo.t, lit: litCaps(scene.demo.t - 1) },
         fading: scene.cameras.main.fadeEffect.isRunning,
         food: scene.registry.get(FOOD_KEY) ?? [],
