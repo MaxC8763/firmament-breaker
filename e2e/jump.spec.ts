@@ -130,7 +130,7 @@ test('完成過挑戰，再進去一樣先看路線；按 Esc 跳過鏡頭，對
   await askBoy(page, boy.talks[1].lines[0].text, 0);
   await until(page, 's.tour > 60');
   await skipTour(page);
-  expect(await state(page)).toMatchObject({ dialogue: { text: DIALOGUE.jumpAgain[0].text, choices: ['開始', '再看一次示範'] }, camera: { view: { left: 0 } } });
+  expect(await state(page)).toMatchObject({ dialogue: { text: DIALOGUE.jumpAgain[0].text, choices: ['開始', '再看一次示範'], portrait: null }, camera: { view: { left: 0 } } });
 });
 
 test('從鎮上進挑戰、摘野莓、回鎮上拿派：記進存檔，可以再去一次', async ({ page }) => {

@@ -7,7 +7,7 @@ export type Face = 'normal' | 'talk' | 'happy' | 'serious' | 'uncomfortable';
 export interface Line {
   /** 用「」包起來的是有人說的，沒有的是旁白 */
   text: string;
-  /** 小悠的表情。沒給的時候：別人說話就沿用上一次的，不然不放立繪 */
+  /** 小悠的表情。沒給的時候：別人說話就沿用這一段上一次的，不然不放立繪 */
   face?: Face;
   /** 說話的人；沒給就是小悠 */
   who?: string;

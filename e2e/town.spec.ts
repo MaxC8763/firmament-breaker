@@ -84,7 +84,7 @@ test('七位居民：走近才出現「SPACE」，按 SPACE 對話，兩個人�
     await shoot(page, { path: shotPath(`town-npc-${i}`) });
     await pressOnce(page, 'Space', lineIs(talks[0].lines[0].text));
     const s = await state(page);
-    expect(s.dialogue).toMatchObject({ name, dim: true });
+    expect(s.dialogue).toMatchObject({ name, portrait: null });
     expect([s.hero.facing, s.npcs[i].facing, s.npcs[i].hint]).toEqual([1, -1, false]);
     await pressOnce(page, 'Escape', 's.dialogue === null');
     // 從另一邊說話：都轉過來。食物攤沒拿就還是同一段

@@ -21,7 +21,7 @@ async function enter(page: Page, stage: string, done: string[] = []) {
 /** 一句一句看完：文字與表情照資料的順序。each＝每一句做的事 */
 async function read(page: Page, id: keyof typeof DIALOGUE, each = async (_face: string) => {}, key = 'z') {
   for (const { text, face } of DIALOGUE[id]) {
-    await until(page, `s.dialogue?.text === '${text}' && s.dialogue.face === '${face}'`);
+    await until(page, `s.dialogue?.text === '${text}' && s.dialogue.face === '${face}' && s.dialogue.portrait === 'yuu_${face}' && !s.dialogue.dim`);
     await each(face);
     await page.keyboard.press(key);
   }
@@ -162,14 +162,18 @@ const TALK = {
 };
 const say = (page: Page) => game(page, `say(${JSON.stringify(TALK)})`);
 
-test('別人說話：名字是他的、小悠的立繪沿用上一次的表情並調暗；輪到小悠恢復亮度', async ({ page }) => {
+test('別人開頭：小悠說話才出現立繪；之後別人說話，立繪留著、沿用上一次的表情並調暗；下一段重新算', async ({ page }) => {
   await ready(page, '?stage=salgia');
   await say(page);
-  await until(page, "s.dialogue?.name === '採莓少年' && s.dialogue.dim");
-  await shoot(page, { path: shotPath('dialogue-other') });
-  await pressOnce(page, 'z', "s.dialogue.name === '小悠' && !s.dialogue.dim && s.dialogue.choices === null");
+  await until(page, "s.dialogue?.name === '採莓少年' && s.dialogue.portrait === null");
+  await shoot(page, { path: shotPath('dialogue-first') });
+  await pressOnce(page, 'z', "s.dialogue.name === '小悠' && s.dialogue.portrait === 'yuu_serious' && !s.dialogue.dim && s.dialogue.choices === null");
   await shoot(page, { path: shotPath('dialogue-yuu') });
-  await pressOnce(page, 'z', "s.dialogue.name === '採莓少年' && s.dialogue.dim");
+  await pressOnce(page, 'z', "s.dialogue.name === '採莓少年' && s.dialogue.portrait === 'yuu_serious' && s.dialogue.dim");
+  await shoot(page, { path: shotPath('dialogue-other') });
+  await pressOnce(page, 'Escape', 's.dialogue === null');
+  await say(page);
+  await until(page, "s.dialogue?.name === '採莓少年' && s.dialogue.portrait === null");
 });
 
 test('最後一句出現選項：↑↓ 移動、Z 確認，按鍵不會漏進關卡；還沒問到時 ↑↓ 沒有作用', async ({ page }) => {

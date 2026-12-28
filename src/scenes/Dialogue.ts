@@ -6,8 +6,8 @@ const KEY = Phaser.Input.Keyboard.KeyCodes;
 /** 對話框的範圍；立繪左上角的位置，圖剛好畫到對話框裡面一點，下面不會露出來 */
 const BOX = { x: 100, y: 800, w: 1720, h: 240, radius: 24 };
 const PORTRAIT = { x: 58, y: 40 };
-/** 別人說話時小悠的立繪乘上這個顏色 */
-const DIM = 0x6a6a7c;
+/** 別人說話時小悠的立繪乘上這個顏色：剩四分之一的亮度 */
+const DIM = 0x3c3c4a;
 /** 選項的小框：在對話框右上方；row＝一行的高 */
 const CHOICE = { x: 1360, y: 620, w: 460, h: 160, row: 60 };
 const FILL = 0x1c1633;
@@ -23,6 +23,8 @@ export class Dialogue extends Phaser.Scene {
   /** 游標在第幾個選項；還沒問到、沒有選項是 null */
   picked: number | null;
   private rest: Line[];
+  /** 這一段小悠出現過了沒 */
+  private met: boolean;
   private choices: Talk['choices'];
   private done: DialogueData['done'];
   private portrait: Phaser.GameObjects.Image;
@@ -39,6 +41,7 @@ export class Dialogue extends Phaser.Scene {
     [this.line, ...this.rest] = lines;
     this.choices = choices;
     this.picked = null;
+    this.met = false;
     this.done = done;
   }
 
@@ -67,20 +70,22 @@ export class Dialogue extends Phaser.Scene {
     this.close(this.picked ?? 0);
   }
 
-  /** 旁白不顯示名字也不放立繪；別人說話時，小悠的立繪留著、調暗 */
+  /** 旁白不顯示名字也不放立繪；別人說話時，小悠出現過才放立繪、調暗 */
   private show(line: Line) {
     this.line = line;
     this.speaker.setText(line.who ?? SPEAKER).setVisible(line.text.startsWith('「'));
-    this.portrait.setVisible(!!(line.face || line.who)).setTint(line.who ? DIM : 0xffffff);
+    this.met ||= !!line.face;
+    this.portrait.setVisible(!!line.face || (!!line.who && this.met)).setTint(line.who ? DIM : 0xffffff);
     if (line.face) this.portrait.setTexture(`yuu_${line.face}`);
     this.words.setText(line.text);
     if (this.choices && !this.rest.length) this.ask(this.choices);
   }
 
-  /** 給瀏覽器測試看的：這一句、畫面上的名字、立繪暗不暗、選項與選到第幾項 */
+  /** 給瀏覽器測試看的：這一句、畫面上的名字、立繪用哪一張（沒放是 null）與暗不暗、選項與選到第幾項 */
   view() {
     const name = this.speaker.visible ? this.speaker.text : null;
-    return { ...this.line, name, dim: this.portrait.visible && this.portrait.tintTopLeft === DIM, choices: this.picked === null ? null : this.choices!, picked: this.picked };
+    const portrait = this.portrait.visible ? this.portrait.texture.key : null;
+    return { ...this.line, name, portrait, dim: portrait !== null && this.portrait.tintTopLeft === DIM, choices: this.picked === null ? null : this.choices!, picked: this.picked };
   }
 
   private panel({ x, y, w, h }: { x: number; y: number; w: number; h: number }) {
