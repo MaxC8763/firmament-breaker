@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { addMp, hitSoundDue, multiHit, newAttack, strike, type AttackInstance, type HitResult } from '../combat/attack';
 import { BEAM, BEAM_EMITTER, BEAM_LIFE, BEAM_PRE, BEAM_SCALE, beamBox as beamBoxAt, beamTexture, keyAt, type BeamKey } from '../combat/beam';
 import { dashSpan, resolveDash, type Span } from '../combat/dash';
-import { blackout, RETURN_END, RETURN_MOVE, safeAt } from '../combat/hazards';
+import { blackout, RETURN_END, RETURN_MOVE, safeAt, ventBox, ventPhase } from '../combat/hazards';
 import { koAt, koSfx, koShake } from '../combat/ko';
 import { koLines } from './koLines';
 import { MOVE_HIT } from '../combat/moves';
@@ -19,7 +19,7 @@ import { DEMO, DEMO_ROWS, demoFrame, litCaps, rowAt, TOUR_END, tourAt } from '..
 import { FOOD_KEY, take, type Food } from '../data/food';
 import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, startOf, widthOf, type Entry, type MapData, type Platform, type StageData } from '../data/maps';
 import { talkOf } from '../data/npcs';
-import { CAMERA, CAVE_FOLLOW_Y, DASH, ENEMIES, FOREST, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, ticks, type EnemyKind, type ForestKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
+import { CAMERA, CAVE_FOLLOW_Y, DASH, ENEMIES, FOREST, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, VENT, WALL_SHAKE, WAVE, ticks, type EnemyKind, type ForestKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { Enemy } from '../entities/Enemy';
 import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/enemyLogic';
@@ -32,7 +32,7 @@ import { direction, noButtons, snapFrame, TICK_MS, type Button, type InputFrame 
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
-import { drawCave } from './caveView';
+import { drawCave, drawVents } from './caveView';
 import { keyHint, lightCaps } from './keyHint';
 import { FADE_MS, fadeOut } from './Title';
 
@@ -302,6 +302,10 @@ export class Stage extends Phaser.Scene {
   private crystals: Box[];
   /** 最後走過的安全位置 */
   safe: { x: number; y: number };
+  /** 礦山的機關走到第幾個 tick：必殺技靜止、關卡停住時不走 */
+  caveT: number;
+  /** 噴口與毒煙；礦山才有 */
+  private vents: Phaser.GameObjects.Graphics | null;
   /** 正在送回安全位置：經過幾個 tick、蓋住畫面的黑幕 */
   returning: { t: number; black: Phaser.GameObjects.Rectangle } | null;
   /** 礦山裡，主角腳下的單向平台；踩著岩石或在空中是 null */
@@ -377,6 +381,7 @@ export class Stage extends Phaser.Scene {
     this.crystals = cave ? cave.crystals.map(zoneBox) : [];
     this.safe = { ...startOf(this.map) };
     this.returning = null;
+    this.caveT = 0;
     this.fight = null;
     this.ko = null;
     this.finisher = null;
@@ -393,6 +398,8 @@ export class Stage extends Phaser.Scene {
     // 物理不自己跟著幀跑：每個邏輯 tick 跑一步，邏輯讀到的永遠是上一步的結果（場景重來會重新連上，所以每次都關）
     this.physics.disableUpdate();
 
+    // 毒煙畫在角色前面：人在煙裡看得出來
+    this.vents = map.cave ? this.add.graphics().setDepth(5) : null;
     const { manifest } = this;
     // 第一關起點的路牌上方：開頭用得到的三個操作，畫在角色後面，跟著地圖捲動。技能等有 MP 才放得出來，留給操作說明
     this.startHints =
@@ -768,6 +775,7 @@ export class Stage extends Phaser.Scene {
       if (this.frozen && !b.p.attack) b.sprite.anims.pause();
       else b.sprite.anims.resume();
     }
+    if (this.vents) drawVents(this.vents, this.map.cave!.vents, this.caveT);
     this.drawHud();
     this.updateCutin();
     const open = this.isDoorOpen();
@@ -839,6 +847,7 @@ export class Stage extends Phaser.Scene {
     this.tickSword();
     this.moveBullets();
     this.contactDamage();
+    this.ventHits();
     this.swingHits();
     this.pickItems();
     this.playHitSounds();
@@ -879,6 +888,17 @@ export class Stage extends Phaser.Scene {
     this.touchCrystals();
     if (hero.logic.wantsRestart) this.gameOver();
     if (!this.ko && this.bossBeaten()) this.startKo();
+  }
+
+  /** 毒煙：噴的時候碰到就受傷，往噴口外面推。敵人沒事 */
+  private ventHits() {
+    if (!this.map.cave) return;
+    if (!this.frozen) this.caveT++;
+    const { hero } = this;
+    this.map.cave.vents.forEach((v, i) => {
+      if (ventPhase(this.caveT, i).phase !== 'blow' || !overlaps(ventBox(v), this.heroHurtbox())) return;
+      this.hurt(VENT.damage, v.dir === 'up' ? Math.sign(hero.x - v.x) || -hero.logic.facing : v.dir === 'left' ? -1 : 1);
+    });
   }
 
   /** 記住走過的安全位置；碰到晶刺就扣血、送回去 */

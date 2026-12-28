@@ -179,6 +179,8 @@ export interface GameState {
   /** 最後走過的安全位置（平地是入口）；returning＝正在送回去，經過幾個 tick */
   safe: { x: number; y: number };
   returning: number | null;
+  /** 礦山的機關走到第幾個 tick */
+  caveT: number;
   /** 頭目戰：狀態、血條上的名字（沒有血條是空字串）、目前左右能走到哪 */
   fight: { state: string; name: string } | null;
   /** 打倒頭目的演出：過了幾個 tick（1/60 秒）、還有幾個淡出中的招式；沒有在演是 null */
@@ -228,6 +230,8 @@ interface Tools {
   placeBoss(x: number): void;
   /** 直接進這一關第 map 張地圖（0 起算）的入口，HP／MP 沒給就照目前的 */
   enter(map: number, hp?: number, mp?: number): void;
+  /** 礦山的機關直接跳到第 t 個 tick */
+  setCaveT(t: number): void;
   /** 把主角放到 (x, y)（腳底；y 沒給就是地面） */
   placeHero(x: number, y?: number): void;
   /** 在 x 放一隻敵人：每種怪物不用等地圖排好就能單獨測；mimic＝異空擬體 */
@@ -569,6 +573,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         contactHits: scene.contactHits,
         frozen: scene.frozen,
         safe: scene.safe,
+        caveT: scene.caveT,
         returning: scene.returning?.t ?? null,
         fight: scene.fight && { state: scene.fight.state, name: scene.bossName.text },
         ko: scene.ko && { t: scene.ko.t, shots: scene.ko.shots.length },
@@ -595,6 +600,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     },
     placeBoss: (x) => scene.fight!.boss.body.reset(x, GROUND_Y),
     enter: (map, hp = hero.logic.hp, mp = hero.logic.mp) => void scene.scene.restart({ ...scene.entry, map, hp, mp }),
+    setCaveT: (t) => void (scene.caveT = t),
     placeHero: (x, y = GROUND_Y) => hero.body.reset(x, y),
     spawn: (kind, x, mimic) => void scene.addEnemy(kind, x, mimic),
     say: (talk) => scene.say(talk),

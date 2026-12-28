@@ -113,3 +113,27 @@ test('礦山：掉到晶刺上扣 100、回到最後走過的安全位置；HP �
   await until(page, 's.gameOver !== null');
   expect((await state(page)).hero.hp).toBe(0);
 });
+
+test('礦山：毒煙預告時不傷人，噴的時候碰到扣 60；必殺技的靜止中停在原本的進度', async ({ page }) => {
+  await ready(page, MAP_1);
+  await game(page, 'setCaveT(130)');
+  await stand(page, 4020, 2640);
+  await shoot(page, { path: shotPath('mine-vent-rest') });
+  await game(page, 'setCaveT(0)');
+  await until(page, 's.caveT > 20');
+  await shoot(page, { path: shotPath('mine-vent-warn') });
+  await until(page, 's.caveT >= 34');
+  expect((await state(page)).hero.hp).toBe(1000);
+  await until(page, 's.hero.hp === 940');
+  await until(page, 's.caveT > 60');
+  await shoot(page, { path: shotPath('mine-vent-blow') });
+  await until(page, "s.hero.state === 'Idle'");
+  // A 施放中：敵人與機關一起停住
+  await page.keyboard.press('1');
+  await page.keyboard.press('a');
+  await watch(page, 'if (s.frozen) { r.from ??= s.caveT; r.to = s.caveT; r.n = (r.n ?? 0) + 1; } else if (r.n) r.after = s.caveT;');
+  await untilRec(page, 'r.after > r.to + 5');
+  const r = await rec(page);
+  expect(r.n).toBeGreaterThan(5);
+  expect(r.to).toBe(r.from);
+});

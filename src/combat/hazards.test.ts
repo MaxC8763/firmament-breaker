@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { HERO, ticks } from '../data/tuning';
+import { HERO, ticks, VENT } from '../data/tuning';
 import { HeroState, hurtHero, newHero, spikeHero, standAgain } from '../entities/heroLogic';
-import { blackout, RETURN_END, RETURN_MOVE, safeAt } from './hazards';
+import { blackout, RETURN_END, RETURN_MOVE, safeAt, ventBox, ventPhase } from './hazards';
 
 const SPOTS = [
   { x1: 100, x2: 900, y: 1080 },
@@ -48,5 +48,36 @@ describe('碰到晶刺', () => {
     Object.assign(h, { facing: -1, slideV: 300, vy: 900, airDashUsed: true, buffer: [{ button: 'jump', tick: 499 }] });
     standAgain(h);
     expect(h).toMatchObject({ hp: 940, mp: 150, tick: 500, facing: -1, state: HeroState.Idle, attack: null, slideV: 0, vy: 0, airDashUsed: false, buffer: [], invulnTicks: ticks(HERO.invulnMs) });
+  });
+});
+
+describe('毒煙噴口', () => {
+  const at = (ms: number, i = 0) => ventPhase(ticks(ms), i);
+
+  test('4 秒一輪：冒泡 600 ms、噴 1500 ms、停 1900 ms，一直重複', () => {
+    for (const lap of [0, 4000, 40_000]) {
+      expect([0, 583, 600, 2083, 2100, 3983].map((ms) => at(lap + ms).phase)).toEqual(['warn', 'warn', 'blow', 'blow', 'rest', 'rest']);
+    }
+    expect([at(300).progress, at(1350).progress, at(3050).progress]).toEqual([0.5, 0.5, 0.5]);
+  });
+
+  test('同一張圖的噴口互相錯開 1 秒', () => {
+    expect([0, 1, 2, 3].map((i) => at(1000, i).phase)).toEqual(['blow', 'warn', 'rest', 'blow']);
+  });
+
+  test('從岩面往外長 300、寬 160', () => {
+    expect(ventBox({ x: 1000, y: 800, dir: 'up' })).toEqual({ left: 920, right: 1080, top: 500, bottom: 800 });
+    expect(ventBox({ x: 1000, y: 800, dir: 'right' })).toEqual({ left: 1000, right: 1300, top: 720, bottom: 880 });
+    expect(ventBox({ x: 1000, y: 800, dir: 'left' })).toEqual({ left: 700, right: 1000, top: 720, bottom: 880 });
+  });
+
+  test('走過去扣 60；裂空刃穿過去不扣血', () => {
+    const h = newHero({});
+    expect(hurtHero(h, VENT.damage, 1)).toBe(true);
+    expect(h.hp).toBe(940);
+    const dash = newHero({ 'hero/c_dash': { canvas: [1, 1], fps: 60, loop: false, frames: [{ file: 'a', hold: 60, phase: 'active' }] } as never });
+    dash.attack = { move: 'c_dash', t: 5 } as typeof dash.attack;
+    expect(hurtHero(dash, VENT.damage, 1)).toBe(false);
+    expect(dash.hp).toBe(1000);
   });
 });

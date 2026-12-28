@@ -1,9 +1,12 @@
 import Phaser from 'phaser';
+import { ventPhase } from '../combat/hazards';
 import type { Box } from '../combat/hitbox';
 import { PLATFORM_THICKNESS, type MapData } from '../data/maps';
+import type { Vent } from '../data/mine';
+import { VENT } from '../data/tuning';
 
 /** 洞穴的配色：後面的岩壁、岩石、踩得到的岩面、天花板的邊、木板 */
-const COLOR = { back: 0x5a534a, backDark: 0x4b453e, rock: 0x3a3430, floor: 0x8d8272, edge: 0x26211e, wood: 0xb07a42, woodDark: 0x6e4826, crystal: 0xb04be0, shine: 0xf0c8ff };
+const COLOR = { back: 0x5a534a, backDark: 0x4b453e, rock: 0x3a3430, floor: 0x8d8272, edge: 0x26211e, wood: 0xb07a42, woodDark: 0x6e4826, crystal: 0xb04be0, shine: 0xf0c8ff, crack: 0x14100e, smoke: 0xa8d84a, smokeDark: 0x5f8a2a };
 
 /** 晶刺長在哪一面：靠著岩石的那一邊；先看地板，再看天花板與牆 */
 export function crystalSide({ left, top, right, bottom }: Box, solids: Box[]): 'floor' | 'ceiling' | 'left' | 'right' {
@@ -34,6 +37,36 @@ function drawCrystals(g: Phaser.GameObjects.Graphics, box: Box, solids: Box[]) {
     spike(a, a + w / 2, a + w, COLOR.crystal);
     spike(a + w * 0.15, a + w / 2, a + w * 0.45, COLOR.shine);
   }
+}
+
+/** 毒煙一團一團往外飄：幾團 */
+const PUFFS = 12;
+
+/** 噴口與毒煙：t＝機關走到第幾個 tick，每次整個重畫 */
+export function drawVents(g: Phaser.GameObjects.Graphics, vents: Vent[], t: number) {
+  g.clear();
+  vents.forEach(({ x, y, dir }, i) => {
+    const { phase, progress } = ventPhase(t, i);
+    // out＝離岩面多遠、side＝離中線多遠
+    const at = (out: number, side: number): [number, number] => (dir === 'up' ? [x + side, y - out] : [x + (dir === 'left' ? -out : out), y + side]);
+    const [cw, ch] = dir === 'up' ? [30, 18] : [18, 30];
+    g.fillStyle(COLOR.crack);
+    for (const s of [-44, -14, 16, 46]) g.fillEllipse(...at(-4, s), cw, ch);
+    if (phase === 'warn')
+      for (let k = 0; k < 5; k++) {
+        const u = (progress * 3 + k / 5) % 1;
+        g.fillStyle(COLOR.smoke, 0.9 * (1 - u)).fillCircle(...at(u * 50, (k - 2) * 26), 6 + 10 * u);
+      }
+    if (phase !== 'blow') return;
+    // 頭尾淡入淡出；傷人的範圍從頭到尾一樣大
+    const alpha = Math.min(1, progress * 12, (1 - progress) * 12);
+    for (let k = 0; k < PUFFS; k++) {
+      const u = (t / 40 + k / PUFFS) % 1;
+      const r = 34 + 38 * u;
+      const [cx, cy] = at(10 + u * (VENT.length - 60), Math.sin(k * 2.4 + t / 9) * (VENT.width / 2 - r));
+      g.fillStyle(k % 2 ? COLOR.smoke : COLOR.smokeDark, alpha * (0.75 - 0.35 * u)).fillCircle(cx, cy, r);
+    }
+  });
 }
 
 /** 礦山的背景、岩石與單向平台：畫在所有角色後面 */
