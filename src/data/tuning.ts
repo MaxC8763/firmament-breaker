@@ -110,6 +110,8 @@ export const X_SPACING = {
 export const DASH = {
   cost: 10,
   distance: 720,
+  /** 突刺大約多久：估計巨蛛這段時間走到哪 */
+  ms: 500,
   /** 終點壓到敵人時，移到它後方（或前方）再多留的空間 */
   gap: 8,
   damage: 40,
@@ -434,10 +436,12 @@ export const ENEMIES = {
    */
   abyss_spider: {
     boss: '深淵巨蛛', nature: 'creature' as BossNature, hp: 2800, armorHits: 28, breakMs: 5000, breakStaggerMs: 5000,
-    speed: 220, turnMs: 500, margin: 330, gapMs: 500, riseMs: 800, deathMs: 700,
+    speed: 220, turnMs: 500, margin: 480, gapMs: 500, riseMs: 800, deathMs: 700,
+    // 進場：從畫面外慢慢走到主角前方 to px
+    enter: { to: 650, speed: 240, sfx: 'giant_slime_body_slam' as FoeSfx },
     bite: { minRange: 250, range: 650, everyMs: 2500, windupMs: 600, lockMs: 400, lungeMs: 200, holdMs: 600, damage: 120, sfx: 'large_monster_dash' as FoeSfx },
     stomp: { minRange: 30, range: 500, everyMs: 6000, windupMs: 900, downMs: 200, holdMs: 800, damage: 250, area: { x: 10, y: -200, w: 440, h: 200 }, sfx: 'large_monster_impact' as FoeSfx },
-    rain: { everyMs: 20_000, walkSpeed: 420, climbMs: 1200, lift: 1220, climbSfx: 'large_monster_dash' as FoeSfx, beats: 5, beatMs: 700, beatSfx: 'giant_slime_body_slam' as FoeSfx, warnMs: 600, dropFrom: 1000, dropSpeed: 1500, spiderDamage: 60, aimMs: 900, fallMs: 300, landMs: 1000, damage: 250 },
+    rain: { everyMs: 20_000, walkSpeed: 420, climbMs: 1200, lift: 1220, climbSfx: 'large_monster_dash' as FoeSfx, beats: 4, beatMs: 700, beatSfx: 'giant_slime_body_slam' as FoeSfx, warnMs: 600, dropFrom: 1000, dropSpeed: 1500, spiderDamage: 60, aimMs: 900, fallMs: 300, landMs: 1000, damage: 250 },
   },
   /** 練習用的木樁：打不壞，HP 每次被打都補滿；只會晃 */
   dummy: { hp: 9999, armorHits: 0, breakMs: 0, breakStaggerMs: 0, swayMs: 500, swayDeg: 7 },

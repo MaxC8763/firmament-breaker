@@ -176,7 +176,7 @@ export const MINE_1: MapData[] = [
     },
     arena: { left: 0, start: 620, music: 'hundred_legs' },
     platforms: [plat(420, 1780, 240), plat(780, 1580, 240), plat(1860, 1580, 240), plat(2220, 1780, 240)],
-    enemies: [{ kind: 'abyss_spider', x: 1900, y: 1980 }],
+    enemies: [{ kind: 'abyss_spider', x: 2520, y: 1980 }],
     items: [],
     theme: THEME,
   },

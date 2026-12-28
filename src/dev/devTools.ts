@@ -112,6 +112,8 @@ export interface GameState {
   goalHint: boolean;
   /** 進跳躍挑戰的開場鏡頭播到第幾個 tick；沒在播是 null */
   tour: number | null;
+  /** 頭目正在進場 */
+  entrance: boolean;
   /** 跳躍挑戰的示範演到第幾個 tick、這一段哪幾個鍵帽亮著；沒在示範是 null */
   demo: { t: number; lit: boolean[] } | null;
   /** 換圖的淡出、淡入還在進行 */
@@ -541,6 +543,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         exitHints: scene.exitHints.map((o) => o.visible),
         goalHint: !!scene.goalHint?.visible,
         tour: scene.tour && scene.tour.t,
+        entrance: !!scene.entrance,
         demo: scene.demo && { t: scene.demo.t, lit: litCaps(scene.demo.t - 1) },
         fading: scene.cameras.main.fadeEffect.isRunning,
         food: scene.registry.get(FOOD_KEY) ?? [],

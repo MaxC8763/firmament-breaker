@@ -3,7 +3,7 @@ import { overlaps, toWorld } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import { ENEMIES, ENEMY, GRAVITY, HERO, TICK_HZ, ticks } from '../data/tuning';
 import { kneeAt, LEGS, SHIN, standing, THIGH } from './abyssLegs';
-import { abyssHarm, abyssHurt, placeAbyss, watchArena } from './abyssLogic';
+import { abyssHarm, abyssHurt, abyssSpan, bodyPoint, headOf, placeAbyss, walkIn, watchArena } from './abyssLogic';
 import { EnemyState, hurtEnemy, newEnemy, tickEnemy } from './enemyLogic';
 
 const ABYSS = ENEMIES.abyss_spider;
@@ -109,6 +109,56 @@ describe('深淵巨蛛的腿', () => {
 });
 
 describe('深淵巨蛛', () => {
+  test('進場：慢慢走到定位才停，每一步震一下，走進來的途中碰到不受傷', () => {
+    const f = new Fight(2520, { x: 1700, y: GROUND - 300 }, -1);
+    walkIn(f.logic, 1290);
+    let n = 0;
+    while (f.a.phase === 'enter' && n < 600) {
+      f.run(1);
+      n++;
+    }
+    expect(f.x).toBeCloseTo(1290, 0);
+    expect(n / 60).toBeGreaterThan(4);
+    expect(n / 60).toBeLessThan(6);
+    expect(f.shakes).toBeGreaterThanOrEqual(6);
+    expect(f.hits).toEqual([]);
+  });
+
+  test('頭一直長在身體前端：不管出哪一招，離身體都一樣遠', () => {
+    const f = new Fight(1000, { x: 1600, y: GROUND });
+    const reach = () => {
+      const [head, chest] = [headOf(f.a.pose), bodyPoint(f.a.pose, { x: 90, y: -442 })];
+      return Math.hypot(head.x - chest.x, head.y - chest.y);
+    };
+    const usual = reach();
+    f.run(900, () => {
+      expect(reach()).toBeCloseTo(usual);
+      f.hero.x = f.phases.length > 4 ? 1300 : 1600;
+    });
+    expect(f.phases).toEqual(expect.arrayContaining(['lunge', 'slam']));
+    f.shatter().run(60, () => expect(reach()).toBeCloseTo(usual));
+  });
+
+  test('裂空刃的落點：衝到一半牠往任何一邊走、轉身，都不會走到落點上', () => {
+    for (const x of [ABYSS.margin, 1440, WIDTH - ABYSS.margin])
+      for (const facing of [1, -1] as const)
+        for (const side of [1, -1]) {
+          const f = new Fight(x, { x: x + side * 100, y: GROUND }, facing);
+          f.attacks = false;
+          f.run(1);
+          const span = abyssSpan(f.logic, f.world(abyssHurt(f.logic)), 500);
+          // 兩邊都留得下主角
+          expect(span.left).toBeGreaterThan(100);
+          expect(span.right).toBeLessThan(WIDTH - 100);
+          f.run(30, () => {
+            for (const b of f.world(abyssHurt(f.logic))) {
+              expect(b.left).toBeGreaterThan(span.left - 0.01);
+              expect(b.right).toBeLessThan(span.right + 0.01);
+            }
+          });
+        }
+  });
+
   test('沒有出招時從底下走過去不受傷，在地面砍不到', () => {
     const f = new Fight(1400);
     f.attacks = false;
@@ -265,7 +315,7 @@ describe('深淵巨蛛', () => {
     expect(f.phases).toContain('center');
   });
 
-  test('天花板落蛛：走到正中央爬上去，畫面外打不到；敲五下，每一下看主角在哪；影子之後落在正中央，砸到扣 250', () => {
+  test('天花板落蛛：走到正中央爬上去，畫面外打不到；敲四下，每一下看主角在哪；影子之後落在正中央，砸到扣 250', () => {
     const f = new Fight(700, { x: 500, y: GROUND });
     f.logic.hp = 1000;
     f.run(1);
@@ -275,9 +325,9 @@ describe('深淵巨蛛', () => {
     f.until('drum');
     expect(abyssHurt(f.logic)).toEqual([]);
     expect(f.logic.y).toBe(GROUND - ABYSS.rain.lift);
-    f.run(ticks(3400), () => (f.hero.x += 5));
-    expect(f.drops).toHaveLength(5);
-    expect(new Set(f.drops).size).toBe(5);
+    f.run(ticks(2700), () => (f.hero.x += 5));
+    expect(f.drops).toHaveLength(4);
+    expect(new Set(f.drops).size).toBe(4);
     f.until('aim');
     f.hero.x = WIDTH / 2 + 100;
     f.hits = [];

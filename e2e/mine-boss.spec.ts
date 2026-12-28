@@ -10,23 +10,59 @@ const FLOOR = 1980;
 const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
 const phase = (page: Page, name: string) => until(page, `s.enemies[0]?.abyss?.phase === '${name}'`);
 
+/** 走過開戰的地方之後，跳過巨蛛進場 */
+async function skipEntrance(page: Page) {
+  await until(page, 's.entrance');
+  await pressOnce(page, 'Escape', "s.fight.state === 'on' && !s.entrance");
+}
+
 /** 進巢穴、開戰，巨蛛在 boss、主角站在 hero。attacks＝牠會不會出招 */
 async function fight(page: Page, { boss, hero, y = FLOOR, attacks = false }: { boss: number; hero: number; y?: number; attacks?: boolean }) {
   await ready(page, '?stage=mine-1&map=4&boss=1');
   await game(page, 'enemyAttacks(false)');
   await until(page, "s.fight.state === 'waiting' && s.hero.state === 'Idle'");
   await game(page, 'placeHero(700, 1980)');
-  await until(page, "s.fight.state === 'on'");
+  await skipEntrance(page);
   await game(page, `placeBoss(${boss})`);
   await game(page, `placeHero(${hero}, ${y})`);
   if (attacks) await game(page, 'enemyAttacks(true)');
 }
 
-test('深淵巨蛛：走進去才開戰，有名字、血條和自己的音樂；鏡頭不鎖定，跟著主角', async ({ page }) => {
+test('深淵巨蛛進場：走到一個地方就停住，牠從畫面外一步一震地走進來，走到定位才有音樂、名字與血條；之後鏡頭跟著主角', async ({ page }) => {
   await ready(page, '?stage=mine-1&map=4');
   await until(page, "s.fight.state === 'waiting' && s.fight.name === '' && s.hero.x === 240 && s.hero.state === 'Idle'");
+  // 牠的腳最前面到腳底中心 480 px：開戰前整隻都在畫面外
+  await watch(page, `
+    const b = s.enemies[0], on = s.fight.state === 'on';
+    if (!s.entrance && !on) r.peek = Math.min(r.peek ?? 9999, b.x - 480 - s.camera.view.right);
+    if (s.entrance) {
+      r.from ??= s.tick;
+      if (b.abyss.phase === 'enter') {
+        r.gap ??= b.x - 480 - s.camera.view.right;
+        r.stood ??= s.hero.x;
+        r.moved = Math.max(r.moved ?? 0, Math.abs(s.hero.x - r.stood));
+        r.hud ||= s.fight.name !== '' || !!s.music.hundred_legs;
+        r.quiet = Object.keys(s.music).length === 0;
+        if (s.shaking && !r.was) r.shakes = (r.shakes ?? 0) + 1;
+        r.was = s.shaking;
+      }
+    }
+    if (on) r.to ??= s.tick;
+  `);
   await page.keyboard.press('3');
   await page.keyboard.down('ArrowRight');
+  await until(page, 's.entrance && s.enemies[0].x < 1700');
+  await shoot(page, { path: shotPath('abyss-enter') });
+  await untilRec(page, 'r.to');
+  const seen = await rec(page);
+  expect(seen.peek).toBeGreaterThan(0);
+  expect(seen.gap).toBeGreaterThan(0);
+  expect(seen.moved).toBe(0);
+  expect(seen.stood).toBeLessThan(900);
+  expect(seen.hud).toBe(false);
+  expect(seen.quiet).toBe(true);
+  expect(seen.shakes).toBeGreaterThanOrEqual(3);
+  expect((seen.to - seen.from) / 60).toBeGreaterThan(4);
   await until(page, "s.fight.state === 'on' && s.fight.name === '深淵巨蛛' && s.music.hundred_legs?.state === 'playing' && !s.music.silken_fumes");
   await until(page, 's.hero.x > 1500 && s.camera.view.left > 300');
   await page.keyboard.up('ArrowRight');
@@ -110,7 +146,7 @@ test('深淵巨蛛破甲：趴在地上不動，碰到不受傷，地面的三�
   await until(page, "s.enemies[0].abyss.phase === 'stand' && s.enemies[0].outlined");
 });
 
-test('深淵巨蛛的天花板落蛛：爬到畫面外打不到，影子之後掉下五隻，平台上方的掉在平台上；落下砸到扣 250', async ({ page }) => {
+test('深淵巨蛛的天花板落蛛：爬到畫面外打不到，影子之後掉下四隻，平台上方的掉在平台上；落下砸到扣 250', async ({ page }) => {
   await fight(page, { boss: 1440, hero: 900, y: 1580, attacks: true });
   await game(page, 'setBossHp(1400)');
   await watch(page, `
@@ -142,7 +178,7 @@ test('深淵巨蛛的天花板落蛛：爬到畫面外打不到，影子之後�
   await untilRec(page, 'r.phases.at(-1) === "stand"');
   const r = await rec(page);
   expect(r.phases.join()).toMatch(/center,climb,drum,aim,plunge,landed,stand/);
-  expect(r.most).toBe(5);
+  expect(r.most).toBe(4);
   expect(r.high).toBe(FLOOR - 1220);
   expect(r.hp).toBeLessThanOrEqual(750);
 });
@@ -169,12 +205,69 @@ test('打倒深淵巨蛛：場上的蜘蛛一起倒下，鏡頭拉近牠；演�
   await until(page, 's.complete');
 });
 
+// 從牠前面、後面、靠牆的地方；牠會走動，也會轉身
+for (const [boss, hero, key] of [[1500, 1000, 'ArrowRight'], [1500, 1150, 'ArrowRight'], [1500, 1850, 'ArrowLeft'], [500, 900, 'ArrowLeft'], [2380, 2000, 'ArrowRight']] as const)
+  test(`空中的裂空刃穿得過深淵巨蛛：牠在 ${boss}、從 ${hero} 往${key === 'ArrowRight' ? '右' : '左'}衝，停在另一邊，不會撞到牠`, async ({ page }) => {
+    await fight(page, { boss, hero: 1440 });
+    await pressOnce(page, '1', 's.hero.mp === 300');
+    // 主角先站遠一點，等牠轉過來
+    await game(page, `placeHero(${boss + Math.sign(hero - boss) * 900}, 1980)`);
+    await until(page, `s.enemies[0].facing === ${Math.sign(hero - boss)} && s.enemies[0].abyss.phase === 'stand'`);
+    await game(page, `placeBoss(${boss})`);
+    // 懸在牠身體的高度出招
+    await page.keyboard.down(key);
+    await game(page, `placeHero(${hero}, 1560)`);
+    await watch(page, "const h = s.hero, b = s.enemies[0]; if (h.move === 'c_dash') r.dashed = true; else if (r.dashed) r.end ??= { x: h.x, boss: b.x }; if (r.end) r.n = (r.n ?? 0) + 1;");
+    await page.keyboard.press('c');
+    await untilRec(page, 'r.dashed');
+    await page.keyboard.up(key);
+    await untilRec(page, 'r.end');
+    const { end } = await rec(page);
+    const dir = key === 'ArrowRight' ? 1 : -1;
+    expect(dir * (end.x - end.boss)).toBeGreaterThan(280);
+    await until(page, "s.hero.state === 'Idle'");
+    expect((await state(page)).hero.hp).toBe(1000);
+  });
+
+test('深淵巨蛛趴著時：連續技接裂空刃、再按 X，停在原地接著砍，不會穿到牠身後', async ({ page }) => {
+  await fight(page, { boss: 1500, hero: 1130 });
+  await pressOnce(page, '1', 's.hero.mp === 300');
+  await page.keyboard.down('ArrowRight');
+  await until(page, 's.hero.facing === 1');
+  await page.keyboard.up('ArrowRight');
+  await game(page, 'hitEnemies(28)');
+  await phase(page, 'down');
+  await watch(page, 'if (s.enemies[0].abyss.phase === "down") { r.x = s.hero.x; r.far = Math.max(r.far ?? 0, s.hero.x); r.dashes = s.hero.move === "c_dash" ? (r.dashes ?? 0) + (r.was ? 0 : 1) : (r.dashes ?? 0); r.was = s.hero.move === "c_dash"; } r.hp = s.hero.hp;');
+  // 在網頁裡每幀看招式按鍵：X1、X2 按 X，X3 按 C，突刺出去一小段（出招後 9 個 tick）才按 X
+  await page.evaluate(() => new Promise<void>((done) => {
+    const w = window as any;
+    const tap = (key: string, code: string, keyCode: number) => ['keydown', 'keyup'].forEach((type) => window.dispatchEvent(new KeyboardEvent(type, { key, code, keyCode } as KeyboardEventInit)));
+    let last = '';
+    let since = 0;
+    const loop = () => {
+      const { hero, enemies, tick } = w.__game.getState();
+      if (enemies[0].abyss.phase !== 'down') return done();
+      const now = hero.move ?? '';
+      if (now !== last) since = tick;
+      if (now === 'c_dash' ? tick >= since + 9 : now !== last || now === '') now === 'x3' ? tap('c', 'KeyC', 67) : tap('x', 'KeyX', 88);
+      last = now;
+      requestAnimationFrame(loop);
+    };
+    loop();
+  }));
+  const { far, dashes, hp } = await rec(page);
+  expect(dashes).toBeGreaterThanOrEqual(3);
+  // 牠的中心在 1500 附近：一直待在前半身這一側
+  expect(far).toBeLessThan((await state(page)).enemies[0].x);
+  expect(hp).toBe(1000);
+});
+
 test('被深淵巨蛛打倒：從巢穴重來，HP 全滿、MP 是進來時的值，巨蛛回到滿血、還沒開戰', async ({ page }) => {
   await ready(page, '?stage=mine-1&map=4');
   await game(page, 'enter(3, 500, 120)');
   await until(page, "s.map === 3 && s.hero.hp === 500 && s.hero.state === 'Idle'");
   await game(page, 'placeHero(700, 1980)');
-  await until(page, "s.fight.state === 'on'");
+  await skipEntrance(page);
   await game(page, 'setBossHp(1000)');
   await pressOnce(page, '1', 's.hero.mp === 300');
   // 站著不動，等牠咬

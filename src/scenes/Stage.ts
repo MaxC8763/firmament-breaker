@@ -22,7 +22,7 @@ import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, MINE_DOOR, nextEntry, 
 import { talkOf } from '../data/npcs';
 import { CAMERA, CAVE_FOLLOW_Y, DASH, bossOf, ENEMIES, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, VENT, WALL_SHAKE, WAVE, ticks, type EnemyKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
-import { watchArena } from '../entities/abyssLogic';
+import { abyssProne, abyssSpan, walkIn, watchArena } from '../entities/abyssLogic';
 import { Enemy } from '../entities/Enemy';
 import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/enemyLogic';
 import { airborne, isForest, openingCool, spitBall } from '../entities/forestLogic';
@@ -324,6 +324,8 @@ export class Stage extends Phaser.Scene {
   private heroLedge: Platform | null;
   /** 這張地圖的頭目戰：waiting＝主角還沒走進場地，頭目不行動也打不到；沒有頭目的地圖是 null */
   fight: { boss: Enemy; state: 'waiting' | 'on' | 'over' } | null;
+  /** 頭目正從畫面外走進來：主角不能動，走到定位才開戰。按 Esc 跳過 */
+  entrance: { skip: Phaser.GameObjects.Container } | null;
   bossName: Phaser.GameObjects.Text;
   /** 打倒頭目的演出：t＝過了幾個 tick（1/60 秒），shots＝淡出中的招式，wait＝慢動作中還要幾個 1/60 秒才跑下一個邏輯 tick，from＝開始時鏡頭的中心，lines＝四周的集中線；沒有在演是 null。演完才解除場地、開門 */
   ko: { t: number; wait: number; from: { x: number; y: number }; lines: Phaser.GameObjects.Graphics; shots: { setAlpha(alpha: number): unknown; destroy(): void }[] } | null;
@@ -398,6 +400,7 @@ export class Stage extends Phaser.Scene {
     this.rails = (cave?.movers ?? []).map((m) => railAt(m, 0));
     this.ledges = [...this.map.platforms, ...this.rails.map((r) => r.ledge)];
     this.fight = null;
+    this.entrance = null;
     this.ko = null;
     this.finisher = null;
     this.demo = null;
@@ -521,7 +524,8 @@ export class Stage extends Phaser.Scene {
       onKey(this, code, () => {
         if (this.talking) return inDialogue(this.scene.get('Dialogue') as Dialogue);
         if (this.complete || this.restarting) return;
-        // 開場鏡頭與示範中不能暫停，只能用 Esc 跳過
+        // 開場鏡頭、示範與頭目進場中不能暫停，只能用 Esc 跳過
+        if (this.entrance) return code === Phaser.Input.Keyboard.KeyCodes.ESC ? this.skipEntrance() : undefined;
         if (this.tour) return code === Phaser.Input.Keyboard.KeyCodes.ESC ? this.endTour(this.tour) : undefined;
         if (this.demo) return code === Phaser.Input.Keyboard.KeyCodes.ESC ? this.startCourse() : undefined;
         this.scene.launch('Pause');
@@ -773,6 +777,11 @@ export class Stage extends Phaser.Scene {
         this.tickTour(this.tour);
         continue;
       }
+      if (this.entrance) {
+        this.pressed = noButtons();
+        this.tick({ held: noButtons(), pressed: noButtons() });
+        continue;
+      }
       if (this.demo) {
         this.pressed = noButtons();
         this.tickDemo(this.demo);
@@ -809,7 +818,7 @@ export class Stage extends Phaser.Scene {
       // 平地上能站的只有地面與單向平台：腳底比地面高就是踩在平台上
       onPlatform: this.hero.body.blocked.down && (this.map.cave ? this.heroLedge !== null : this.hero.body.bottom < GROUND_Y - 1),
       dashReach: (dir) => this.dashReach(dir),
-      touching: () => this.dashFoes().some((e) => e.hurtboxes().some((b) => overlaps(this.heroHurtbox(), b))),
+      touching: () => this.dashFoes().some((e) => !abyssProne(e.logic) && e.hurtboxes().some((b) => overlaps(this.heroHurtbox(), b))),
       enemyInView: this.enemiesInView().length > 0,
       swordHome: this.sword === null,
       swordReturning: this.sword?.s.returning === true,
@@ -834,7 +843,7 @@ export class Stage extends Phaser.Scene {
     const spawns: [Enemy, number][] = [];
     const { cave } = this.map;
     if (cave) for (const e of this.enemies) if (isSpider(e.logic)) lookAround(e.logic, e, { y: this.hero.y, caught: this.hero.logic.web.on }, { solids: this.solids, platforms: this.map.platforms, crystals: this.crystals, safe: cave.safe });
-    for (const e of this.enemies) if (e.logic.abyss) watchArena(e.logic.abyss, { width: this.mapWidth, heroY: this.hero.y, alone: this.alone(e), asleep: this.waitingBoss(e) });
+    for (const e of this.enemies) if (e.logic.abyss) watchArena(e.logic.abyss, { width: this.mapWidth, heroY: this.hero.y, alone: this.alone(e), asleep: this.waitingBoss(e) && e.logic.abyss.phase !== 'enter' });
     this.tickDrops();
     const shooters = this.enemies.filter((e) => {
       const reach = e.attackBox();
@@ -1185,6 +1194,7 @@ export class Stage extends Phaser.Scene {
       }
       // 看著頭目說完話，下一個 tick 才開戰
       if (this.talk('boss')) return;
+      if (fight.boss.logic.abyss && !this.enter(fight.boss)) return;
       fight.state = 'on';
       const { logic } = fight.boss;
       if (isForest(logic.kind)) logic.cool = openingCool(logic.kind);
@@ -1198,6 +1208,42 @@ export class Stage extends Phaser.Scene {
     }
   }
 
+  /**
+   * 深淵巨蛛進場的一個 tick：音樂停下，等主角站定，牠才從畫面外一步一震地走進來。走到定位是 true。
+   * 主角停在 start 附近，牠站的地方還在畫面外
+   */
+  private enter(boss: Enemy): boolean {
+    const { hero } = this;
+    const stop = hero.x + ENEMIES.abyss_spider.enter.to;
+    if (!this.entrance) {
+      playMusic(this, undefined);
+      this.entrance = { skip: this.cornerHint('ESC', '跳過') };
+      this.pauseHint.setVisible(false);
+      return false;
+    }
+    const { phase } = boss.logic.abyss!;
+    if (phase === 'enter') return false;
+    if (boss.x <= stop + 1) {
+      this.endEntrance();
+      return true;
+    }
+    if (hero.logic.state === HeroState.Idle && hero.body.blocked.down) walkIn(boss.logic, stop);
+    return false;
+  }
+
+  private endEntrance() {
+    this.entrance?.skip.destroy();
+    this.entrance = null;
+    this.pauseHint.setVisible(true);
+  }
+
+  /** 跳過進場：牠直接站在定位，下一個 tick 開戰 */
+  private skipEntrance() {
+    const { boss } = this.fight!;
+    boss.placeAt(this.hero.x + ENEMIES.abyss_spider.enter.to, boss.y);
+    walkIn(boss.logic, boss.x);
+  }
+
   /** 頭目戰結束：開過戰的話，解除場地、鏡頭跟回主角、換回關卡的音樂 */
   private endFight() {
     const fight = this.fight!;
@@ -1207,6 +1253,7 @@ export class Stage extends Phaser.Scene {
       this.cameras.main.startFollow(this.hero, false, CAMERA.follow, this.map.cave ? CAVE_FOLLOW_Y : 0);
       playMusic(this, this.stageMusic);
     }
+    if (this.entrance) this.endEntrance();
     fight.state = 'over';
   }
 
@@ -1240,9 +1287,14 @@ export class Stage extends Phaser.Scene {
     const x = this.hero.x;
     // 礦山有上下好幾層：只看會碰到的那一層
     const { top, bottom } = this.heroHurtbox();
-    const boxes = this.dashFoes().flatMap((e) => e.hurtboxes()).filter((b) => !this.map.cave || (b.top < bottom && top < b.bottom));
-    const spans = boxes.map((b) => dashSpan(b, hitboxes.body, hitboxes.hurtbox));
-    const end = resolveDash({ x, dir, distance: DASH.distance, body: hitboxes.body }, spans, this.walls(this.heroBody()), DASH.gap);
+    const spans = this.dashFoes().flatMap((e) => {
+      const boxes = e.hurtboxes().filter((b) => !this.map.cave || (b.top < bottom && top < b.bottom));
+      return e.logic.abyss && boxes.length ? [abyssSpan(e.logic, boxes, DASH.ms)] : boxes;
+    });
+    const walls = this.walls(this.heroBody());
+    // 巨蛛還沒進場：衝到開戰的地方為止，不會衝到牠要走進來的那邊
+    if (this.fight?.state === 'waiting' && this.fight.boss.logic.abyss) walls.right = Math.min(walls.right, this.map.arena!.start + 60);
+    const end = resolveDash({ x, dir, distance: DASH.distance, body: hitboxes.body }, spans.map((s) => dashSpan(s, hitboxes.body, hitboxes.hurtbox)), walls, DASH.gap);
     return Math.abs(end - x);
   }
 

@@ -795,16 +795,15 @@ function abyssLimb(length, top, bottom, tip) {
   return group([shape(d)], OUTLINE, ABYSS_COL.leg) + group([circle([0, 0], top + 4)], OUTLINE, ABYSS_COL.joint) + (tip ? '' : group([circle([0, length], bottom + 5)], OUTLINE, ABYSS_COL.joint));
 }
 const abyssBody = () =>
-  group([ellipse([-90, -10], 195, 140), ellipse([95, 20], 100, 86)], OUTLINE, ABYSS_COL.body) +
-  `<ellipse cx="-90" cy="62" rx="150" ry="52" fill="${ABYSS_COL.shade}"/>` +
-  [[-190, -30], [-110, -62], [-30, -40]].map(([x, y]) => `<path d="M ${x - 26},${y + 34} L ${x},${y - 34} L ${x + 26},${y + 34} L ${x},${y + 10} Z" fill="${ABYSS_COL.mark}"/>`).join('');
+  group([ellipse([-120, -12], 168, 140), ellipse([90, 28], 125, 92)], OUTLINE, ABYSS_COL.body) +
+  `<ellipse cx="-120" cy="62" rx="128" ry="52" fill="${ABYSS_COL.shade}"/>` +
+  [[-210, -30], [-135, -62], [-60, -40]].map(([x, y]) => `<path d="M ${x - 26},${y + 34} L ${x},${y - 34} L ${x + 26},${y + 34} L ${x},${y + 10} Z" fill="${ABYSS_COL.mark}"/>`).join('');
 /** [名字, 畫布, 定位點, 圖] */
 const ABYSS_PARTS = [
   ['idle', [272, 256], [136, 120], abyssHead(6, true)],
   ['bite', [272, 256], [136, 120], abyssHead(38, true)],
   ['dizzy', [272, 256], [136, 120], abyssHead(18, false)],
   ['body', [608, 320], [304, 160], abyssBody()],
-  ['neck', [128, 272], [64, 64], abyssLimb(140, 50, 40)],
   ['thigh', [96, 368], [48, 34], abyssLimb(300, 24, 19)],
   ['shin', [96, 624], [48, 34], abyssLimb(560, 18, 13, true)],
   ['claw', [128, 624], [64, 34], abyssLimb(560, 24, 30, true)],

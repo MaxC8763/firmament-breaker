@@ -54,7 +54,7 @@
     },
     "abyss_spider": {
       "body":    { "type": "rect", "x": -200, "y": -300, "w": 400, "h": 300 },
-      "hurtbox": { "type": "rect", "x": -280, "y": -630, "w": 440, "h": 290 },
+      "hurtbox": { "type": "rect", "x": -280, "y": -630, "w": 480, "h": 290 },
       "head":    { "type": "rect", "x": -100, "y": -95, "w": 200, "h": 190 },
       "foot":    { "type": "rect", "x": 110, "y": -260, "w": 300, "h": 260 },
       "plunge":  { "type": "rect", "x": -300, "y": -630, "w": 600, "h": 630 }

@@ -1,5 +1,6 @@
 // 深淵巨蛛的決策與姿勢：站得很高、可以從底下走過去；出招把頭或前腳伸下來，破甲就趴倒。受擊、霸體、死亡和其他敵人共用 enemyLogic；不 import phaser，數值從 tuning 來
-import type { Rect } from '../combat/hitbox';
+import type { Span } from '../combat/dash';
+import { toWorld, type Box, type Rect } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import { ENEMIES, ENEMY, ticks } from '../data/tuning';
 import { FRONT, pullFoot, standing, turned, walkFeet, type Foot, type Point } from './abyssLegs';
@@ -11,19 +12,18 @@ const { bite: BITE, stomp: STOMP, rain: RAIN } = ABYSS;
 const { hurtbox: BODY, head: HEAD, foot: FOOT, plunge: PLUNGE } = hitboxes.enemies.abyss_spider;
 type Area = Omit<Rect, 'type'>;
 
-/** 身體比站著時往前、往下移多少，往前傾幾度；頭的中心相對腳底中心在哪 */
+/** 身體比站著時往前、往下移多少，往前傾幾度。頭直接長在身體前端，跟著身體動 */
 export interface AbyssPose {
   x: number;
   y: number;
   tilt: number;
-  head: Point;
 }
 
 /**
- * stand＝可以自由行動；back、lunge、low＝斜咬的後拉、咬下、頭停在低處；raise、slam、planted＝重踏的抬起、踩下、前腳停在地上；
+ * enter＝進場；stand＝可以自由行動；back、lunge、low＝斜咬的後拉、咬下、頭停在低處；raise、slam、planted＝重踏的抬起、踩下、前腳停在地上；
  * center、climb、drum、aim、plunge、landed＝天花板落蛛的走到中央、往上爬、敲天花板、影子固定、落下、落地；down＝趴倒；rise＝站起來
  */
-export type AbyssPhase = 'stand' | 'turn' | 'back' | 'lunge' | 'low' | 'raise' | 'slam' | 'planted' | 'center' | 'climb' | 'drum' | 'aim' | 'plunge' | 'landed' | 'down' | 'rise';
+export type AbyssPhase = 'enter' | 'stand' | 'turn' | 'back' | 'lunge' | 'low' | 'raise' | 'slam' | 'planted' | 'center' | 'climb' | 'drum' | 'aim' | 'plunge' | 'landed' | 'down' | 'rise';
 
 export interface Abyss {
   phase: AbyssPhase;
@@ -32,9 +32,11 @@ export interface Abyss {
   pose: AbyssPose;
   /** 這一段開始時的姿勢 */
   from: AbyssPose;
-  /** 斜咬鎖定的位置（相對腳底中心，x 往前方） */
+  /** 斜咬時頭要到的位置（相對腳底中心，x 往前方）；進場時是走到世界座標的哪個 x */
   target: Point;
   feet: Foot[];
+  /** 上個 tick 有腳踩到地 */
+  stepped: boolean;
   /** 還沒開戰 */
   asleep: boolean;
   /** 地面的高度 */
@@ -47,19 +49,29 @@ export interface Abyss {
   alone: boolean;
 }
 
-const REST: AbyssPose = { x: 0, y: 0, tilt: 0, head: { x: 230, y: -430 } };
-const shifted = (x: number, y: number, tilt: number): AbyssPose => ({ x, y, tilt, head: { x: REST.head.x + x, y: REST.head.y + y } });
+/** 傾斜時繞著轉的點、站著時頭的中心（相對腳底中心） */
+const HEART: Point = { x: -20, y: -470 };
+const HEAD_AT: Point = { x: 185, y: -440 };
+/** 站著時身體上的一點 p，在這個姿勢移到哪裡（面向右、相對腳底中心） */
+export function bodyPoint({ x, y, tilt }: AbyssPose, p: Point): Point {
+  const [dx, dy, a] = [p.x - HEART.x, p.y - HEART.y, (tilt * Math.PI) / 180];
+  return { x: HEART.x + dx * Math.cos(a) - dy * Math.sin(a) + x, y: HEART.y + dx * Math.sin(a) + dy * Math.cos(a) + y };
+}
+export const headOf = (pose: AbyssPose): Point => bodyPoint(pose, HEAD_AT);
+
+const REST: AbyssPose = { x: 0, y: 0, tilt: 0 };
+const shifted = (x: number, y: number, tilt: number): AbyssPose => ({ x, y, tilt });
 /** 後拉、抬起前半身、踩下之後、落地時蹲低、趴在地上 */
 const BACK = shifted(-60, -20, -6);
-const RAISED = { ...shifted(-40, -50, -16), head: { x: 200, y: -560 } };
-const STOMPED = { ...shifted(40, 60, 8), head: { x: 290, y: -330 } };
+const RAISED = shifted(-40, -50, -16);
+const STOMPED = shifted(40, 60, 8);
 const CROUCH = shifted(0, 110, 0);
-const DOWN = { ...shifted(0, 325, 0), head: { x: 290, y: -92 } };
+const DOWN = shifted(0, 325, 0);
 
 export const newAbyss = (x: number, y: number): Abyss => ({
   phase: 'stand', t: 0, pose: REST, from: REST, target: { x: 0, y: 0 },
   feet: standing(x, y, -1).map((p) => ({ ...p, step: null })),
-  asleep: true, ground: y, room: { left: -Infinity, right: Infinity }, heroY: y, alone: true,
+  stepped: false, asleep: true, ground: y, room: { left: -Infinity, right: Infinity }, heroY: y, alone: true,
 });
 
 /** 放到 (x, y) */
@@ -74,10 +86,14 @@ export function watchArena(a: Abyss, { width, ...seen }: { width: number } & Pic
 
 const mix = (a: number, b: number, u: number) => a + (b - a) * u;
 const blend = (a: AbyssPose, b: AbyssPose, u: number): AbyssPose => ({
-  x: mix(a.x, b.x, u), y: mix(a.y, b.y, u), tilt: mix(a.tilt, b.tilt, u), head: { x: mix(a.head.x, b.head.x, u), y: mix(a.head.y, b.head.y, u) },
+  x: mix(a.x, b.x, u), y: mix(a.y, b.y, u), tilt: mix(a.tilt, b.tilt, u),
 });
-/** 頭伸到 target：身體跟著往前、往下壓一部分，差的靠伸長脖子 */
-const reaching = ({ x, y }: Point): AbyssPose => ({ x: (x - REST.head.x) * 0.7, y: (y - REST.head.y) * 0.6, tilt: 12, head: { x, y } });
+/** 咬 target：整個身體往前撲，咬越低就前傾越多，讓頭剛好到那裡 */
+function reaching(target: Point): AbyssPose {
+  const tilt = Math.min(28, Math.max(-15, (target.y - HEAD_AT.y) / 12));
+  const head = headOf(shifted(0, 0, tilt));
+  return shifted(target.x - head.x, target.y - head.y, tilt);
+}
 
 /** 每一段多長（毫秒）；沒列的是看狀況結束的 */
 const LENGTH: Partial<Record<AbyssPhase, number>> = {
@@ -93,6 +109,13 @@ function enter(e: EnemyLogic, phase: AbyssPhase): void {
   const a = e.abyss!;
   Object.assign(a, { phase, t: 0, from: a.pose });
   e.state = phase === 'stand' ? EnemyState.Idle : phase === 'center' ? EnemyState.Walk : EnemyState.Attack;
+}
+
+/** 進場：從畫面外走到 x，每踩一步震一下 */
+export function walkIn(e: EnemyLogic, x: number): void {
+  e.abyss!.target = { x, y: 0 };
+  enter(e, 'enter');
+  e.state = EnemyState.Walk;
 }
 
 /** 一招做完：回到站著，隔一下才出下一招 */
@@ -145,6 +168,11 @@ export function tickAbyss(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyO
   if (a.asleep) {
     e.state = EnemyState.Idle;
     return { vx: 0 };
+  }
+  if (a.phase === 'enter') {
+    const rest = a.target.x - e.x;
+    if (Math.abs(rest) < 0.5) return finish(e);
+    return { vx: slideSpeed(rest, ABYSS.enter.speed), ...(a.stepped ? { wall: true, sfx: ABYSS.enter.sfx } : {}) };
   }
   // 破甲結束
   if (a.phase === 'down') enter(e, 'rise');
@@ -240,7 +268,8 @@ export function settleAbyss(e: EnemyLogic): void {
   }
   // 靠牆時腳踩在牆邊，不伸進岩石裡
   const wall = ABYSS.margin - 80;
-  const goal = standing(e.x + e.facing * a.pose.x * 0.3, a.ground, e.facing).map(({ x, y }) => ({ x: Math.min(a.room.right + wall, Math.max(a.room.left - wall, x)), y }));
+  const goal = standing(e.x + e.facing * a.pose.x * 0.5, a.ground, e.facing).map(({ x, y }) => ({ x: Math.min(a.room.right + wall, Math.max(a.room.left - wall, x)), y }));
+  a.stepped = false;
   // 落地的那一刻，八隻腳一起踩到地上
   if (a.phase === 'landed' && a.t === 0) a.feet = goal.map((p) => ({ ...p, step: null }));
   if (['climb', 'drum', 'aim', 'plunge'].includes(a.phase) || (a.phase === 'down' && e.y < a.ground - 1)) {
@@ -250,20 +279,38 @@ export function settleAbyss(e: EnemyLogic): void {
     // 倒下時腳縮起來
     goal.forEach((g, i) => pullFoot(a.feet[i], { x: e.x + (g.x - e.x) * (e.state === EnemyState.Death ? 0.45 : 1.15), y: a.ground }, 0.15));
   } else {
-    walkFeet(a.feet, goal);
+    a.stepped = walkFeet(a.feet, goal);
     if (a.phase === 'raise') for (const i of FRONT) pullFoot(a.feet[i], { x: e.x + e.facing * (i ? 260 : 380), y: a.ground - 420 }, 0.12);
     if (a.phase === 'slam' || a.phase === 'planted') for (const i of FRONT) pullFoot(a.feet[i], { x: e.x + e.facing * (i ? 170 : 330), y: a.ground }, 0.4);
   }
 }
 
 const at = (r: Area, x: number, y: number): Area => ({ x: r.x + x, y: r.y + y, w: r.w, h: r.h });
-const trunk = ({ pose }: Abyss): Area[] => [at(BODY, pose.x, pose.y), at(HEAD, pose.head.x, pose.head.y)];
+const headArea = (pose: AbyssPose): Area => at(HEAD, headOf(pose).x, headOf(pose).y);
+const trunk = (pose: AbyssPose): Area[] => [at(BODY, pose.x, pose.y), headArea(pose)];
 
 /** 打得到的範圍（相對腳底中心）：身體與頭，重踏之後還有停在地上的前腳。在畫面外的天花板上打不到 */
 export function abyssHurt({ abyss }: EnemyLogic): Area[] {
   const a = abyss!;
   if (a.phase === 'drum' || a.phase === 'aim') return [];
-  return a.phase === 'planted' ? [...trunk(a), FOOT] : trunk(a);
+  return a.phase === 'planted' ? [...trunk(a.pose), FOOT] : trunk(a.pose);
+}
+
+/** 趴著、正要站起來：碰到牠不受傷，主角可以停在牠身上 */
+export const abyssProne = ({ abyss }: EnemyLogic): boolean => abyss?.phase === 'down' || abyss?.phase === 'rise';
+
+/**
+ * 裂空刃不能停的範圍：touched 是衝刺會碰到的那幾塊。站著的時候再加上牠收回姿勢後的樣子，
+ * 和這段時間（毫秒）裡牠可能走到的地方：衝到一半牠還在走，落點才不會剛好被牠踩上
+ */
+export function abyssSpan(e: EnemyLogic, touched: Box[], ms: number): Span {
+  const { room, phase } = e.abyss!;
+  const boxes = abyssProne(e) ? touched : [...touched, ...trunk(REST).map((b) => toWorld(b, e.x, e.y, e.facing))];
+  const roam = abyssProne(e) ? 0 : ((phase === 'center' ? RAIN.walkSpeed : ABYSS.speed) * ms) / 1000;
+  return {
+    left: Math.min(...boxes.map((b) => b.left)) - Math.max(0, Math.min(roam, e.x - room.left)),
+    right: Math.max(...boxes.map((b) => b.right)) + Math.max(0, Math.min(roam, room.right - e.x)),
+  };
 }
 
 /** 這個 tick 碰到主角會怎樣：哪些範圍、多少傷害；沒事是 null。出招伸下來的時候只有那個部位傷人，趴著、停著都不傷人 */
@@ -273,13 +320,15 @@ export function abyssHarm(e: EnemyLogic): { boxes: Area[]; damage: number; attac
   const hit = (damage: number, box: Area) => (e.swingHit ? null : { boxes: [box], damage, attack: true });
   switch (a.phase) {
     case 'lunge':
-      return hit(BITE.damage, at(HEAD, a.pose.head.x, a.pose.head.y));
+      return hit(BITE.damage, headArea(a.pose));
     case 'slam':
       return hit(STOMP.damage, STOMP.area);
     case 'plunge':
       return hit(RAIN.damage, PLUNGE);
     case 'stand': case 'turn': case 'back': case 'raise': case 'center':
-      return { boxes: trunk(a), damage: ENEMY.contactDamage, attack: false };
+      // 撲低之後正要站起來：還沒站高就不算碰到
+      if (a.pose.y > 40) return null;
+      return { boxes: trunk(a.pose), damage: ENEMY.contactDamage, attack: false };
   }
   return null;
 }

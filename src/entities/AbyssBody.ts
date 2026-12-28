@@ -2,14 +2,13 @@ import Phaser from 'phaser';
 import type { Manifest } from '../data/manifest';
 import { ARMOR_FX } from '../data/tuning';
 import { kneeAt, LEGS, SHIN, THIGH, type Point } from './abyssLegs';
+import { bodyPoint, headOf } from './abyssLogic';
 import { EnemyState, type EnemyLogic } from './enemyLogic';
 
 /** 離鏡頭遠的四條腿暗一點，前後才分得開 */
 const FAR_TINT = 0x6d6f80;
-/** 前傾時繞著身體的中心轉（相對腳底中心） */
-const HEART = { x: -20, y: -470 };
-/** 脖子接在身體的哪裡 */
-const NECK = { x: 90, y: -450 };
+/** 身體的圖的定位點（相對腳底中心） */
+const TRUNK = { x: 0, y: -470 };
 /** 落下之前，正中央地上的影子 */
 const SHADOW = { w: 720, h: 60, color: 0x14061f, alpha: 0.7 };
 /** 倒下之後，在最後幾個 tick 淡出 */
@@ -27,7 +26,6 @@ export class AbyssBody {
   private readonly shadow: Phaser.GameObjects.Ellipse;
   private readonly legs: { thigh: Part; shin: Part }[];
   private readonly trunk: Part;
-  private readonly neck: Part;
   private readonly head: Part;
   outlined = false;
 
@@ -40,11 +38,10 @@ export class AbyssBody {
     const part = (name: string): Part => ({ image: image(name), edge: image(name).setTint(ARMOR_FX.color).setTintMode(Phaser.TintModes.FILL) });
     this.legs = LEGS.map((_, i) => ({ thigh: part('thigh'), shin: part(i % 4 === 0 ? 'claw' : 'shin') }));
     this.trunk = part('body');
-    this.neck = part('neck');
     this.head = part('idle');
-    // 由後往前：遠的腿、脖子、身體、近的腿、頭（臉不能被腿擋住）。外框墊在同一層的後面
+    // 由後往前：遠的腿、身體、近的腿、頭（臉不能被腿擋住）。外框墊在同一層的後面
     const leg = (i: number) => [this.legs[i].shin, this.legs[i].thigh];
-    const layers = [[7, 6, 5, 4].flatMap(leg), [this.neck, this.trunk], [3, 2, 1, 0].flatMap(leg), [this.head]];
+    const layers = [[7, 6, 5, 4].flatMap(leg), [this.trunk], [3, 2, 1, 0].flatMap(leg), [this.head]];
     this.view = scene.add.container(0, 0, layers.flatMap((parts) => [...parts.map((p) => p.edge), ...parts.map((p) => p.image)]));
   }
 
@@ -59,12 +56,9 @@ export class AbyssBody {
     const f = e.facing;
     this.outlined = outlined;
     const tilt = Phaser.Math.DegToRad(pose.tilt);
-    const [sin, cos] = [Math.sin(tilt), Math.cos(tilt)];
     /** 身體上的一點（面向右、相對腳底中心）現在在世界座標的哪裡 */
-    const at = (p: Point): Point => {
-      const [dx, dy] = [p.x - HEART.x, p.y - HEART.y];
-      return { x: x + f * (HEART.x + dx * cos - dy * sin + pose.x), y: y + HEART.y + dx * sin + dy * cos + pose.y };
-    };
+    const world = (p: Point): Point => ({ x: x + f * p.x, y: y + p.y });
+    const at = (p: Point): Point => world(bodyPoint(pose, p));
     const put = ({ image, edge }: Part, p: Point, rotation: number, scaleX: number, scaleY: number, tint: number | null) => {
       image.setPosition(p.x, p.y).setRotation(rotation).setScale(scaleX, scaleY);
       if (flash !== null) image.setTint(flash).setTintMode(Phaser.TintModes.FILL);
@@ -90,12 +84,10 @@ export class AbyssBody {
       limb(this.legs[i].thigh, from, knee, THIGH, tint);
       limb(this.legs[i].shin, knee, feet[i], SHIN, tint);
     });
-    put(this.trunk, at({ x: 0, y: HEART.y }), f * tilt, f, 1, null);
-    const head = { x: x + f * pose.head.x, y: y + pose.head.y };
-    limb(this.neck, at(NECK), head, 140, null);
+    put(this.trunk, at(TRUNK), f * tilt, f, 1, null);
     const mouth = phase === 'down' ? 'dizzy' : phase === 'back' || phase === 'lunge' ? 'bite' : 'idle';
     for (const o of [this.head.image, this.head.edge]) o.setFrame(`enemies/abyss_spider/${mouth}/${mouth}_00`, false, false);
-    put(this.head, head, f * tilt, f, 1, null);
+    put(this.head, world(headOf(pose)), f * tilt, f, 1, null);
     this.view.setAlpha(e.state === EnemyState.Death ? Math.min(1, e.ticks / FADE_TICKS) : 1);
     this.shadow.setPosition(x, ground).setVisible(phase === 'aim' || phase === 'plunge');
   }

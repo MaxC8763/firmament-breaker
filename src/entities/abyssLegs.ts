@@ -11,8 +11,8 @@ export const SHIN = 560;
 
 /** 八條腿：前四條離鏡頭近、後四條在身體後面，各自由前往後。hip＝髖部、rest＝站著時腳尖在前方多遠（相對腳底中心，x 往面向的前方） */
 export const LEGS: readonly { hip: Point; rest: number; far: boolean }[] = [
-  ...[[120, 440], [50, 230], [-30, -230], [-100, -440]].map(([x, rest]) => ({ hip: { x, y: -430 }, rest, far: false })),
-  ...[[110, 370], [40, 170], [-40, -290], [-110, -390]].map(([x, rest]) => ({ hip: { x, y: -445 }, rest, far: true })),
+  ...[[150, 440], [95, 230], [35, -230], [-20, -440]].map(([x, rest]) => ({ hip: { x, y: -430 }, rest, far: false })),
+  ...[[140, 370], [85, 170], [25, -290], [-30, -390]].map(([x, rest]) => ({ hip: { x, y: -445 }, rest, far: true })),
 ];
 /** 兩條前腿：重踏用的 */
 export const FRONT = [0, 4];
@@ -47,9 +47,10 @@ export const turned = (feet: Foot[]): Foot[] => [3, 2, 1, 0, 7, 6, 5, 4].map((i)
 
 /**
  * 踩在地上的一個 tick：goal 是每隻腳該站的地方。腳踩著就不動，離太遠才跨一步；
- * 相鄰的腿分成兩組，一組跨完另一組才能跨，隨時都有四隻腳踩著
+ * 相鄰的腿分成兩組，一組跨完另一組才能跨，隨時都有四隻腳踩著。回傳這個 tick 有沒有腳踩到地
  */
-export function walkFeet(feet: Foot[], goal: Point[]): void {
+export function walkFeet(feet: Foot[], goal: Point[]): boolean {
+  let landed = false;
   const group = (i: number) => (i + (i > 3 ? 1 : 0)) % 2;
   const moving = feet.findIndex((f) => f.step);
   let turn = moving < 0 ? null : group(moving);
@@ -67,8 +68,11 @@ export function walkFeet(feet: Foot[], goal: Point[]): void {
     const u = ++f.step.t / STEP.ticks;
     f.x = from.x + (goal[i].x - from.x) * u;
     f.y = from.y + (goal[i].y - from.y) * u - STEP.lift * 4 * u * (1 - u);
-    if (f.step.t >= STEP.ticks) f.step = null;
+    if (f.step.t < STEP.ticks) return;
+    f.step = null;
+    landed = true;
   });
+  return landed;
 }
 
 /** 直接往 goal 靠過去 k 成：在空中、趴著、抬起前腳時用 */
