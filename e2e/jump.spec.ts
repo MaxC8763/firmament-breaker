@@ -86,8 +86,52 @@ async function choose(page: Page, down: number) {
   if (down) await pressOnce(page, 'ArrowDown', 's.dialogue.picked === 1');
   await page.keyboard.press('Space');
 }
+/** 進挑戰的開場鏡頭：按 Esc 跳過，等對話開始 */
+async function skipTour(page: Page) {
+  await until(page, 's.tour !== null');
+  await pressOnce(page, 'Escape', 's.tour === null && s.dialogue !== null');
+}
 const inTown = "s.stage === 'salgia' && s.tick > 5";
 const inJump = "s.stage === 'salgia-jump' && s.tick > 5";
+
+test('進挑戰先看路線：鏡頭移到野莓再移回入口，才開始說話；途中按鍵沒有作用，HP、MP 條收起來', async ({ page }) => {
+  await ready(page, '?stage=salgia');
+  await watch(page, `
+    // 拍照時的暫停不算
+    if (s.tour === null || (r.held && s.paused)) return;
+    window.__game.oneTickPerFrame(true);
+    (r.log ??= []).push([s.tour, s.camera.view.left, s.camera.view.right]);
+    r.bad ||= s.hud || !!s.hints.pause || s.dialogue !== null || s.paused || s.hero.state !== 'Idle' || s.hero.x !== ${DEMO.x};
+    if (s.tour >= 170 && !r.held) { r.held = true; window.__game.pause(); }
+  `);
+  await askBoy(page, boy.talks[0].lines[0].text, 0);
+  await until(page, 's.tour > 10');
+  for (const key of ['ArrowRight', 'z', 'x', 'c', 'Enter', 'Space']) await page.keyboard.press(key);
+  await untilRec(page, 'r.held');
+  await shoot(page, { path: shotPath('jump-tour') });
+  await resumeGame(page);
+  await until(page, `s.dialogue?.text === '${DIALOGUE.jumpAsk[0].text}'`);
+  const { log, bad } = await rec(page);
+  expect(bad).toBe(false);
+  expect(Math.max(...log.map((l: number[]) => l[2]))).toBeCloseTo(11820, 0);
+  for (const [i, [t, left]] of log.entries()) if (i && t !== log[i - 1][0]) expect(Math.sign(left - log[i - 1][1]), `第 ${t} 個 tick`).not.toBe(t <= 210 ? -1 : 1);
+  expect(await state(page)).toMatchObject({ tour: null, camera: { view: { left: 0 } }, hero: { x: DEMO.x } });
+  // 跳過對話就開始：不再播一次，HP、MP 條回來、鏡頭跟著主角
+  await page.keyboard.press('Escape');
+  await until(page, `${inJump} && !s.fading && s.dialogue === null && s.hero.x === 240`);
+  expect(await state(page)).toMatchObject({ tour: null, hud: true });
+  await game(page, 'placeHero(2500, 340)');
+  await until(page, 's.camera.view.left > 500');
+});
+
+test('完成過挑戰，再進去一樣先看路線；按 Esc 跳過鏡頭，對話停在第一句', async ({ page }) => {
+  await page.addInitScript((came) => localStorage.setItem('firmament-breaker:cleared', came), CAME.replace(']', ',"salgia-jump"]'));
+  await ready(page, '?stage=salgia');
+  await askBoy(page, boy.talks[1].lines[0].text, 0);
+  await until(page, 's.tour > 60');
+  await skipTour(page);
+  expect(await state(page)).toMatchObject({ dialogue: { text: DIALOGUE.jumpAgain[0].text, choices: ['開始', '再看一次示範'], portrait: null }, camera: { view: { left: 0 } } });
+});
 
 test('從鎮上進挑戰、摘野莓、回鎮上拿派：記進存檔，可以再去一次', async ({ page }) => {
   await page.addInitScript((came) => localStorage.getItem('firmament-breaker:cleared') ?? localStorage.setItem('firmament-breaker:cleared', came), CAME);
@@ -100,7 +144,8 @@ test('從鎮上進挑戰、摘野莓、回鎮上拿派：記進存檔，可以�
   expect((await state(page)).stage).toBe('salgia');
   await askBoy(page, boy.talks[1].lines[0].text, 0);
   // 第一次進來：少年先說話；Esc 跳過整段，直接在入口開始
-  await until(page, `s.dialogue?.text === '${DIALOGUE.jumpAsk[0].text}'`);
+  await skipTour(page);
+  expect((await state(page)).dialogue.text).toBe(DIALOGUE.jumpAsk[0].text);
   await page.keyboard.press('Escape');
   await until(page, `${inJump} && !s.fading && s.dialogue === null && s.hero.x === 240`);
   const { goal } = STAGES['salgia-jump'].maps[0];
@@ -130,6 +175,7 @@ test('從鎮上進挑戰、摘野莓、回鎮上拿派：記進存檔，可以�
   expect((await state(page)).hero.x).toBe(boy.x - 70);
   // 再去一次：只問要不要看示範，直接開始
   await askBoy(page, boy.talks[1].lines[0].text, 0);
+  await skipTour(page);
   await until(page, `s.dialogue?.text === '${DIALOGUE.jumpAgain[0].text}'`);
   expect((await state(page)).dialogue.choices).toEqual(['開始', '再看一次示範']);
   await page.keyboard.press('z');
@@ -169,6 +215,7 @@ test('從鎮上進挑戰、摘野莓、回鎮上拿派：記進存檔，可以�
 async function meet(page: Page, first: string) {
   await ready(page, '?stage=salgia');
   await askBoy(page, first, 0);
+  await skipTour(page);
   await until(page, "s.stage === 'salgia-jump' && s.dialogue !== null && !s.fading");
 }
 
@@ -212,13 +259,13 @@ test('示範：小悠照頭上的按鍵跳到第 2 個平台、再跳回第 1 �
     await until(page, `s.dialogue?.text === '${text}'`);
     await page.keyboard.press('z');
   }
-  const start = "s.stage === 'salgia-jump' && s.dialogue === null && s.demo === null && !s.fading && s.tick > 5 && s.hero.x === 240";
+  const start = "s.stage === 'salgia-jump' && s.tour === null && s.dialogue === null && s.demo === null && !s.fading && s.tick > 5 && s.hero.x === 240";
   await until(page, start);
   const s = await state(page);
   expect(s.hero).toMatchObject({ hp: 1000, mp: 300, y: 900, state: 'Idle' });
   // 再進來一次，選「再看一次示範」；示範中按 Esc 直接開始
   await meet2(page);
-  await until(page, 's.demo && s.demo.t > 20');
+  await until(page, 's.tour === null && s.demo && s.demo.t > 20');
   await page.keyboard.press('Escape');
   await until(page, start);
   await page.keyboard.down('ArrowRight');
@@ -235,6 +282,7 @@ async function meet2(page: Page) {
   await choose(page, 0);
   await until(page, inTown);
   await askBoy(page, boy.talks[1].lines[0].text, 0);
+  await skipTour(page);
   await until(page, `s.dialogue?.text === '${DIALOGUE.jumpAgain[0].text}'`);
   await choose(page, 1);
 }

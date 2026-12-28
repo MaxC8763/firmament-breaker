@@ -79,6 +79,8 @@ export const HERO = {
  * 跑步與跑跳時往前進方向多移 lead px，看得到比較遠的前方；等速移動，從 0 移完要 leadMs，不跑了用同樣的速度移回來
  */
 export const CAMERA = { follow: 0.15, lead: 160, leadMs: 500 };
+/** 進跳躍挑戰先看路線：鏡頭從入口移到終點、停一下、移回來 */
+export const TOUR = { goMs: 2500, holdMs: 1000, backMs: 1500 };
 
 /**
  * X 連段出招期間（預備到收招結束）和前方的敵人保持間距：往前、滑行、空中保持的水平速度只走到剩 gap 為止；

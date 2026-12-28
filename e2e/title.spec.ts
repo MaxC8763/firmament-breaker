@@ -53,7 +53,7 @@ test('標題按 Esc 開始：開場照樣從第一句播，不會被跳過', asy
   await open(page);
   for (let i = 0; i < 2; i++) await page.keyboard.press('Escape');
   await until(page, `s.opening?.image === '${OPENING[0].image}' && s.dialogue && !s.opening.fading`);
-  expect((await state(page)).dialogue.text).toBe(OPENING[0].lines[0].text);
+  expect((await state(page)).dialogue).toMatchObject({ text: OPENING[0].lines[0].text, portrait: null });
 });
 
 /** 開場一句一句看：文字、配的圖照資料的順序。each＝每一句做的事 */

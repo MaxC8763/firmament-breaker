@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { HeroState, newHero, tickHero, type HeroMoves } from '../entities/heroLogic';
 import { frameOf, type Button, type InputFrame } from '../input/input';
-import { DEMO, DEMO_ROWS, demoFrame, litCaps } from './demo';
+import { DEMO, DEMO_ROWS, demoFrame, litCaps, TOUR_END, tourAt } from './demo';
 import hitboxes from './hitboxes.json';
 import type { ArtGroup } from './manifest';
 import { STAGES, widthOf } from './maps';
@@ -171,6 +171,20 @@ describe('跳躍挑戰的平台', () => {
       expect(some(jumps, (jump) => some(later, (dash) => reach(4, off, { jump, dash })))).toBe(false);
     }
     expect(some(range(30, 60, 6), (jump) => some(range(40, 100, 6), (attack) => some(range(80, 160, 6), (dash) => reach(4, 0, { jump, attack, dash }))))).toBe(true);
+  });
+});
+
+describe('開場鏡頭', () => {
+  test('2.5 秒從入口移到野莓、停 1 秒、1.5 秒移回來；頭尾慢、中間快，中途不停也不倒退', () => {
+    expect(TOUR_END).toBe(300);
+    expect([0, 150, 180, 210, 300].map(tourAt)).toEqual([0, 1, 1, 1, 0]);
+    for (const [from, to, dir] of [[0, 150, 1], [210, 300, -1]] as const) {
+      const steps = Array.from({ length: to - from }, (_, i) => (tourAt(from + i + 1) - tourAt(from + i)) * dir);
+      expect(Math.min(...steps)).toBeGreaterThan(0);
+      const middle = steps[steps.length / 2];
+      expect(middle).toBeCloseTo(Math.max(...steps), 4);
+      for (const end of [steps[0], steps.at(-1)!]) expect(end).toBeLessThan(middle / 10);
+    }
   });
 });
 

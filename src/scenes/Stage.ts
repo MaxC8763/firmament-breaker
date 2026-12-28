@@ -13,7 +13,7 @@ import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, t
 import hitboxes from '../data/hitboxes.json';
 import { DIALOGUE, STAGE_TALK, type DialogueId, type Talk } from '../data/dialogue';
 import type { Manifest } from '../data/manifest';
-import { DEMO, DEMO_ROWS, demoFrame, litCaps, rowAt } from '../data/demo';
+import { DEMO, DEMO_ROWS, demoFrame, litCaps, rowAt, TOUR_END, tourAt } from '../data/demo';
 import { FOOD_KEY, take, type Food } from '../data/food';
 import { DOOR, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, widthOf, type Entry, type MapData, type StageData } from '../data/maps';
 import { talkOf } from '../data/npcs';
@@ -268,6 +268,8 @@ export class Stage extends Phaser.Scene {
   private dropY: number | null;
   /** 跳躍挑戰的示範：t＝第幾個 tick，row＝頭上的鍵帽，skip＝右上角的「ESC 跳過」；沒在示範是 null */
   demo: { t: number; row: Phaser.GameObjects.Container; skip: Phaser.GameObjects.Container; then: () => void } | null;
+  /** 進跳躍挑戰的開場鏡頭：t＝第幾個 tick，skip＝右上角的「ESC 跳過」；沒在播是 null */
+  tour: { t: number; skip: Phaser.GameObjects.Container; then: () => void } | null;
   /** 城鎮左端、右端的「離開城鎮」；不是城鎮就是空的 */
   exitHints: Phaser.GameObjects.Container[];
   /** 終點的野莓上面的「SPACE」 */
@@ -360,6 +362,7 @@ export class Stage extends Phaser.Scene {
     this.ko = null;
     this.finisher = null;
     this.demo = null;
+    this.tour = null;
   }
 
   create() {
@@ -470,7 +473,8 @@ export class Stage extends Phaser.Scene {
       onKey(this, code, () => {
         if (this.talking) return inDialogue(this.scene.get('Dialogue') as Dialogue);
         if (this.complete || this.restarting) return;
-        // 示範中不能暫停，只能用 Esc 跳過
+        // 開場鏡頭與示範中不能暫停，只能用 Esc 跳過
+        if (this.tour) return code === Phaser.Input.Keyboard.KeyCodes.ESC ? this.endTour(this.tour) : undefined;
         if (this.demo) return code === Phaser.Input.Keyboard.KeyCodes.ESC ? this.startCourse() : undefined;
         this.scene.launch('Pause');
         this.scene.pause();
@@ -503,8 +507,8 @@ export class Stage extends Phaser.Scene {
     if (map.fullMp) this.hero.logic.mp = HERO.mpMax;
     // 城鎮沒有過關：第一次進城的對話播完就算來過
     if (this.entry.pie) this.say({ lines: DIALOGUE.pie }, () => this.takeFood('pie'));
-    else if (demo) this.introduce(this.entry.intro === 'talk');
-    else if (this.entry.intro) this.askAgain();
+    else if (this.entry.intro === 'demo') this.startDemo(() => this.startCourse());
+    else if (this.entry.intro) this.startTour(() => (demo ? this.introduce() : this.askAgain()));
     else if (this.entry.map === 0) this.talk('enter', () => map.town && saveClear(this.entry.stage));
 
     if (import.meta.env.DEV) installDevTools(this, manifest);
@@ -582,9 +586,30 @@ export class Stage extends Phaser.Scene {
     this.say({ lines: DIALOGUE.berries }, () => this.fadeTo({ ...this.backInTown, pie: true }));
   }
 
-  /** 第一次進跳躍挑戰：少年先說話，小悠示範，再說話；talk＝false 是只看示範。任何時候按 Esc 都直接開始 */
-  private introduce(talk: boolean) {
-    if (!talk) return this.startDemo(() => this.startCourse());
+  /** 從鎮上進跳躍挑戰：鏡頭先移到終點的野莓再移回來，看完整條路線才做 then。HP、MP 條收起來，之後的對話會放回來 */
+  private startTour(then: () => void) {
+    this.showHud(false);
+    this.cameras.main.stopFollow();
+    this.tour = { t: 0, skip: this.cornerHint('ESC', '跳過'), then };
+  }
+
+  /** 開場鏡頭的一個 tick：沒有按鍵，主角與少年照樣待機 */
+  private tickTour(tour: NonNullable<Stage['tour']>) {
+    this.tick({ held: noButtons(), pressed: noButtons() });
+    const { width } = this.view;
+    this.cameras.main.centerOnX(width / 2 + (this.mapWidth - width) * tourAt(++tour.t));
+    if (tour.t === TOUR_END) this.endTour(tour);
+  }
+
+  private endTour({ skip, then }: NonNullable<Stage['tour']>) {
+    skip.destroy();
+    this.tour = null;
+    this.cameras.main.startFollow(this.hero, false, CAMERA.follow, 0);
+    then();
+  }
+
+  /** 第一次進跳躍挑戰：少年先說話，小悠示範，再說話。任何時候按 Esc 都直接開始 */
+  private introduce() {
     played.add('jumpAsk');
     this.say({ lines: DIALOGUE.jumpAsk }, (_, skipped) => {
       if (skipped) this.startCourse();
@@ -688,6 +713,11 @@ export class Stage extends Phaser.Scene {
       }
       if (this.hitstop > 0) {
         this.hitstop--;
+        continue;
+      }
+      if (this.tour) {
+        this.pressed = noButtons();
+        this.tickTour(this.tour);
         continue;
       }
       if (this.demo) {

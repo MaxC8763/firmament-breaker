@@ -1,5 +1,6 @@
-// 跳躍挑戰的示範：重播一份按鍵清單，走的是和玩家一樣的輸入，所以照著按就跳得過去。頭上的鍵帽看同一份清單亮
+// 進跳躍挑戰的開場鏡頭與示範。示範是重播一份按鍵清單，走的是和玩家一樣的輸入，所以照著按就跳得過去。頭上的鍵帽看同一份清單亮
 import { frameOf, type Button, type InputFrame } from '../input/input';
+import { ticks, TOUR } from './tuning';
 
 /** 第 at 個 tick 按下、第 until 個 tick 放開；cap＝鍵帽上的字 */
 interface DemoKey {
@@ -42,3 +43,13 @@ export function demoFrame(t: number): InputFrame {
 }
 /** 這一段的每個鍵帽亮不亮：按著的時候亮 */
 export const litCaps = (t: number) => DEMO_ROWS[rowAt(t)].map((k) => k.at <= t && t < k.until);
+
+const GO = ticks(TOUR.goMs);
+const BACK_AT = GO + ticks(TOUR.holdMs);
+/** 開場鏡頭總共幾個 tick */
+export const TOUR_END = BACK_AT + ticks(TOUR.backMs);
+/** 開場鏡頭的第 t 個 tick 移到路線的多遠：0＝入口，1＝終點。起步與停下都慢 */
+export function tourAt(t: number): number {
+  const k = t < GO ? t / GO : t < BACK_AT ? 1 : (TOUR_END - t) / (TOUR_END - BACK_AT);
+  return (1 - Math.cos(Math.PI * k)) / 2;
+}

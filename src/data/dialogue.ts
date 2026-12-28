@@ -5,9 +5,9 @@ import type { StageId } from './maps';
 /** 立繪的表情：assets/portraits/ 的 yuu_<表情> */
 export type Face = 'normal' | 'talk' | 'happy' | 'serious' | 'uncomfortable';
 export interface Line {
-  /** 用「」包起來的是有人說的，沒有的是旁白 */
+  /** 用「」包起來的是有人說的；沒有的是旁白，有表情的是小悠的心聲 */
   text: string;
-  /** 小悠的表情。沒給的時候：別人說話就沿用上一次的，不然不放立繪 */
+  /** 小悠的表情。沒給的時候：別人說話就沿用這一段上一次的，不然不放立繪 */
   face?: Face;
   /** 說話的人；沒給就是小悠 */
   who?: string;
@@ -48,24 +48,34 @@ export const DIALOGUE = {
   ],
   /** 第一次進薩爾吉亞 */
   salgia: [
-    { text: '「有旅店。……有床。」', face: 'happy' },
-    { text: '「哎呀，旅人？你看起來好幾天沒睡了。」', who: '旅店老闆娘' },
+    { text: '「有座小鎮。看起來很正常。」', face: 'normal' },
+    { text: '「太好了，這裡應該還沒被影響。」', face: 'happy' },
+    { text: '「哎呀，是旅人嗎？」', who: '旅店老闆娘' },
+    { text: '（點頭）', face: 'uncomfortable' },
+    { text: '「旅途很勞累吧，妳看起來好幾天沒睡了。」', who: '旅店老闆娘' },
     { text: '「有把劍不讓我睡。」', face: 'uncomfortable' },
-    { text: '「這幾天大家都睡不好。流星落在礦山以後，入山的礦工一個都沒回來。」', who: '旅店老闆娘' },
-    { text: '「礦山……在東邊？」', face: 'normal' },
-    { text: '「往東的路上就是。急著走嗎？先在鎮上歇歇吧。」', who: '旅店老闆娘' },
-    { text: '「好麻煩……休息完就去看看。」', face: 'talk' },
+    { text: '「劍？」', who: '旅店老闆娘' },
+    { text: '「沒事。我是說旅途確實勞累。」', face: 'uncomfortable' },
+    { text: '「那真是辛苦了。我們還有空房間，要不要休息一下再走？」', who: '旅店老闆娘' },
+    { text: '「我正有此打算。」', face: 'happy' },
+    { text: '「太好了，我們這裡的床鋪很軟的。」', who: '旅店老闆娘' },
+    { text: '「對了，看妳風塵僕僕的，打算去哪邊呢？」', who: '旅店老闆娘' },
+    { text: '「東邊。」', face: 'talk' },
+    { text: '「往東邊啊……那妳可要多加小心了，最近那邊很不安寧。」', who: '旅店老闆娘' },
+    { text: '「前幾天有顆流星落在東邊的礦山後，入山的礦工就一個都沒回來，\n害得大家這幾天都睡不好。」', who: '旅店老闆娘' },
+    { text: '「又跟流星有關……好麻煩，休息完就去看看吧。」', face: 'talk' },
   ],
   /** 第一次進跳躍挑戰：示範之前 */
   jumpAsk: [
-    { text: '「就是這裡！下一個草台好遠喔……姊姊，你跳得過去嗎？」', who: '採莓少年' },
-    { text: '「好麻煩……看好了。」', face: 'talk' },
+    { text: '「就是這裡！姊姊，妳跳得過去嗎？」', who: '採莓少年' },
+    { text: '「小事一樁。」', face: 'talk' },
   ],
   /** 示範之後 */
   jumpPraise: [
     { text: '「哇——！真是太厲害了！」', who: '採莓少年' },
-    { text: '「在空中揮劍會往前飄，裂空刃也行。就這樣。」', face: 'normal' },
-    { text: '「掉下來就從第一個草台再爬。想回去的話，跟我說一聲！」', who: '採莓少年' },
+    { text: '「在空中揮劍會往前飄，裂空刃也行。就像這樣。」', face: 'talk' },
+    { text: '「好神奇喔，這是什麼原理啊？」', who: '採莓少年' },
+    { text: '對啊，這是什麼原理呢……', face: 'uncomfortable' },
   ],
   /** 之後再進來 */
   jumpAgain: [{ text: '「野莓又長出來了喔！」', who: '採莓少年' }],
@@ -73,8 +83,8 @@ export const DIALOGUE = {
   berries: [{ text: '「摘到了。……回去等派。」', face: 'happy' }],
   /** 帶著野莓回到鎮上 */
   pie: [
-    { text: '「好多野莓！奶奶已經在烤了，這塊給你！」', who: '採莓少年' },
-    { text: '「……好吃。值得跳。」', face: 'happy' },
+    { text: '「派烤好了，這是姊姊的份！怎麼樣，很香吧？」', who: '採莓少年' },
+    { text: '「……好吃。值得。」', face: 'happy' },
   ],
 } satisfies Record<string, Line[]>;
 /** 開場：一張圖（assets/backgrounds/ 的檔名）配一段話 */
