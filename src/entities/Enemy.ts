@@ -124,7 +124,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   /** 放在礦山的 (x, y)：沒有邊界，靠岩石與平台擋住 */
   placeAt(x: number, y: number) {
     this.body.setCollideWorldBounds(false).reset(x, y);
-    this.logic.floor = y;
+    // 邏輯的位置要一起搬：不等下一個 tick 就會用到
+    Object.assign(this.logic, { x, y, floor: y });
     Object.assign(this.home, { x, y });
     if (this.logic.abyss) placeAbyss(this.logic.abyss, x, y, this.logic.facing);
   }
