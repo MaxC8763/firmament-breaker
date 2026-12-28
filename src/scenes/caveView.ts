@@ -45,14 +45,17 @@ export function drawRails(scene: Phaser.Scene, rails: Rail[]) {
     for (let i = 1; i < mid.length; i++) {
       const [a, b] = [mid[i - 1], mid[i]];
       const length = a.distance(b) - half * 2;
-      scene.add.tileSprite((a.x + b.x) / 2, (a.y + b.y) / 2, length, 48 * scale, 'mine_mover', 'rail').setTileScale(scale).setRotation(Phaser.Math.Angle.BetweenPoints(a, b));
+      // 剛好鋪整數張，鉚釘才不會被切一半；兩端各多 1 px 墊在接點的圖底下，看不到縫
+      const along = length / (Math.round(length / (512 * scale)) * 512);
+      scene.add.tileSprite((a.x + b.x) / 2, (a.y + b.y) / 2, length + 2, 48 * scale, 'mine_mover', 'rail').setTileScale(along, scale).setRotation(Phaser.Math.Angle.BetweenPoints(a, b));
     }
     mid.forEach((p, i) => {
       const sides = [mid[i - 1], mid[i + 1]].filter((q) => q).map((q) => q.clone().subtract(p).normalize());
       const toward = sides.reduce((s, q) => s.add(q), new Phaser.Math.Vector2()).angle();
       // 端點的圖從左邊接進來；轉角的圖接左邊與下面，也就是朝左下
       const [frame, facing] = sides.length === 1 ? ['end', Math.PI] : ['corner', (Math.PI * 3) / 4];
-      scene.add.image(p.x, p.y, 'mine_mover', frame).setScale(scale).setRotation(toward - facing);
+      // 軌道在右邊的端點是左右翻面：只轉 180 度的話，亮的那一邊會跑到下面
+      scene.add.image(p.x, p.y, 'mine_mover', frame).setScale(scale).setRotation(toward - facing).setFlipY(frame === 'end' && toward === 0);
     });
     return scene.add.image(ledge.x, ledge.top, 'mine_mover', 'board').setOrigin(0).setScale(scale);
   });
