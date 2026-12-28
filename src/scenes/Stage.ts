@@ -1,13 +1,13 @@
 import Phaser from 'phaser';
 import { addMp, hitSoundDue, multiHit, newAttack, strike, type AttackInstance, type HitResult } from '../combat/attack';
 import { BEAM, BEAM_EMITTER, BEAM_LIFE, BEAM_PRE, BEAM_SCALE, beamBox as beamBoxAt, beamTexture, keyAt, type BeamKey } from '../combat/beam';
-import { dashSpan, resolveDash } from '../combat/dash';
+import { dashSpan, resolveDash, type Span } from '../combat/dash';
 import { koAt, koSfx, koShake } from '../combat/ko';
 import { koLines } from './koLines';
 import { MOVE_HIT } from '../combat/moves';
 import { stepProjectile, type Projectile } from '../combat/projectile';
 import { backRoom } from '../combat/resolveXMove';
-import { slide, solidsOf } from '../combat/terrain';
+import { footingAt, slide, solidsOf, wallsAt } from '../combat/terrain';
 import { handPoint, newSword, stepSword, type Sword } from '../combat/sword';
 import { hitVolume, mixTick, nextKey, type HitSound, type SfxVariants } from '../combat/sfx';
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
@@ -1044,6 +1044,23 @@ export class Stage extends Phaser.Scene {
     fight.state = 'over';
   }
 
+  /** 主角的 body（世界座標） */
+  private heroBody(): Box {
+    return toWorld(hitboxes.body, this.hero.x, this.hero.y, 1);
+  }
+
+  /** 在 box 這個高度，左右走得到哪：平地是場地的兩端，礦山是最近的岩石 */
+  private walls(box: Box): Span {
+    return this.map.cave ? wallsAt(this.solids, box) : this.bounds;
+  }
+
+  /** 往後退時不能退出去的那幾塊：平地是單向平台，礦山還有腳下的岩石 */
+  private footing(): Platform[] {
+    if (!this.map.cave) return this.map.platforms;
+    const under = footingAt(this.heroBody(), this.solids, this.map.platforms);
+    return under ? [under] : [];
+  }
+
   /** 裂空刃不能停在牠身上的敵人：倒下的、融化成一灘的、異空柱都不算 */
   private dashFoes() {
     return this.enemies.filter((e) => e.logic.state !== EnemyState.Death && e.hittable && !isPillar(e.logic));
@@ -1052,8 +1069,11 @@ export class Stage extends Phaser.Scene {
   /** 裂空刃從目前的位置往 dir 能突進多遠：不能穿牆、可以穿過敵人，衝完不碰到敵人 */
   private dashReach(dir: 1 | -1) {
     const x = this.hero.x;
-    const spans = this.dashFoes().map((e) => dashSpan(e.hurtbox(), hitboxes.body, hitboxes.hurtbox));
-    const end = resolveDash({ x, dir, distance: DASH.distance, body: hitboxes.body }, spans, this.bounds, DASH.gap);
+    // 礦山有上下好幾層：只看會碰到的那一層
+    const { top, bottom } = this.heroHurtbox();
+    const foes = this.dashFoes().filter((e) => !this.map.cave || (e.hurtbox().top < bottom && top < e.hurtbox().bottom));
+    const spans = foes.map((e) => dashSpan(e.hurtbox(), hitboxes.body, hitboxes.hurtbox));
+    const end = resolveDash({ x, dir, distance: DASH.distance, body: hitboxes.body }, spans, this.walls(this.heroBody()), DASH.gap);
     return Math.abs(end - x);
   }
 
@@ -1068,7 +1088,7 @@ export class Stage extends Phaser.Scene {
     return {
       hero: this.heroHurtbox(),
       enemies: this.enemies.filter((e) => !e.logic.dying && e.hittable).map((e) => ({ id: e.id, box: e.hurtbox(), vx: e.body.velocity.x })),
-      backRoom: backRoom({ x: hero.x, facing: hero.logic.facing, footY, body: hitboxes.body }, this.bounds, this.map.platforms),
+      backRoom: backRoom({ x: hero.x, facing: hero.logic.facing, footY, body: hitboxes.body }, this.walls(this.heroBody()), this.footing()),
     };
   }
 
@@ -1431,7 +1451,14 @@ export class Stage extends Phaser.Scene {
   private spawnStorm() {
     const dir = this.hero.logic.facing;
     const c = hitboxes.attacks.d_slash;
-    const sprite = this.add.sprite(this.hero.x + dir * c.cx, this.hero.y + c.cy, 'art').play('effects/d_storm');
+    const y = this.hero.y + c.cy;
+    let x = this.hero.x + dir * c.cx;
+    // 貼著礦山的岩壁施放：不生在岩石裡
+    if (this.map.cave) {
+      const { left, right } = wallsAt(this.solids, { left: this.hero.x, right: this.hero.x, top: y - 1, bottom: y + 1 });
+      x = Phaser.Math.Clamp(x, left, right);
+    }
+    const sprite = this.add.sprite(x, y, 'art').play('effects/d_storm');
     this.storms.push({ sprite, dir, age: 0, attack: newAttack(multiHit(storm)) });
   }
 
@@ -1472,7 +1499,9 @@ export class Stage extends Phaser.Scene {
       this.hitAll(s.attack, this.stormArea(s), s.dir, 'd_storm_hit');
       // 已經離開的敵人不算還在被它打：HP 歸零的不用等它消失就能倒下（再碰到會重新算進來）
       for (const e of this.targets()) if (!touches(this.stormArea(s), e.hurtbox())) e.logic.hitBy.delete(s.attack);
-      const room = s.dir > 0 ? this.bounds.right - r - s.sprite.x : s.sprite.x - this.bounds.left - r;
+      const { x, y } = s.sprite;
+      const { left, right } = this.walls({ left: x, right: x, top: y - 1, bottom: y + 1 });
+      const room = s.dir > 0 ? right - r - x : x - left - r;
       s.sprite.x += s.dir * Math.max(0, Math.min(storm.speed / TICK_HZ, room));
       if (++s.age < ticks(storm.lifeMs)) continue;
       s.sprite.destroy();
@@ -1543,7 +1572,7 @@ export class Stage extends Phaser.Scene {
       ...(this.sword ? [this.swordBox(this.sword)] : []),
     ];
     const mirrors: Area[] = [...(slash && dSlash ? [slash] : []), ...this.storms.map((s) => this.stormArea(s))];
-    const bounds = { ...this.bounds, bottom: GROUND_Y };
+    const bounds = this.map.cave ? { left: -Infinity, right: Infinity, solids: this.solids } : { ...this.bounds, bottom: GROUND_Y };
     this.bullets = this.bullets.filter((b) => {
       const { p, sprite } = b;
       const result = stepProjectile(p, hitboxes.enemies[b.kind].bullet, bounds, heroBox, cuts, this.frozen, mirrors);
@@ -1606,11 +1635,14 @@ export class Stage extends Phaser.Scene {
     const speed = WAVE.distance / ticks(WAVE.lifeMs);
     for (const w of this.waves) {
       w.sprite.x += w.dir * speed;
-      if (++w.age < ticks(WAVE.lifeMs)) continue;
+      // 礦山：中間的高度碰到岩石就散掉
+      const { x, y } = w.sprite;
+      const inRock = this.solids.some((s) => s.left < x && x < s.right && s.top < y && y < s.bottom);
+      if (++w.age < ticks(WAVE.lifeMs) && !inRock) continue;
       w.sprite.destroy();
       w.attack.ended = true;
     }
-    this.waves = this.waves.filter((w) => w.age < ticks(WAVE.lifeMs));
+    this.waves = this.waves.filter((w) => !w.attack.ended);
   }
 
   /** 這張地圖的鏡頭倍率 */

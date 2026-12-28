@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { shotPath } from './env';
-import { ready, shoot, shootFailure, state, until } from './helpers';
+import { ready, rec, shoot, shootFailure, state, until, untilRec, watch, xxx } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
@@ -56,4 +56,34 @@ test('礦山：↓＋Z 只穿得過單向平台，穿不過岩石', async ({ pag
   await page.keyboard.up('ArrowDown');
   await until(page, "s.hero.state === 'Idle'");
   expect((await state(page)).hero.y).toBeCloseTo(1920, 1);
+});
+
+test('礦山：貼著岩壁出招，主角、劍氣、暴風圈都不會進到岩石裡', async ({ page }) => {
+  await ready(page, MAP_1);
+  // 第二個洞室的左邊是岩壁（x 1680）
+  await stand(page, 1900, 1920);
+  await page.keyboard.press('1');
+  await page.keyboard.down('ArrowLeft');
+  await until(page, 's.hero.facing === -1');
+  await page.keyboard.up('ArrowLeft');
+  await watch(page, `
+    r.left = Math.min(r.left ?? 9999, s.hero.x);
+    for (const w of s.waves) r.wave = Math.min(r.wave ?? 9999, w.x);
+    for (const t of s.storms) r.storm = Math.min(r.storm ?? 9999, t.x);
+    if (s.hero.move) (r.moves ??= {})[s.hero.move] = true;
+  `);
+  await page.keyboard.press('c');
+  await untilRec(page, 'r.moves?.c_dash');
+  await until(page, "s.hero.state === 'Idle'");
+  expect((await rec(page)).left).toBeCloseTo(1710, 0);
+  await xxx(page);
+  await until(page, "s.hero.state === 'Idle' && s.waves.length === 0");
+  await page.keyboard.press('1');
+  await page.keyboard.press('d');
+  await untilRec(page, 'r.storm');
+  await until(page, 's.storms.length === 0');
+  const r = await rec(page);
+  expect(r.left).toBeGreaterThan(1709);
+  expect(r.storm).toBeGreaterThanOrEqual(1680);
+  expect(r.wave ?? 1680).toBeGreaterThanOrEqual(1640);
 });
