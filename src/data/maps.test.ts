@@ -128,7 +128,8 @@ describe('地圖資料', () => {
 
   test('平台上的敵人真的站在某個平台的上緣；有頭目場地的地圖沒有', () => {
     const maps: MapData[] = Object.values(STAGES).flatMap((s) => s.maps);
-    for (const { enemies, platforms, arena } of maps)
+    // 礦山的敵人也會站在岩石上，在 mineCourse.test.ts 檢查
+    for (const { enemies, platforms, arena } of maps.filter((m) => !m.cave))
       for (const { x, y } of enemies) {
         if (y === undefined) continue;
         expect(platforms.some((p) => p.top === y && p.x < x && x < p.x + p.w)).toBe(true);

@@ -110,10 +110,20 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.home.y = top;
   }
 
+  /** 放在礦山的 (x, y)：沒有邊界，靠岩石與平台擋住 */
+  placeAt(x: number, y: number) {
+    this.body.setCollideWorldBounds(false).reset(x, y);
+    this.logic.floor = y;
+    Object.assign(this.home, { x, y });
+  }
+
   /** 回到原點、解除警覺；被打倒的與異空柱不動 */
   goHome() {
     if (this.logic.hp === 0 || isPillar(this.logic)) return;
+    this.logic.floor = this.home.y;
     resetEnemy(this.logic, this.home);
+    // 從柱子冒出來的，一樣要再下到地面
+    this.logic.descend = !!this.owner;
     this.wasArmored = armored(this.logic.armor);
     this.breakTicks = 0;
     this.body.reset(this.home.x, this.home.y);

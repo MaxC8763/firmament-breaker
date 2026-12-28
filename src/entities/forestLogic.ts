@@ -1,7 +1,7 @@
 // 森林怪物的決策：一彈一彈地前進，出招分成預備、攻擊、收招三段。受擊、霸體、死亡和其他雜兵共用 enemyLogic；不 import phaser，數值從 tuning 來
 import { lob, type Projectile } from '../combat/projectile';
 import hitboxes from '../data/hitboxes.json';
-import type { ArtFrame } from '../data/manifest';
+import type { ArtFrame, ArtGroup } from '../data/manifest';
 import { FOREST, GRAVITY, GROUND_Y, TICK_HZ, ticks, type ForestAttack, type ForestKind } from '../data/tuning';
 import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyLogic';
 import { launchSpeed } from './heroLogic';
@@ -93,7 +93,7 @@ export function gravityOf(e: EnemyLogic): number {
 const leapGravity = (a: { gravity?: number }) => GRAVITY * (a.gravity ?? 1);
 
 /** 跳到 height 高、落回原本高度，要幾個 tick（和物理同樣的順序：先加重力再移動） */
-function flightTicks(height: number, gravity: number): number {
+export function flightTicks(height: number, gravity: number = GRAVITY): number {
   let v = -launchSpeed(height, gravity);
   let n = 0;
   for (let y = 0; n === 0 || y < -0.5; n++) {
@@ -297,8 +297,16 @@ export function forestFrame(e: EnemyLogic): ArtFrame | undefined {
   if (a.type === 'slam') return e.slam?.frames?.[{ startup: 0, fall: 2, land: 3 }[m.phase as string] ?? 1];
   const g = { attack: e.attack, charge: e.charge, burst: e.burst }[attackAction(e) as 'attack' | 'charge' | 'burst'];
   const length = { startup: ticks(a.windupMs), active: activeTicks(a), recovery: ticks(a.recoverMs) }[m.phase as 'startup' | 'active' | 'recovery'];
-  const frames = (g?.frames ?? []).filter((f) => f.phase === m.phase);
-  if (a.type === 'charge' && m.phase === 'active') return frames[Math.floor(m.t / 6) % frames.length];
-  let left = (m.t / length) * frames.reduce((n, f) => n + f.hold, 0);
+  if (a.type === 'charge' && m.phase === 'active') {
+    const frames = (g?.frames ?? []).filter((f) => f.phase === m.phase);
+    return frames[Math.floor(m.t / 6) % frames.length];
+  }
+  return frameIn(g, m.phase, m.t / length);
+}
+
+/** 標了這一段的格，照 hold 的比例走到 u（0～1）時是哪一格 */
+export function frameIn(g: ArtGroup | undefined, phase: string, u: number): ArtFrame | undefined {
+  const frames = (g?.frames ?? []).filter((f) => f.phase === phase);
+  let left = u * frames.reduce((n, f) => n + f.hold, 0);
   return frames.find((f) => (left -= f.hold) < 0) ?? frames.at(-1);
 }

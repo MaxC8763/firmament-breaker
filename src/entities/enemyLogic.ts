@@ -6,6 +6,7 @@ import { ENEMIES, ENEMY, FOREST, GROUND_Y, TICK_HZ, ticks, type EnemyKind, type 
 import { airborne, forestAttacking, forestFrame, forestHit, harmless, isForest, openingCool, tickForest, type ForestMove } from './forestLogic';
 import { frameAt } from './heroLogic';
 import { isPillar, tickPillar } from './pillarLogic';
+import { biteHit, isSpider, spiderAttacking, spiderFrame, tickSpider, type Sense } from './spiderLogic';
 
 export enum EnemyState {
   Idle,
@@ -33,8 +34,12 @@ export interface EnemyLogic extends Target {
   y: number;
   /** 站的地方的 y：地面，或單向平台的上緣 */
   floor: number;
-  /** 站在平台上的：腳底中心最左、最右走得到哪；站在地面的是 null */
+  /** 腳底中心最左、最右走得到哪：站在平台上、或在礦山裡的才有 */
   roam: { left: number; right: number } | null;
+  /** 礦山的蜘蛛看到的周遭；平地是 null */
+  sense: Sense | null;
+  /** 從平台上的異空柱生出來，還沒下到地面 */
+  descend: boolean;
   /** 1＝面向右、−1＝面向左 */
   facing: 1 | -1;
   /** 目前狀態還剩幾個 tick（硬直、死亡動畫） */
@@ -65,7 +70,7 @@ export interface EnemyLogic extends Target {
   emerge: number;
   /** 森林怪物：這一下小跳經過幾個 tick */
   hopT: number;
-  /** 森林怪物：正在出的招；沒在出招是 null */
+  /** 森林怪物、蜘蛛：正在出的招；沒在出招是 null */
   move: ForestMove | null;
   /** 森林怪物：每一招還要幾個 tick 才能再出，順序同數值裡的 attacks */
   cool: number[];
@@ -101,6 +106,8 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   y: GROUND_Y,
   floor: GROUND_Y,
   roam: null,
+  sense: null,
+  descend: false,
   facing: -1,
   ticks: 0,
   knockVx: 0,
@@ -115,7 +122,7 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   emerge: 0,
   hopT: 0,
   move: null,
-  cool: isForest(kind) ? openingCool(kind) : [],
+  cool: isForest(kind) ? openingCool(kind) : kind === 'mine_spider' ? [0] : [],
   wake: 0,
   armor: newArmor(ENEMIES[kind].armorHits),
   swingHit: false,
@@ -195,13 +202,14 @@ export const enemyHarmful = (e: EnemyLogic) => !isPillar(e) && e.kind !== 'dummy
 /** 出招中顯示哪一格；不在出招是 undefined */
 export const attackFrame = (e: EnemyLogic): ArtFrame | undefined => {
   if (e.state !== EnemyState.Attack || !e.attack) return undefined;
+  if (isSpider(e)) return spiderFrame(e);
   return isForest(e.kind) ? forestFrame(e) : frameAt(e.attack, e.attackT);
 };
 
 /** 這個 tick 碰到主角會造成多少傷害；attack＝算出招打中（一次攻擊只算一次）。碰到也沒事是 null */
 export function contact(e: EnemyLogic): { damage: number; attack: boolean } | null {
   if (!enemyHarmful(e) || harmless(e)) return null;
-  const damage = forestHit(e);
+  const damage = isSpider(e) ? biteHit(e) : forestHit(e);
   if (damage === null) return { damage: ENEMY.contactDamage, attack: false };
   return e.swingHit ? null : { damage, attack: true };
 }
@@ -248,6 +256,7 @@ export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false, fro
     case EnemyState.Gone:
       return { vx: 0 };
     case EnemyState.Attack:
+      if (isSpider(e)) return spiderAttacking(e, heroX - e.x);
       return isForest(e.kind) ? forestAttacking(e, heroX - e.x) : attacking(e);
   }
   const dx = heroX - e.x;
@@ -262,6 +271,7 @@ export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false, fro
     e.state = EnemyState.Idle;
     return { vx: 0 };
   }
+  if (isSpider(e)) return tickSpider(e, dx, heroInReach);
   if (isForest(e.kind)) return tickForest(e, dx, heroInReach);
   switch (e.kind) {
     case 'gunner':

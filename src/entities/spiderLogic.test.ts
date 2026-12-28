@@ -1,0 +1,169 @@
+import { describe, expect, test } from 'vitest';
+import { newAttack, strike } from '../combat/attack';
+import { MOVE_HIT } from '../combat/moves';
+import { overlaps, toWorld, type Box } from '../combat/hitbox';
+import { slide, zoneBox } from '../combat/terrain';
+import { caveCourse } from '../data/courseSim';
+import hitboxes from '../data/hitboxes.json';
+import { STAGES, type MapData, type Platform } from '../data/maps';
+import type { SafeSpot } from '../data/mine';
+import { ENEMIES, GRAVITY, TICK_HZ, ticks } from '../data/tuning';
+import { contact, EnemyState, hurtEnemy, newEnemy, tickEnemy } from './enemyLogic';
+import { lookAround } from './spiderLogic';
+
+const SPIDER = ENEMIES.mine_spider;
+const { body } = hitboxes.enemies.mine_spider;
+interface Cave {
+  solids: Box[];
+  platforms: Platform[];
+  crystals: Box[];
+  safe: SafeSpot[];
+}
+const cave = (o: Partial<Cave>): Cave => ({ solids: [], platforms: [], crystals: [], safe: [], ...o });
+
+/** 一隻站在 (x, y) 的蜘蛛：決策、重力、碰岩石都照遊戲的順序 */
+class Foe {
+  readonly logic;
+  vy = 0;
+  /** 上一次踩著的高度：剛好停在咬到半空時也比得出站在哪一層 */
+  ground: number;
+  /** 走過、跳過的最左與最右 */
+  min: number;
+  max: number;
+  log: string[] = [];
+  constructor(public x: number, public y: number, private readonly at: Cave) {
+    this.logic = newEnemy('mine_spider', x, 30);
+    this.logic.floor = y;
+    this.min = this.max = x;
+    this.ground = y;
+  }
+  get body() {
+    return toWorld(body, this.x, this.y, 1);
+  }
+  run(n: number, hero: { x: number; y: number }) {
+    for (let i = 0; i < n; i++) {
+      Object.assign(this.logic, { x: this.x, y: this.y });
+      lookAround(this.logic, this, hero, this.at);
+      const was = this.logic.state;
+      const out = tickEnemy(this.logic, hero.x, true);
+      if (this.logic.state === EnemyState.Attack && was !== EnemyState.Attack) this.log.push('咬');
+      if (out.vy !== undefined) this.vy = out.vy;
+      this.vy += GRAVITY / TICK_HZ;
+      const m = slide(this.body, out.vx / TICK_HZ, this.vy / TICK_HZ, this.at.solids, this.at.platforms);
+      this.x += m.dx;
+      this.y += m.dy;
+      if (m.down || m.up) this.vy = 0;
+      this.logic.floor = m.down ? this.y : Infinity;
+      if (m.down) this.ground = this.y;
+      this.min = Math.min(this.min, this.x);
+      this.max = Math.max(this.max, this.x);
+    }
+    return this;
+  }
+  touches = (boxes: Box[]) => boxes.some((b) => overlaps(b, this.body));
+}
+
+/** 一塊寬 2000 的岩地，y 1000 */
+const GROUND = cave({ solids: [zoneBox([0, 1000, 2000, 1200])] });
+
+describe('礦坑蜘蛛', () => {
+  test('HP 80：第一段、第二段普攻各中一次就倒', () => {
+    const e = newEnemy('mine_spider', 1000, 30);
+    strike(newAttack(MOVE_HIT.x1!.spec), e, 0);
+    expect(e.hp).toBeGreaterThan(0);
+    strike(newAttack(MOVE_HIT.x2!.spec), e, 20);
+    expect(e.hp).toBe(0);
+  });
+
+  test('水平 700、上下 400 以內才看得到主角，看到了每秒走 160 px 靠近', () => {
+    const seen = (hero: { x: number; y: number }) => new Foe(1000, 1000, GROUND).run(60, hero).x;
+    expect(seen({ x: 1701, y: 1000 })).toBe(1000);
+    expect(seen({ x: 1500, y: 599 })).toBe(1000);
+    expect(seen({ x: 1690, y: 1000 })).toBeCloseTo(1160, 0);
+    expect(seen({ x: 310, y: 1000 })).toBeCloseTo(840, 0);
+  });
+
+  test('200 px：預備 400 ms，往前跳 260 px、高 80 咬人扣 70，收招 500 ms，每 2 秒一次', () => {
+    const f = new Foe(1000, 1000, GROUND);
+    const hero = { x: 1200, y: 1000 };
+    f.run(1, hero);
+    expect(f.log).toEqual(['咬']);
+    f.run(ticks(SPIDER.bite.windupMs) - 1, hero);
+    expect([f.x, f.y]).toEqual([1000, 1000]);
+    let top = f.y;
+    let hits = 0;
+    while (f.logic.move?.phase !== 'recovery') {
+      f.run(1, hero);
+      top = Math.min(top, f.y);
+      if (f.logic.move?.phase === 'active') expect([contact(f.logic)?.damage, ++hits > 0]).toEqual([70, true]);
+    }
+    expect(f.x).toBeCloseTo(1260, -1);
+    expect(1000 - top).toBeGreaterThan(75);
+    expect(1000 - top).toBeLessThan(85);
+    // 收招中碰到只是一般的碰撞傷害
+    expect(contact(f.logic)?.attack).toBe(false);
+    f.run(ticks(SPIDER.bite.recoverMs) + 1, hero);
+    expect(f.logic.state).not.toBe(EnemyState.Attack);
+    expect(new Foe(1000, 1000, GROUND).run(ticks(4100), hero).log).toHaveLength(3);
+  });
+
+  test('走到邊緣就停，咬也不會跳出去；被擊退會掉下去，之後在新的地面活動', () => {
+    const at = cave({ solids: [zoneBox([0, 1400, 3000, 1500])], platforms: [{ x: 800, top: 1000, w: 480 }] });
+    const f = new Foe(1000, 1000, at).run(ticks(5000), { x: 1500, y: 1000 });
+    expect(f.ground).toBe(1000);
+    expect(f.log.length).toBeGreaterThan(1);
+    expect(f.max).toBeLessThanOrEqual(1280 - (body.x + body.w) + 0.01);
+    for (let i = 0; i < 4 && f.ground === 1000; i++) {
+      hurtEnemy(f.logic, 1);
+      f.run(20, { x: 1500, y: 1000 });
+    }
+    f.run(60, { x: 1500, y: 1400 });
+    expect(f.ground).toBe(1400);
+    expect(f.run(120, { x: 2200, y: 1400 }).x).toBeGreaterThan(1500);
+  });
+
+  test('晶刺擋在路上：走路、咬都不會碰到', () => {
+    const spikes = zoneBox([1300, 940, 1500, 1000]);
+    const f = new Foe(1000, 1000, cave({ ...GROUND, crystals: [spikes] }));
+    for (let i = 0; i < 600; i++) {
+      f.run(1, { x: 1560, y: 1000 });
+      expect(f.touches([spikes])).toBe(false);
+    }
+    expect(f.x).toBeGreaterThan(1200);
+  });
+});
+
+describe('蠱毒礦山第三張', () => {
+  const map = STAGES['mine-1'].maps[2] as MapData;
+  const at: Cave = { ...caveCourse(map), safe: map.cave!.safe };
+  const corner = map.cave!.safe.find((s) => s.noFoes)!;
+  const inCorner = (f: Foe) => f.body.left < corner.x2 - 0.01 && f.y === corner.y;
+
+  test('追著站在左下角的主角 10 秒，身體都不進去；被打進去會自己走出來', () => {
+    const f = new Foe(3900, 2040, at);
+    for (let i = 0; i < 600; i++) expect(inCorner(f.run(1, { x: 3240, y: 2040 }))).toBe(false);
+    expect(f.x).toBeLessThan(3500);
+    const pushed = new Foe(3250, 2040, at);
+    expect(inCorner(pushed)).toBe(true);
+    expect(inCorner(pushed.run(180, { x: 3180, y: 2040 }))).toBe(false);
+  });
+
+  test('其他安全位置進得去', () => {
+    const open = map.cave!.safe.at(-1)!;
+    expect(new Foe(5450, open.y, at).run(300, { x: 5340, y: open.y }).x).toBeLessThan(5450);
+  });
+
+  test('在柱子的平台上冒出來的，會自己下到地面，不會掉進旁邊的晶刺坑', () => {
+    for (const x of [4705, 4800, 4895]) {
+      const f = new Foe(x, 1640, at);
+      f.logic.descend = true;
+      for (let i = 0; i < 600; i++) expect(f.run(1, { x: 5450, y: 2040 }).touches(at.crystals)).toBe(false);
+      expect(f.y).toBe(2040);
+      expect(f.logic.descend).toBe(false);
+    }
+  });
+
+  test('原本就在平台上的不會自己下來', () => {
+    expect(new Foe(4440, 1840, at).run(600, { x: 3900, y: 2040 }).ground).toBe(1840);
+  });
+});

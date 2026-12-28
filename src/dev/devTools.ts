@@ -237,7 +237,11 @@ interface Tools {
   /** 把主角放到 (x, y)（腳底；y 沒給就是地面） */
   placeHero(x: number, y?: number): void;
   /** 在 x 放一隻敵人：每種怪物不用等地圖排好就能單獨測；mimic＝異空擬體 */
-  spawn(kind: EnemyKind, x: number, mimic?: boolean): void;
+  spawn(kind: EnemyKind, x: number, mimic?: boolean, y?: number): void;
+  /** 拿掉場上所有的敵人 */
+  clearEnemies(): void;
+  /** 把第 i 隻敵人放到礦山的 (x, y)；原點不變 */
+  placeEnemy(i: number, x: number, y: number): void;
   /** 播一段對話：畫面不用等走到那個人面前就能單獨看 */
   say(talk: Talk): void;
   /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊、森林怪物不出招，場景重來就恢復 */
@@ -605,7 +609,18 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     enter: (map, hp = hero.logic.hp, mp = hero.logic.mp) => void scene.scene.restart({ ...scene.entry, map, hp, mp }),
     setCaveT: (t) => void (scene.caveT = t),
     placeHero: (x, y = GROUND_Y) => hero.body.reset(x, y),
-    spawn: (kind, x, mimic) => void scene.addEnemy(kind, x, mimic),
+    spawn: (kind, x, mimic, y) => void scene.addEnemy(kind, x, mimic, y),
+    clearEnemies: () => {
+      for (const e of scene.enemies) e.destroy();
+      scene.enemies = [];
+    },
+    placeEnemy: (i, x, y) => {
+      const e = scene.enemies[i];
+      const { home } = e;
+      e.home = { ...home };
+      e.placeAt(x, y);
+      e.home = home;
+    },
     say: (talk) => scene.say(talk),
     enemyAttacks: (on) => void (scene.enemyAttacks = on),
     readyAttacks: () => scene.enemies.forEach(({ logic }) => logic.cool.fill(0)),

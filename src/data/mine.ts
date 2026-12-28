@@ -37,6 +37,7 @@ export interface Cave {
 
 const vent = (x: number, y: number, dir: Vent['dir']): Vent => ({ x, y, dir });
 const safe = (x1: number, x2: number, y: number): SafeSpot => ({ x1, x2, y });
+const spider = (x: number, y: number) => ({ kind: 'mine_spider' as const, x, y });
 const plat = (x: number, top: number, w: number): Platform => ({ x, top, w });
 const THEME: MapData['theme'] = { far: 'mine_far', mid: 'mine_mid', ground: 'mine', painted: true };
 
@@ -66,7 +67,7 @@ export const MINE_1: MapData[] = [
       door: { x: 4640, y: 2640 },
     },
     platforms: [plat(1920, 1360, 240), plat(2280, 1640, 240), plat(2760, 1360, 480), plat(3480, 2160, 240), plat(3840, 2400, 240)],
-    enemies: [],
+    enemies: [spider(1500, 1080), spider(2200, 1920), spider(3080, 1360), spider(4320, 2640)],
     items: [
       { kind: 'hp', x: 2880, y: 1360 },
       { kind: 'mp', x: 3960, y: 2400 },
@@ -102,7 +103,7 @@ export const MINE_1: MapData[] = [
       door: { x: 3680, y: 2840 },
     },
     platforms: [plat(1440, 1280, 240)],
-    enemies: [],
+    enemies: [spider(1600, 1800), spider(2520, 2120), spider(1560, 2840), spider(2400, 2840)],
     items: [
       { kind: 'hp', x: 1360, y: 2440 },
       { kind: 'mp', x: 2540, y: 1480 },
@@ -136,7 +137,7 @@ export const MINE_1: MapData[] = [
       door: { x: 5600, y: 2040 },
     },
     platforms: [plat(2040, 820, 240), plat(4080, 1840, 480), plat(4680, 1640, 240)],
-    enemies: [],
+    enemies: [spider(2160, 820), spider(4300, 2040), spider(4440, 1840), { kind: 'void_pillar', x: 4800, y: 1640 }],
     items: [
       { kind: 'mp', x: 2460, y: 1200 },
       { kind: 'hp', x: 4800, y: 2040 },

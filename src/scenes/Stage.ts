@@ -26,6 +26,7 @@ import { Enemy } from '../entities/Enemy';
 import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/enemyLogic';
 import { airborne, isForest, openingCool, spitBall } from '../entities/forestLogic';
 import { isPillar, maySpawn, spawnKinds } from '../entities/pillarLogic';
+import { isSpider, lookAround } from '../entities/spiderLogic';
 import { Hero } from '../entities/Hero';
 import { Npc, TALK_HINT, TALK_HINT_UP, TALK_RANGE } from '../entities/Npc';
 import { activeFrame, casting, cutinProgress, dropInputs, eatItem, frameAt, HeroState, hurtHero, runDirection, skipToRecovery, spikeHero, standAgain, standFor, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
@@ -231,7 +232,7 @@ export class Stage extends Phaser.Scene {
   /** 居民：畫在角色後面 */
   npcs: Npc[];
   /** 這張地圖的異空柱生得出哪些怪 */
-  private spawnKinds: ForestKind[];
+  private spawnKinds: EnemyKind[];
   /** 開場之後加進來幾隻敵人：編號用 */
   private added: number;
   /** 地圖上的道具；吃掉的藏起來，會再生的時間到了再出現 */
@@ -442,7 +443,8 @@ export class Stage extends Phaser.Scene {
     const isBoss = (kind: EnemyKind) => 'boss' in ENEMIES[kind];
     this.enemies = map.enemies.filter((e) => !this.entry.boss || isBoss(e.kind)).map((e, i) => {
       const enemy = new Enemy(this, manifest, e.kind, e.x, `${e.kind}${i}`, e.mimic);
-      const platform = map.platforms.find((p) => p.top === e.y && p.x <= e.x && e.x <= p.x + p.w);
+      if (map.cave) enemy.placeAt(e.x, e.y!);
+      const platform = !map.cave && map.platforms.find((p) => p.top === e.y && p.x <= e.x && e.x <= p.x + p.w);
       if (platform) enemy.standOn(platform);
       return enemy;
     });
@@ -467,7 +469,7 @@ export class Stage extends Phaser.Scene {
       body.checkCollision.down = body.checkCollision.left = body.checkCollision.right = false;
       return body;
     });
-    if (map.cave) for (const { body } of [this.hero, ...this.enemies]) body.setCollideWorldBounds(false);
+    if (map.cave) this.hero.body.setCollideWorldBounds(false);
     else this.physics.add.collider(this.hero, platforms, undefined, (_hero, p) => this.drop === null || Math.abs((p as Phaser.Physics.Arcade.StaticBody).y - this.drop.top) > 1);
 
     // HUD 畫在關卡場景裡、不跟鏡頭捲動；死亡重來時跟著場景重畫
@@ -824,6 +826,8 @@ export class Stage extends Phaser.Scene {
     this.tickFight();
     const heroBox = this.heroHurtbox();
     const spawns: [Enemy, number][] = [];
+    const { cave } = this.map;
+    if (cave) for (const e of this.enemies) if (isSpider(e.logic)) lookAround(e.logic, e, this.hero, { solids: this.solids, platforms: this.map.platforms, crystals: this.crystals, safe: cave.safe });
     const shooters = this.enemies.filter((e) => {
       const reach = e.attackBox();
       // 還沒開戰的頭目站在原地
@@ -921,11 +925,21 @@ export class Stage extends Phaser.Scene {
   /** 記住走過的安全位置；碰到晶刺就扣血、送回去 */
   private touchCrystals() {
     const { hero } = this;
-    if (!this.map.cave || hero.logic.state === HeroState.Dead) return;
+    if (!this.map.cave) return;
+    for (const e of this.enemies) if (e.logic.hp > 0 && !isPillar(e.logic) && !('boss' in ENEMIES[e.logic.kind]) && this.crystals.some((c) => overlaps(c, e.hurtbox()))) this.impale(e);
+    if (hero.logic.state === HeroState.Dead) return;
     if (hero.body.blocked.down && safeAt(this.map.cave.safe, hero)) this.safe = { x: hero.x, y: hero.y };
     if (!this.crystals.some((c) => overlaps(c, this.heroHurtbox()))) return;
     this.playEvent('hero_hurt');
     if (spikeHero(hero.logic)) this.sendBack();
+  }
+
+  /** 雜兵碰到晶刺：當場倒下 */
+  private impale(e: Enemy) {
+    Object.assign(e.logic, { hp: 0, dying: true });
+    hurtEnemy(e.logic, 0);
+    e.flash();
+    this.sfx('hit');
   }
 
   /** 把主角送回最後走過的安全位置：變黑、搬人、變亮，期間關卡停住。任何要送人回去的機關都走這裡 */
@@ -967,7 +981,7 @@ export class Stage extends Phaser.Scene {
 
   /** 礦山：物理走完一步，把主角與敵人這一步的位移照岩石與單向平台截短。之後物理才把位置交給畫面 */
   private collideCave() {
-    for (const o of [this.hero, ...this.enemies]) {
+    for (const o of [this.hero, ...this.enemies] as (Hero | Enemy)[]) {
       const { body } = o;
       const { prev, position, velocity } = body;
       const from: Box = { left: prev.x, right: prev.x + body.width, top: prev.y, bottom: prev.y + body.height };
@@ -979,7 +993,9 @@ export class Stage extends Phaser.Scene {
       if (m.left || m.right) velocity.x = 0;
       if (m.up || m.down) velocity.y = 0;
       for (const side of ['left', 'right', 'up', 'down'] as const) if (m[side]) [body.blocked[side], body.blocked.none] = [true, false];
-      if (isHero) this.heroLedge = m.ledge;
+      if (o instanceof Hero) this.heroLedge = m.ledge;
+      // 怪物不在地上就是在空中，落地才知道站在哪個高度
+      else o.logic.floor = m.down ? position.y + body.height : Infinity;
     }
   }
 
@@ -1083,15 +1099,17 @@ export class Stage extends Phaser.Scene {
   /** 異空柱生的第 n 隻：種類照順序輪流，從預告時鼓起的那一側冒出來，面向主角 */
   private spawnMimic(pillar: Enemy, n: number) {
     const { spawnX, emergeMs } = ENEMIES.void_pillar;
-    const e = this.addEnemy(this.spawnKinds[n % this.spawnKinds.length], pillar.x + pillar.logic.facing * spawnX, true);
+    const e = this.addEnemy(this.spawnKinds[n % this.spawnKinds.length], pillar.x + pillar.logic.facing * spawnX, true, pillar.y);
     e.owner = pillar;
+    e.logic.descend = true;
     e.logic.emerge = ticks(emergeMs);
     e.logic.facing = e.home.facing = pillar.logic.facing;
   }
 
   /** 開場之後才加進來的敵人 */
-  addEnemy(kind: EnemyKind, x: number, mimic = false) {
+  addEnemy(kind: EnemyKind, x: number, mimic = false, y = GROUND_Y) {
     const e = new Enemy(this, this.manifest, kind, x, `${kind}+${this.added++}`, mimic);
+    if (this.map.cave) e.placeAt(x, y);
     this.enemies.push(e);
     return e;
   }

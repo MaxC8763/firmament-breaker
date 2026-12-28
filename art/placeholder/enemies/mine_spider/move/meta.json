@@ -1,0 +1,35 @@
+{
+  "canvas": [
+    384,
+    256
+  ],
+  "pivot": [
+    192,
+    236
+  ],
+  "scale": 2,
+  "fps": 12,
+  "loop": true,
+  "frames": [
+    {
+      "file": "move_00",
+      "hold": 1,
+      "grounded": true
+    },
+    {
+      "file": "move_01",
+      "hold": 1,
+      "grounded": true
+    },
+    {
+      "file": "move_02",
+      "hold": 1,
+      "grounded": true
+    },
+    {
+      "file": "move_03",
+      "hold": 1,
+      "grounded": true
+    }
+  ]
+}

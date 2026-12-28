@@ -717,6 +717,49 @@ const KING_ACTIONS = {
   death: A([F(2, { squash: 0.8, eyes: 'dead' }), F(2, { squash: 0.45, eyes: 'dead' }), F(4, { squash: 0.4, eyes: 'dead' })]),
 };
 
+// ---------------- 礦坑蜘蛛：低矮寬大，八條細長的腿，膝蓋比身體高 ----------------
+const SPIDER = { w: 384, h: 256, px: 192, py: 236 };
+const SPIDER_COL = { body: '#a08f7c', leg: '#75675a', far: '#4d443c', mark: '#3f6b52', fang: '#f2e8d2', eye: '#e0b93c' };
+
+/** step＝腿往前後跨多少（單雙數的腿相反）、back＝身體往後縮、rear＝前腿舉高、jaw＝毒牙張開幾度、curl＝腿縮進來幾成、silk＝嘴邊的白絲 */
+function spiderSVG({ squash = 1, lean = 0, step = 0, back = 0, rear = false, jaw = 0, curl = 0, flip = false, silk = 0, eyes = 'open' }) {
+  const y = (v) => v * squash;
+  const hip = (i) => [-22 + i * 14 - back, y(-50)];
+  const leg = (i, dx, r) => {
+    const s = (i % 2 ? -1 : 1) * step;
+    const foot = rear && i === 3 ? [104, -96] : [([-112, -72, 78, 116][i] + dx + s) * (1 - curl * 0.75), -r - 1];
+    const knee = rear && i === 3 ? [58, y(-128)] : [([-92, -56, 60, 90][i] + dx * 0.8 + s * 0.6 - back) * (1 - curl * 0.5), y([-104, -126, -124, -100][i] + curl * 50)];
+    return [cap(hip(i), knee, r + 1), cap(knee, foot, r)];
+  };
+  const far = [0, 1, 2, 3].flatMap((i) => leg(i, 16, 4));
+  const near = [0, 1, 2, 3].flatMap((i) => leg(i, -4, 5));
+  const tail = [-48 - back, y(-72)], head = [36 - back * 0.6, y(-58)];
+  const marks = [[-78, -84], [-54, -98], [-30, -92]].map(([x, h]) => `<path d="M ${n(x - 10 - back)},${n(y(h) + 14)} L ${n(x - back)},${n(y(h))} L ${n(x + 10 - back)},${n(y(h) + 14)} Z" fill="${SPIDER_COL.mark}"/>`).join('');
+  const fang = (x, a) => {
+    const from = [head[0] + x, head[1] + 14];
+    return cap(from, [from[0] + 5 + jaw * 0.4 * a, from[1] + 24 - jaw * 0.15], 5);
+  };
+  const lit = eyes === 'open' ? SPIDER_COL.eye : '#6d6250';
+  const eyeDots = [[14, -8, 7], [27, -4, 6], [4, -14, 3.5], [16, -20, 3.5], [27, -15, 3]].map(([x, h, r]) =>
+    `<circle cx="${n(head[0] + x)}" cy="${n(head[1] + h * squash)}" r="${r}" fill="${lit}" stroke="${COL.line}" stroke-width="2"/>`).join('');
+  const thread = silk ? `<circle cx="${n(head[0] + 34)}" cy="${n(head[1] + 22)}" r="${silk}" fill="#ffffff" stroke="#8a97a8" stroke-width="3"/>` : '';
+  const inner = group(far, OUTLINE, SPIDER_COL.far) + group(near, OUTLINE, SPIDER_COL.leg) + group([ellipse(tail, 56, 40 * squash)], OUTLINE, SPIDER_COL.body) + marks +
+    group([fang(14, 1), fang(24, 1.4)], OUTLINE, SPIDER_COL.fang) + group([ellipse(head, 34, 27 * squash)], OUTLINE, SPIDER_COL.body) + eyeDots + thread;
+  return { lean, inner: flip ? `<g transform="translate(0 -118) scale(1 -1)">${inner}</g>` : inner };
+}
+
+const SPIDER_ACTIONS = {
+  idle: A([F(6), F(6, { squash: 0.93 })], { loop: true }),
+  move: A([F(1, { step: 16 }), F(1, { squash: 1.05 }), F(1, { step: -16 }), F(1, { squash: 1.05 })], { loop: true }),
+  attack: A([
+    F(3, { back: 14, squash: 0.82 }, { phase: S }), F(3, { back: 20, squash: 0.72, rear: true, jaw: 30 }, { phase: S }),
+    F(3, { back: -14, lean: 6, jaw: 40, step: 12 }, { phase: ACT }), F(3, { back: -10, lean: 10, jaw: 6 }, { phase: ACT }), F(3, { squash: 0.86 }, { phase: REC }),
+  ]),
+  spit: A([F(3, { jaw: 24, lean: -5 }, { phase: S }), F(3, { back: 14, jaw: 34, lean: -10, silk: 12 }, { phase: S }), F(3, { back: -12, lean: 6, jaw: 44 }, { phase: REC })]),
+  hurt: A([F(2, { lean: -12, back: 12, eyes: 'hurt' })]),
+  death: A([F(2, { squash: 0.7, curl: 0.3, eyes: 'dead' }), F(2, { curl: 0.5, flip: true, eyes: 'dead' }), F(4, { curl: 0.9, flip: true, eyes: 'dead' })]),
+};
+
 /** 練習用的木樁：粗木柱加一根橫木，身體綁著繩子 */
 const DUMMY = { w: 320, h: 288, px: 160, py: 268 };
 const dummySVG = () => ({
@@ -736,6 +779,7 @@ const ENEMIES = {
   horned_rabbit: { C: SLIME, svg: rabbitSVG, actions: RABBIT_ACTIONS },
   big_slime: { C: BIG_SLIME, svg: (pose) => jellySVG(BIG_SLIME_BODY, pose), actions: { ...JELLY_BASE, attack: POUNCE } },
   slime: { C: SLIME, svg: (pose) => jellySVG(SLIME_BODY, pose), actions: { ...JELLY_BASE, attack: POUNCE } },
+  mine_spider: { C: SPIDER, svg: spiderSVG, actions: SPIDER_ACTIONS },
   grunt: { C: GRUNT, svg: gruntSVG, actions: GRUNT_ACTIONS },
   gunner: { C: GUNNER, svg: gunnerSVG, actions: GUNNER_ACTIONS },
   heavy: { C: HEAVY, svg: heavySVG, actions: HEAVY_ACTIONS },

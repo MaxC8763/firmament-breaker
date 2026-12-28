@@ -14,9 +14,14 @@ async function stand(page: Page, x: number, y: number) {
   await until(page, `s.tick > ${tick + 2} && s.hero.x === ${x} && Math.abs(s.hero.y - ${y}) < 0.1 && s.hero.state === 'Idle'`);
 }
 const MAP_1 = '?stage=mine-1';
+/** 進礦山的第 n 張，場上沒有敵人：只看地形與機關 */
+async function empty(page: Page, n = 1) {
+  await ready(page, `${MAP_1}&map=${n}`);
+  await game(page, 'clearEnemies()');
+}
 
 test('礦山：從入口開始，牆、地面、天花板都擋得住，鏡頭上下也跟著走', async ({ page }) => {
-  await ready(page, MAP_1);
+  await empty(page);
   await until(page, "s.hero.state === 'Idle' && s.hero.x === 240 && Math.abs(s.hero.y - 1080) < 0.1");
   // 左端的牆
   await page.keyboard.down('ArrowLeft');
@@ -45,7 +50,7 @@ test('礦山：從入口開始，牆、地面、天花板都擋得住，鏡頭�
 });
 
 test('礦山：↓＋Z 只穿得過單向平台，穿不過岩石', async ({ page }) => {
-  await ready(page, MAP_1);
+  await empty(page);
   await stand(page, 2400, 1640);
   await page.keyboard.down('ArrowDown');
   await page.keyboard.press('z');
@@ -59,7 +64,7 @@ test('礦山：↓＋Z 只穿得過單向平台，穿不過岩石', async ({ pag
 });
 
 test('礦山：貼著岩壁出招，主角、劍氣、暴風圈都不會進到岩石裡', async ({ page }) => {
-  await ready(page, MAP_1);
+  await empty(page);
   // 第二個洞室的左邊是岩壁（x 1680）
   await stand(page, 1900, 1920);
   await page.keyboard.press('1');
@@ -89,7 +94,7 @@ test('礦山：貼著岩壁出招，主角、劍氣、暴風圈都不會進到�
 });
 
 test('礦山：掉到晶刺上扣 100、回到最後走過的安全位置；HP 用完就是一般的死亡', async ({ page }) => {
-  await ready(page, MAP_1);
+  await empty(page);
   await stand(page, 850, 1080);
   // 自己走進坑裡
   await watch(page, 'if (s.returning !== null) { r.t = Math.max(r.t ?? 0, s.returning); if (s.returning === 6) r.deep = s.hero.y; }');
@@ -115,7 +120,7 @@ test('礦山：掉到晶刺上扣 100、回到最後走過的安全位置；HP �
 });
 
 test('礦山：毒煙預告時不傷人，噴的時候碰到扣 60；必殺技的靜止中停在原本的進度', async ({ page }) => {
-  await ready(page, MAP_1);
+  await empty(page);
   await game(page, 'setCaveT(130)');
   await stand(page, 4020, 2640);
   await shoot(page, { path: shotPath('mine-vent-rest') });
@@ -139,7 +144,7 @@ test('礦山：毒煙預告時不傷人，噴的時候碰到扣 60；必殺技�
 });
 
 test('礦山：搭兩座移動平台過第 3 張，轉彎與往下走的時候都踩得住，也跳得起來', async ({ page }) => {
-  await ready(page, `${MAP_1}&map=3`);
+  await empty(page, 3);
   await until(page, "s.map === 2 && s.hero.state === 'Idle'");
   await game(page, 'setCaveT(0)');
   await game(page, 'placeHero(1200, 1080)');
@@ -176,4 +181,45 @@ test('礦山：搭兩座移動平台過第 3 張，轉彎與往下走的時候�
   await until(page, "s.hero.state === 'Idle' && Math.abs(s.hero.y - 2040) < 0.1");
   await page.keyboard.up('ArrowDown');
   await shoot(page, { path: shotPath('mine-3-corner') });
+});
+
+test('礦山：蜘蛛會走過來跳咬，打倒會倒下；被推到晶刺上就倒', async ({ page }) => {
+  await ready(page, MAP_1);
+  await game(page, 'setCaveT(0)');
+  await stand(page, 1000 - 60, 1080);
+  // 走路 → 跳咬
+  await game(page, 'placeEnemy(0, 1640, 1080)');
+  await watch(page, `const e = s.enemies.find((x) => x.id === 1); if (e) { r[e.state] = true; r.min = Math.min(r.min ?? 9999, e.x); }`);
+  await untilRec(page, 'r.Walk');
+  await shoot(page, { path: shotPath('mine-spider-walk') });
+  await game(page, 'placeEnemy(0, 1300, 1080)');
+  await stand(page, 1500, 1080);
+  await until(page, "s.enemies[0].frame.includes('attack_01')");
+  await shoot(page, { path: shotPath('mine-spider-windup') });
+  await until(page, 's.enemies[0].y < 1040');
+  await shoot(page, { path: shotPath('mine-spider-bite') });
+  await until(page, 's.hero.hp < 1000');
+  expect((await state(page)).hero.hp).toBe(930);
+  await until(page, "s.hero.state === 'Idle'");
+  // 倒下
+  await game(page, 'hitEnemies(1)');
+  await stand(page, 700, 1080);
+  await game(page, 'placeEnemy(0, 1080, 1100)');
+  await until(page, "s.enemies.length === 3 || s.enemies[0].frame.includes('death_01')");
+  await shoot(page, { path: shotPath('mine-spider-death') });
+  await until(page, "!s.enemies.some((e) => e.id === 1)");
+  expect((await rec(page)).Attack).toBe(true);
+});
+
+test('礦山：異空柱在平台上生出紅黑色的蜘蛛，牠會自己下到地面，不會掉進晶刺坑', async ({ page }) => {
+  await ready(page, `${MAP_1}&map=3`);
+  await game(page, 'enemyAttacks(true)');
+  await stand(page, 5420, 2040);
+  await page.keyboard.press('3');
+  await until(page, 's.enemies.some((e) => e.mimic)', 20_000);
+  await until(page, "s.enemies.some((e) => e.mimic && e.state === 'Walk')");
+  await game(page, 'placeHero(4800, 1840)');
+  await shoot(page, { path: shotPath('mine-spider-void') });
+  await stand(page, 5420, 2040);
+  await until(page, 's.enemies.some((e) => e.mimic && Math.abs(e.y - 2040) < 0.1)', 20_000);
 });

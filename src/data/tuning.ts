@@ -412,6 +412,14 @@ export const ENEMIES = {
    * 生之前 warnMs 換圖預告，擬體從柱子中心往主角那一側 spawnX 冒出，先站 emergeMs 才行動，這段時間碰到不受傷
    */
   void_pillar: { hp: 240, armorHits: 0, breakMs: 0, breakStaggerMs: 0, range: 1400, everyMs: 6000, warnMs: 500, max: 3, spawnX: 95, emergeMs: 500 },
+  /**
+   * 礦坑蜘蛛：在水平 sight.x、上下 sight.y 以內看得到主角，靠近到 stopRange 就停。
+   * bite＝range 內、上下差 reachY 以內就預備、往前跳 px 遠、height 高咬人
+   */
+  mine_spider: {
+    hp: 80, speed: 160, sight: { x: 700, y: 400 }, stopRange: 60, armorHits: 0, breakMs: 0, breakStaggerMs: 0,
+    bite: { range: 300, reachY: 220, everyMs: 2000, windupMs: 400, recoverMs: 500, damage: 70, px: 260, height: 80, sfx: 'monster_dash' as FoeSfx },
+  },
   /** 練習用的木樁：打不壞，HP 每次被打都補滿；只會晃 */
   dummy: { hp: 9999, armorHits: 0, breakMs: 0, breakStaggerMs: 0, swayMs: 500, swayDeg: 7 },
   ...FOREST,
