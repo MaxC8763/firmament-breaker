@@ -1010,8 +1010,8 @@ async function main() {
   // 黏網：身上的蛛網定位點是主角的腳底
   for (const [name, size, pivot, svgs, hold] of [
     ['bullet', [128, 128], [64, 64], [webBallSVG(0), webBallSVG(1)], 2],
-    ['splash', [128, 128], [64, 86], [webSplatSVG()], 3],
-    ['web', [288, 256], [144, 244], [0, 1, 2].map((k) => `<g transform="translate(48 0)">${webOnSVG(k)}</g>`), 1],
+    ['splash', [128, 128], [64, 86], [`<g transform="translate(0 -2)">${webSplatSVG()}</g>`], 3],
+    ['web', [288, 256], [144, 244], [1, 1, 48].map((y, k) => `<g transform="translate(48 ${y})">${webOnSVG(k)}</g>`), 1],
   ]) {
     for (const [k, svg] of svgs.entries()) await put(`enemies/mine_spider/${name}/${name}_${id2(k)}.png`, await toPng(svgDoc(...size, svg)));
     await putJson(`enemies/mine_spider/${name}/meta.json`, {
