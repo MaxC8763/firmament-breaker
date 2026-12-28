@@ -67,6 +67,8 @@ export const widthOf = (map: MapData) => map.width ?? WORLD_WIDTH;
 
 /** 出口的門在哪：中心的 x 與門檻的 y */
 export const doorOf = (map: MapData) => map.cave?.door ?? { x: DOOR.x, y: GROUND_Y };
+/** 入口：主角的腳底 */
+export const startOf = (map: MapData) => map.cave?.start ?? { x: HERO.startX, y: GROUND_Y };
 
 /** 平台的厚度：畫出來的樣子，也是 ↓＋Z 往下穿時要掉過的距離 */
 export const PLATFORM_THICKNESS = 24;

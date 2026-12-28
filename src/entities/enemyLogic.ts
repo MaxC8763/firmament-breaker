@@ -123,6 +123,12 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   pendingHurt: null,
 });
 
+/** 回到原點、解除警覺：換一份新的狀態，只留 HP 和打過牠的攻擊 */
+export function resetEnemy(e: EnemyLogic, home: { x: number; facing: 1 | -1 }): void {
+  const { hp, hitBy, floor, roam } = e;
+  Object.assign(e, newEnemy(e.kind, home.x, e.deathTicks, e.attack, e.charge, e.stun), { hp, hitBy, floor, roam, y: floor, facing: home.facing, mimic: e.mimic, burst: e.burst, slam: e.slam });
+}
+
 /** 用哪一組圖：enemies/<這個>/<動作> */
 export const skinOf = (e: EnemyLogic) => (e.mimic ? `void_${e.kind}` : e.kind);
 

@@ -176,6 +176,9 @@ export interface GameState {
   contactHits: number;
   /** 必殺技的靜止中 */
   frozen: boolean;
+  /** 最後走過的安全位置（平地是入口）；returning＝正在送回去，經過幾個 tick */
+  safe: { x: number; y: number };
+  returning: number | null;
   /** 頭目戰：狀態、血條上的名字（沒有血條是空字串）、目前左右能走到哪 */
   fight: { state: string; name: string } | null;
   /** 打倒頭目的演出：過了幾個 tick（1/60 秒）、還有幾個淡出中的招式；沒有在演是 null */
@@ -565,6 +568,8 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         xMoveLog: [...xMoveLog],
         contactHits: scene.contactHits,
         frozen: scene.frozen,
+        safe: scene.safe,
+        returning: scene.returning?.t ?? null,
         fight: scene.fight && { state: scene.fight.state, name: scene.bossName.text },
         ko: scene.ko && { t: scene.ko.t, shots: scene.ko.shots.length },
         koSound: koSound(scene),

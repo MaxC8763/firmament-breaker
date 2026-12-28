@@ -2,12 +2,13 @@ import Phaser from 'phaser';
 import { addMp, hitSoundDue, multiHit, newAttack, strike, type AttackInstance, type HitResult } from '../combat/attack';
 import { BEAM, BEAM_EMITTER, BEAM_LIFE, BEAM_PRE, BEAM_SCALE, beamBox as beamBoxAt, beamTexture, keyAt, type BeamKey } from '../combat/beam';
 import { dashSpan, resolveDash, type Span } from '../combat/dash';
+import { blackout, RETURN_END, RETURN_MOVE, safeAt } from '../combat/hazards';
 import { koAt, koSfx, koShake } from '../combat/ko';
 import { koLines } from './koLines';
 import { MOVE_HIT } from '../combat/moves';
 import { stepProjectile, type Projectile } from '../combat/projectile';
 import { backRoom } from '../combat/resolveXMove';
-import { footingAt, slide, solidsOf, wallsAt } from '../combat/terrain';
+import { footingAt, slide, solidsOf, wallsAt, zoneBox } from '../combat/terrain';
 import { handPoint, newSword, stepSword, type Sword } from '../combat/sword';
 import { hitVolume, mixTick, nextKey, type HitSound, type SfxVariants } from '../combat/sfx';
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
@@ -16,7 +17,7 @@ import { DIALOGUE, STAGE_TALK, type DialogueId, type Talk } from '../data/dialog
 import type { Manifest } from '../data/manifest';
 import { DEMO, DEMO_ROWS, demoFrame, litCaps, rowAt, TOUR_END, tourAt } from '../data/demo';
 import { FOOD_KEY, take, type Food } from '../data/food';
-import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, widthOf, type Entry, type MapData, type Platform, type StageData } from '../data/maps';
+import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, startOf, widthOf, type Entry, type MapData, type Platform, type StageData } from '../data/maps';
 import { talkOf } from '../data/npcs';
 import { CAMERA, CAVE_FOLLOW_Y, DASH, ENEMIES, FOREST, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WALL_SHAKE, WAVE, ticks, type EnemyKind, type ForestKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
@@ -26,7 +27,7 @@ import { airborne, isForest, openingCool, spitBall } from '../entities/forestLog
 import { isPillar, maySpawn, spawnKinds } from '../entities/pillarLogic';
 import { Hero } from '../entities/Hero';
 import { Npc, TALK_HINT, TALK_HINT_UP, TALK_RANGE } from '../entities/Npc';
-import { activeFrame, casting, cutinProgress, dropInputs, eatItem, frameAt, HeroState, hurtHero, runDirection, skipToRecovery, standFor, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
+import { activeFrame, casting, cutinProgress, dropInputs, eatItem, frameAt, HeroState, hurtHero, runDirection, skipToRecovery, spikeHero, standAgain, standFor, swingSoundDue, type Attack, type Move, type XSpace } from '../entities/heroLogic';
 import { direction, noButtons, snapFrame, TICK_MS, type Button, type InputFrame } from '../input/input';
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
@@ -297,6 +298,12 @@ export class Stage extends Phaser.Scene {
   bounds: { left: number; right: number };
   /** 礦山的岩石；平地的地圖是空的 */
   solids: Box[];
+  /** 晶刺的範圍 */
+  private crystals: Box[];
+  /** 最後走過的安全位置 */
+  safe: { x: number; y: number };
+  /** 正在送回安全位置：經過幾個 tick、蓋住畫面的黑幕 */
+  returning: { t: number; black: Phaser.GameObjects.Rectangle } | null;
   /** 礦山裡，主角腳下的單向平台；踩著岩石或在空中是 null */
   private heroLedge: Platform | null;
   /** 這張地圖的頭目戰：waiting＝主角還沒走進場地，頭目不行動也打不到；沒有頭目的地圖是 null */
@@ -367,6 +374,9 @@ export class Stage extends Phaser.Scene {
     const { cave } = this.map;
     this.solids = cave ? solidsOf({ width: this.mapWidth, ...cave }) : [];
     this.heroLedge = null;
+    this.crystals = cave ? cave.crystals.map(zoneBox) : [];
+    this.safe = { ...startOf(this.map) };
+    this.returning = null;
     this.fight = null;
     this.ko = null;
     this.finisher = null;
@@ -424,7 +434,7 @@ export class Stage extends Phaser.Scene {
     const boss = map.arena && this.enemies.find((e) => isBoss(e.logic.kind));
     if (boss) this.fight = { boss, state: 'waiting' };
     this.hero = new Hero(this, manifest);
-    if (map.cave) this.hero.setPosition(map.cave.start.x, map.cave.start.y);
+    if (map.cave) this.hero.setPosition(this.safe.x, this.safe.y);
     if (this.entry.boss) this.hero.setX(map.arena!.start - 100);
     if (this.entry.x !== undefined) this.hero.setX(this.entry.x);
     const asked = played.has('jumpAsk') || cleared().includes(this.entry.stage);
@@ -725,6 +735,11 @@ export class Stage extends Phaser.Scene {
         this.tickKo(this.ko);
         continue;
       }
+      if (this.returning) {
+        this.pressed = noButtons();
+        this.tickReturn(this.returning);
+        continue;
+      }
       if (this.hitstop > 0) {
         this.hitstop--;
         continue;
@@ -861,8 +876,50 @@ export class Stage extends Phaser.Scene {
       if ((dir < 0 && blocked.left) || (dir > 0 && blocked.right)) this.toMap();
     }
     if (this.map.fullMp) hero.logic.mp = HERO.mpMax;
+    this.touchCrystals();
     if (hero.logic.wantsRestart) this.gameOver();
     if (!this.ko && this.bossBeaten()) this.startKo();
+  }
+
+  /** 記住走過的安全位置；碰到晶刺就扣血、送回去 */
+  private touchCrystals() {
+    const { hero } = this;
+    if (!this.map.cave || hero.logic.state === HeroState.Dead) return;
+    if (hero.body.blocked.down && safeAt(this.map.cave.safe, hero)) this.safe = { x: hero.x, y: hero.y };
+    if (!this.crystals.some((c) => overlaps(c, this.heroHurtbox()))) return;
+    this.playEvent('hero_hurt');
+    if (spikeHero(hero.logic)) this.sendBack();
+  }
+
+  /** 把主角送回最後走過的安全位置：變黑、搬人、變亮，期間關卡停住。任何要送人回去的機關都走這裡 */
+  private sendBack() {
+    const { width, height } = this.scale;
+    const black = this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0).setScrollFactor(0).setDepth(970);
+    this.pin(black);
+    this.returning = { t: 0, black };
+  }
+
+  private tickReturn(r: NonNullable<Stage['returning']>) {
+    r.black.setFillStyle(0x000000, blackout(++r.t));
+    if (r.t === RETURN_MOVE) {
+      // 先讓還沒倒下的敵人回到原點、清掉還在飛的東西，再搬主角
+      for (const e of this.enemies) e.goHome();
+      const { waves, storms, beams, sword, slash } = this;
+      for (const a of [...waves, ...storms, ...beams, sword, slash]) if (a) a.attack.ended = true;
+      for (const o of [...waves, ...storms, ...this.bullets]) o.sprite.destroy();
+      for (const b of beams) b.view.destroy();
+      sword?.sprite.destroy();
+      [this.waves, this.storms, this.beams, this.bullets, this.sword, this.slash] = [[], [], [], [], null, null];
+      standAgain(this.hero.logic);
+      this.hero.body.reset(this.safe.x, this.safe.y);
+      this.dropY = null;
+      this.hitstop = 0;
+      const camera = this.cameras.main;
+      camera.centerOn(this.hero.x - camera.followOffset.x, this.hero.y);
+    }
+    if (r.t < RETURN_END) return;
+    r.black.destroy();
+    this.returning = null;
   }
 
   /** 主角站在門前 */
@@ -992,7 +1049,7 @@ export class Stage extends Phaser.Scene {
     const e = this.addEnemy(this.spawnKinds[n % this.spawnKinds.length], pillar.x + pillar.logic.facing * spawnX, true);
     e.owner = pillar;
     e.logic.emerge = ticks(emergeMs);
-    e.logic.facing = pillar.logic.facing;
+    e.logic.facing = e.home.facing = pillar.logic.facing;
   }
 
   /** 開場之後才加進來的敵人 */

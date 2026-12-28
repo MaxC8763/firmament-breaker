@@ -3,7 +3,38 @@ import type { Box } from '../combat/hitbox';
 import { PLATFORM_THICKNESS, type MapData } from '../data/maps';
 
 /** 洞穴的配色：後面的岩壁、岩石、踩得到的岩面、天花板的邊、木板 */
-const COLOR = { back: 0x5a534a, backDark: 0x4b453e, rock: 0x3a3430, floor: 0x8d8272, edge: 0x26211e, wood: 0xb07a42, woodDark: 0x6e4826 };
+const COLOR = { back: 0x5a534a, backDark: 0x4b453e, rock: 0x3a3430, floor: 0x8d8272, edge: 0x26211e, wood: 0xb07a42, woodDark: 0x6e4826, crystal: 0xb04be0, shine: 0xf0c8ff };
+
+/** 晶刺長在哪一面：靠著岩石的那一邊；先看地板，再看天花板與牆 */
+export function crystalSide({ left, top, right, bottom }: Box, solids: Box[]): 'floor' | 'ceiling' | 'left' | 'right' {
+  const rock = (x: number, y: number) => solids.some((s) => s.left < x && x < s.right && s.top < y && y < s.bottom);
+  const [cx, cy] = [(left + right) / 2, (top + bottom) / 2];
+  if (rock(cx, bottom + 5)) return 'floor';
+  if (rock(cx, top - 5)) return 'ceiling';
+  return rock(left - 5, cy) ? 'left' : 'right';
+}
+
+/** 一排尖刺，填滿整個範圍 */
+function drawCrystals(g: Phaser.GameObjects.Graphics, box: Box, solids: Box[]) {
+  const side = crystalSide(box, solids);
+  const across = side === 'floor' || side === 'ceiling';
+  const [from, to] = across ? [box.left, box.right] : [box.top, box.bottom];
+  const n = Math.round((to - from) / 30);
+  const w = (to - from) / n;
+  const [base, tip] = { floor: [box.bottom, box.top], ceiling: [box.top, box.bottom], left: [box.left, box.right], right: [box.right, box.left] }[side];
+  for (let i = 0; i < n; i++) {
+    const a = from + i * w;
+    // 高矮交錯
+    const t = base + (tip - base) * (i % 2 ? 0.75 : 1);
+    const spike = (l: number, m: number, r: number, color: number) => {
+      g.fillStyle(color);
+      if (across) g.fillTriangle(l, base, m, t, r, base);
+      else g.fillTriangle(base, l, t, m, base, r);
+    };
+    spike(a, a + w / 2, a + w, COLOR.crystal);
+    spike(a + w * 0.15, a + w / 2, a + w * 0.45, COLOR.shine);
+  }
+}
 
 /** 礦山的背景、岩石與單向平台：畫在所有角色後面 */
 export function drawCave(scene: Phaser.Scene, map: MapData, solids: Box[]) {
@@ -39,6 +70,7 @@ export function drawCave(scene: Phaser.Scene, map: MapData, solids: Box[]) {
     g.fillStyle(COLOR.floor);
     for (const [a, b] of free(s.left, s.right, (o) => o.bottom === s.top, lr)) g.fillRect(a, s.top, b - a, 14);
   }
+  for (const [x1, y1, x2, y2] of map.cave!.crystals) drawCrystals(g, { left: x1, top: y1, right: x2, bottom: y2 }, solids);
   for (const p of map.platforms) {
     g.fillStyle(COLOR.woodDark).fillRect(p.x, p.top, p.w, PLATFORM_THICKNESS);
     g.fillStyle(COLOR.wood).fillRect(p.x, p.top, p.w, 14);

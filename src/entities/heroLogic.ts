@@ -417,6 +417,20 @@ export function hurtHero(h: HeroLogic, damage: number, dir: number): boolean {
   return true;
 }
 
+/** 碰到晶刺：什麼無敵都擋不住，扣最大 HP 的 1/10。回傳還活不活著：活著的要送回安全位置 */
+export function spikeHero(h: HeroLogic): boolean {
+  if (!h.invincible) h.hp = Math.max(0, h.hp - HERO.hpMax / 10);
+  if (h.hp > 0) return true;
+  Object.assign(h, { state: HeroState.Dead, attack: null, slideV: 0, stateTicks: 0, knockDir: 0 });
+  return false;
+}
+
+/** 送回安全位置：重新站好、短暫無敵；只留 HP、MP 與面向 */
+export function standAgain(h: HeroLogic): void {
+  const { tick, facing, hp, mp, mpFlash, invincible } = h;
+  Object.assign(h, newHero(h.moves), { tick, facing, hp, mp, mpFlash, invincible, invulnTicks: ticks(HERO.invulnMs) });
+}
+
 /** 吃道具：HP +300、MP +100，超過上限的部分捨去，滿了也照吃；死亡時不吃。回傳有沒有吃掉 */
 export function eatItem(h: HeroLogic, kind: 'hp' | 'mp'): boolean {
   if (h.state === HeroState.Dead) return false;

@@ -9,7 +9,7 @@ import type { Stage } from '../scenes/Stage';
 import { airborne, attackAction, bounceLift, gravityOf, hopView, hurtRect, starTicks } from './forestLogic';
 import { frameAt } from './heroLogic';
 import { isPillar, pillarAction } from './pillarLogic';
-import { attackFrame, dummySway, EnemyState, holdTicks, newEnemy, skinOf, tickEnemy, type EnemyLogic } from './enemyLogic';
+import { attackFrame, dummySway, EnemyState, holdTicks, newEnemy, resetEnemy, skinOf, tickEnemy, type EnemyLogic } from './enemyLogic';
 import { shadowOf } from './slimeKing';
 
 /** 各狀態播哪個動作：動畫鍵是 enemies/<哪一組圖>/<動作> */
@@ -58,6 +58,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private placed: ArtGroup;
   /** 小跳讓圖離地多高；判定框留在地面 */
   lift = 0;
+  /** 原點：放在地圖上的位置，或從異空柱冒出來的位置；送主角回安全位置之前，沒被打倒的都回到這裡 */
+  home: { x: number; y: number; facing: 1 | -1 };
   /** 從哪一根異空柱生出來的 */
   owner?: Enemy;
 
@@ -77,6 +79,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     const death = group('death') ?? idle;
     this.logic = newEnemy(kind, x, holdTicks((death.frames ?? []).map((f) => f.hold), death.fps), group('attack'), group('charge'), group('dizzy'));
     this.logic.mimic = mimic;
+    this.home = { x, y: GROUND_Y, facing: this.logic.facing };
     this.logic.burst = group('burst');
     this.logic.slam = group('slam');
 
@@ -104,6 +107,16 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.logic.roam = { left: x - body.x, right: x + w - (body.x + body.w) };
     this.body.setBoundsRectangle(new Phaser.Geom.Rectangle(x, 0, w, top));
     this.body.reset(this.x, top);
+    this.home.y = top;
+  }
+
+  /** 回到原點、解除警覺；被打倒的與異空柱不動 */
+  goHome() {
+    if (this.logic.hp === 0 || isPillar(this.logic)) return;
+    resetEnemy(this.logic, this.home);
+    this.wasArmored = armored(this.logic.armor);
+    this.breakTicks = 0;
+    this.body.reset(this.home.x, this.home.y);
   }
 
   destroy(fromScene?: boolean) {

@@ -87,3 +87,29 @@ test('礦山：貼著岩壁出招，主角、劍氣、暴風圈都不會進到�
   expect(r.storm).toBeGreaterThanOrEqual(1680);
   expect(r.wave ?? 1680).toBeGreaterThanOrEqual(1640);
 });
+
+test('礦山：掉到晶刺上扣 100、回到最後走過的安全位置；HP 用完就是一般的死亡', async ({ page }) => {
+  await ready(page, MAP_1);
+  await stand(page, 850, 1080);
+  // 自己走進坑裡
+  await watch(page, 'if (s.returning !== null) { r.t = Math.max(r.t ?? 0, s.returning); if (s.returning === 6) r.deep = s.hero.y; }');
+  await page.keyboard.down('ArrowRight');
+  await until(page, 's.returning > 6');
+  await page.keyboard.up('ArrowRight');
+  await shoot(page, { path: shotPath('mine-crystal-dark') });
+  await until(page, 's.hero.hp === 900 && s.returning === null');
+  const back = await state(page);
+  expect(back.hero).toMatchObject({ y: 1080, state: 'Idle' });
+  expect(back.hero.x).toBeGreaterThan(849);
+  expect(back.hero.x).toBeLessThan(901);
+  await shoot(page, { path: shotPath('mine-crystal-back') });
+  // 走過第二個安全位置之後，回到第二個
+  await stand(page, 2040, 1360);
+  await game(page, 'placeHero(2820, 2100)');
+  await until(page, 's.hero.hp === 800 && s.returning === null');
+  expect((await state(page)).hero).toMatchObject({ x: 2040, y: 1360 });
+  await game(page, 'setHp(100)');
+  await game(page, 'placeHero(2820, 2100)');
+  await until(page, 's.gameOver !== null');
+  expect((await state(page)).hero.hp).toBe(0);
+});
