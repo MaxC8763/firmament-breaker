@@ -23,7 +23,7 @@ export interface Leg {
  * 稍微轉向鏡頭，所以遠的那一側整排都再往前一點、高一點
  */
 export const LEGS: readonly Leg[] = [
-  ...[[75, 470, 280, 660], [40, 190, 234, 620], [5, -130, 214, 600], [-30, -440, 286, 636]].map(([x, rest, thigh, shin]) => ({ hip: { x, y: -400 }, rest, thigh, shin, far: false })),
+  ...[[75, 470, 280, 660], [40, 125, 214, 605], [5, -130, 214, 600], [-30, -440, 286, 636]].map(([x, rest, thigh, shin]) => ({ hip: { x, y: -400 }, rest, thigh, shin, far: false })),
   ...[[130, 530, 280, 660], [95, 290, 234, 620], [55, -50, 214, 600], [15, -350, 286, 636]].map(([x, rest, thigh, shin]) => ({ hip: { x, y: -435 }, rest, thigh, shin, far: true })),
 ];
 /** 兩條前腿：重踏用的 */

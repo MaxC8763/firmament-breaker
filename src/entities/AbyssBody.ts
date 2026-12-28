@@ -78,18 +78,19 @@ export class AbyssBody {
       edge.setPosition(p.x + ox * Math.cos(rotation) - oy * Math.sin(rotation), p.y + ox * Math.sin(rotation) + oy * Math.cos(rotation));
       edge.setRotation(rotation).setScale(scaleX * (1 + gx), scaleY * (1 + gy));
     };
-    /** 一節腿：圖是直的，上端接 from、下端接 to */
-    const limb = (part: Part, from: Point, to: Point, length: number, tint: number | null) =>
-      put(part, from, Math.atan2(to.y - from.y, to.x - from.x) - Math.PI / 2, f, Math.hypot(to.x - from.x, to.y - from.y) / length, tint);
+    /** 一節腿：圖的上端接 from、下端接 to，中段往右彎；side＝−1 的後腿左右翻過來，都往外彎、往上拱 */
+    const limb = (part: Part, from: Point, to: Point, length: number, side: number, tint: number | null) =>
+      put(part, from, Math.atan2(to.y - from.y, to.x - from.x) - Math.PI / 2, side, Math.hypot(to.x - from.x, to.y - from.y) / length, tint);
 
     LEGS.forEach((leg, i) => {
       const { hip, rest, far } = leg;
       const from = at(hip);
       const foot = { x: feet[i].x, y: feet[i].y + (far ? 0 : NEAR_DROP) };
-      const { knee } = kneeAt(from, foot, f * Math.sign(rest), leg);
+      const side = f * Math.sign(rest);
+      const { knee } = kneeAt(from, foot, side, leg);
       const tint = far ? FAR_TINT : null;
-      limb(this.legs[i].thigh, from, knee, THIGH, tint);
-      limb(this.legs[i].shin, knee, foot, SHIN, tint);
+      limb(this.legs[i].thigh, from, knee, THIGH, side, tint);
+      limb(this.legs[i].shin, knee, foot, SHIN, side, tint);
     });
     put(this.trunk, at(TRUNK), f * tilt, f, 1, null);
     const mouth = phase === 'down' ? 'dizzy' : phase === 'back' || phase === 'lunge' ? 'bite' : 'idle';

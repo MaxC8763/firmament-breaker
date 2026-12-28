@@ -787,11 +787,14 @@ function abyssHead(mouth, eyes) {
   return fang(20, 0.4) + fang(66, 1) + group([shape('M -96,6 Q -92,-84 0,-88 Q 88,-84 98,-4 Q 96,58 20,64 Q -80,66 -96,6 Z')], OUTLINE, ABYSS_COL.body) +
     [[56, -18, 19], [16, -30, 16], [80, -46, 10], [44, -58, 9], [12, -66, 7], [-14, -46, 8]].map(eye).join('');
 }
-/** 腿的一節：從關節 (0,0) 往下長 length，上寬下窄；tip＝末端是尖的腳爪 */
-function abyssLimb(length, top, bottom, tip) {
-  const d = tip
-    ? `M ${-top},0 L ${n(-bottom)},${n(length * 0.72)} Q ${n(-bottom * 0.6)},${n(length * 0.9)} 0,${length} Q ${n(bottom * 1.1)},${n(length * 0.88)} ${n(bottom)},${n(length * 0.72)} L ${top},0 Z`
-    : `M ${-top},0 L ${n(-bottom)},${length} L ${n(bottom)},${length} L ${top},0 Z`;
+/** 腿的一節：從關節 (0,0) 往下長 length，中段往右彎出 bow，兩端在同一條直線上；上寬下窄，tip＝末端是尖的腳爪 */
+function abyssLimb(length, top, bottom, bow, tip) {
+  const side = (dir) => Array.from({ length: 25 }, (_, i) => {
+    const t = i / 24;
+    const half = tip && t > 0.7 ? bottom * (1 - ((t - 0.7) / 0.3) ** 1.6) : top + (bottom - top) * Math.min(1, t / (tip ? 0.7 : 1));
+    return [bow * 4 * t * (1 - t) + dir * half, length * t];
+  });
+  const d = poly([...side(-1), ...side(1).reverse()], true);
   return group([shape(d)], OUTLINE, ABYSS_COL.leg) + group([circle([0, 0], top + 4)], OUTLINE, ABYSS_COL.joint) + (tip ? '' : group([circle([0, length], bottom + 5)], OUTLINE, ABYSS_COL.joint));
 }
 const abyssBody = () =>
@@ -804,9 +807,9 @@ const ABYSS_PARTS = [
   ['bite', [272, 256], [136, 120], abyssHead(38, true)],
   ['dizzy', [272, 256], [136, 120], abyssHead(18, false)],
   ['body', [608, 320], [304, 160], abyssBody()],
-  ['thigh', [96, 368], [48, 34], abyssLimb(280, 24, 19)],
-  ['shin', [96, 704], [48, 34], abyssLimb(650, 18, 13, true)],
-  ['claw', [128, 704], [64, 34], abyssLimb(650, 24, 30, true)],
+  ['thigh', [96, 368], [48, 34], abyssLimb(280, 24, 19, 14)],
+  ['shin', [128, 704], [64, 34], abyssLimb(650, 18, 13, 30, true)],
+  ['claw', [160, 704], [80, 34], abyssLimb(650, 24, 30, 36, true)],
 ];
 
 /** 練習用的木樁：粗木柱加一根橫木，身體綁著繩子 */
