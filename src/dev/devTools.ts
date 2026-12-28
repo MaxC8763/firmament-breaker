@@ -171,7 +171,7 @@ export interface GameState {
   /** 遊戲結束的視窗：有哪些選項、選到哪一個；沒開是 null */
   gameOver: ReturnType<GameOver['view']> | null;
   /** 選關清單開著時的項目與選到第幾項；沒開是 null */
-  stageSelect: { options: string[]; selected: number } | null;
+  stageSelect: { options: string[]; selected: number; firstTalk: boolean } | null;
   /** 這一局播過的音效：鍵 → 每次播放時的 tick */
   sounds: Record<string, number[]>;
   /** 暴風圈的風聲，看音效管理器裡實際的音效：有在播是 'playing'，都暫停中是 'paused'，沒有是 null */

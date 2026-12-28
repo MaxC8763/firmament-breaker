@@ -139,6 +139,59 @@ test('第三關：史萊姆王在對話之後才開戰，打完先說完話才�
   expect((await state(page)).dialogue).toBeNull();
 });
 
+test('選關清單打開「初遇的台詞」：打過的關也播，每次從清單進去都再播一次，不記進度', async ({ page }) => {
+  const done = '["forest-1","salgia-jump"]';
+  await page.addInitScript((v) => localStorage.setItem('firmament-breaker:cleared', v), done);
+  await ready(page, '?stage=forest-1');
+  expect((await state(page)).dialogue).toBeNull();
+  /** 用清單進第 i 項 */
+  const pick = async (i: number, name: string) => {
+    for (let n = 1; n <= i; n++) await pressOnce(page, 'ArrowDown', `s.stageSelect.selected === ${n}`);
+    expect((await state(page)).stageSelect.options[i]).toBe(name);
+    await page.keyboard.press('z');
+  };
+  await pressOnce(page, 'Tab', 's.stageSelect?.firstTalk === false');
+  await pressOnce(page, 't', 's.stageSelect.firstTalk');
+  await shoot(page, { path: shotPath('dialogue-switch') });
+  await pick(0, '邂逅之森 第一關 第 1 張');
+  await read(page, 'forest1');
+  await pressOnce(page, 'Tab', 's.stageSelect?.firstTalk');
+  await pick(0, '邂逅之森 第一關 第 1 張');
+  await until(page, 's.dialogue !== null');
+  await pressOnce(page, 'Escape', 's.dialogue === null');
+
+  // 跳躍挑戰：直接從清單進去也有開場鏡頭與第一次的對話
+  await pressOnce(page, 'Tab', 's.stageSelect !== null');
+  const { options } = (await state(page)).stageSelect;
+  await pick(options.indexOf('薩爾吉亞 跳躍挑戰 第 1 張'), '薩爾吉亞 跳躍挑戰 第 1 張');
+  await until(page, "s.stage === 'salgia-jump' && s.stageSelect === null");
+  await pressOnce(page, 'Escape', `s.dialogue?.text === '${DIALOGUE.jumpAsk[0].text}'`);
+  await pressOnce(page, 'Escape', 's.dialogue === null');
+  expect(await page.evaluate(() => localStorage.getItem('firmament-breaker:cleared'))).toBe(done);
+});
+
+test('網址加 talk=1：第一次進薩爾吉亞的對話照播，不記成來過；過關與開場也播', async ({ page }) => {
+  await page.addInitScript(() => localStorage.getItem('firmament-breaker:cleared') ?? localStorage.setItem('firmament-breaker:cleared', '["forest-1"]'));
+  await ready(page, '?stage=salgia&talk=1');
+  await until(page, `s.dialogue?.text === '${DIALOGUE.salgia[0].text}'`);
+  await pressOnce(page, 'Escape', 's.dialogue === null');
+
+  await ready(page, '?stage=forest-3&boss=1&talk=1');
+  await pressOnce(page, '3', 's.hero.invincible');
+  await game(page, 'placeHero(2250)');
+  await until(page, `s.dialogue?.text === '${DIALOGUE.king[0].text}'`);
+  await pressOnce(page, 'Escape', "s.dialogue === null && s.fight.state === 'on'");
+  await door(page);
+  await until(page, `s.dialogue?.text === '${DIALOGUE.forestEnd[0].text}'`);
+  await pressOnce(page, 'Escape', 's.complete');
+  expect(await page.evaluate(() => localStorage.getItem('firmament-breaker:cleared'))).toBe('["forest-1"]');
+
+  // 打過關的平常從標題直接到大地圖
+  await ready(page, '?talk=1');
+  await page.keyboard.press('z');
+  await until(page, 's.opening && s.dialogue');
+});
+
 test('史萊姆王開戰前的對話：死亡重來不重播', async ({ page }) => {
   await enter(page, 'forest-3', ['forest-1', 'forest-2']);
   await game(page, 'placeHero(2250)');

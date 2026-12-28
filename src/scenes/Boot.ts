@@ -5,7 +5,7 @@ import { PROPS } from '../data/maps';
 import { MINE_PROPS } from '../data/mine';
 import { entryFromQuery } from '../dev/stageList';
 import { versioned } from '../update';
-import { PRACTICE_KEY } from './Stage';
+import { FIRST_TALK_KEY, PRACTICE_KEY } from './Stage';
 
 // 背景與地形的圖不進 atlas：用 Vite 的 ?url 拿到建置後的網址（已經含正式站的子路徑），鍵是檔名（不含副檔名）
 const IMAGES = import.meta.glob<string>(['../../assets/backgrounds/*', '../../assets/terrain/*.png', '../../assets/props/*.png', '../../assets/portraits/*', '../../assets/town/*'], { query: '?url', import: 'default', eager: true });
@@ -73,8 +73,9 @@ export class Boot extends Phaser.Scene {
     for (const key of ['forest_props', 'forest_void_props']) six(key, PROPS);
     six('mine_props', MINE_PROPS);
     six('mine_hazards', ['crystal_0', 'crystal_1', 'crystal_2', 'vent_rest', 'vent_warn', 'vent_blow']);
-    // 開發模式可以用網址直接到大地圖（?stage=map），或直接進某一關的某一張、不記進度；其他一律先到標題
+    // 開發模式可以用網址直接到大地圖（?stage=map），或直接進某一關的某一張、不記進度；其他一律先到標題。加 talk=1 就播初遇的台詞
     const stage = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('stage') : null;
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('talk')) this.registry.set(FIRST_TALK_KEY, true);
     if (stage !== null && stage !== 'map') {
       this.registry.set(PRACTICE_KEY, true);
       this.scene.start('Stage', entryFromQuery(window.location.search));

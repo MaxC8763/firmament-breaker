@@ -18,7 +18,7 @@ import { DIALOGUE, STAGE_TALK, type DialogueId, type Talk } from '../data/dialog
 import type { Manifest } from '../data/manifest';
 import { DEMO, DEMO_ROWS, demoFrame, litCaps, rowAt, TOUR_END, tourAt } from '../data/demo';
 import { FOOD_KEY, take, type Food } from '../data/food';
-import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, MINE_DOOR, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, startOf, widthOf, type Entry, type MapData, type Platform, type StageData } from '../data/maps';
+import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, MINE_DOOR, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, startOf, widthOf, type Entry, type MapData, type Platform, type StageData, type StageId } from '../data/maps';
 import { talkOf } from '../data/npcs';
 import { CAMERA, CAVE_FOLLOW_Y, DASH, bossOf, ENEMIES, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, VENT, WALL_SHAKE, WAVE, ticks, type EnemyKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
@@ -216,10 +216,17 @@ export function playMusic({ sound }: Phaser.Scene, key: Music | undefined) {
 
 /** 記在 registry：開發模式從網址或選關清單進的關卡，過關不記進度。從大地圖進關卡時關掉 */
 export const PRACTICE_KEY = 'practice';
+/** 記在 registry，只有開發模式開得了：打過的關、不記進度的關，初遇的台詞也照樣播 */
+export const FIRST_TALK_KEY = 'firstTalk';
 /** 這次開遊戲播過的對話：死亡重來、再進同一關都不重播 */
 const played = new Set<DialogueId>();
 /** 這次開遊戲和每位居民說過幾次話：每次換下一段 */
 const talked = new Map<string, number>();
+/** 忘掉播過的對話，下一次進關卡當成第一次來 */
+export function forgetTalks() {
+  played.clear();
+  talked.clear();
+}
 
 export class Stage extends Phaser.Scene {
   /** 這張地圖和進入時的 HP／MP（死亡重來用） */
@@ -464,7 +471,7 @@ export class Stage extends Phaser.Scene {
     if (map.cave) this.hero.setPosition(this.safe.x, this.safe.y);
     if (this.entry.boss) this.hero.setX(map.arena!.start - 100);
     if (this.entry.x !== undefined) this.hero.setX(this.entry.x);
-    const asked = played.has('jumpAsk') || cleared().includes(this.entry.stage);
+    const asked = played.has('jumpAsk') || this.beenTo(this.entry.stage);
     const demo = this.entry.intro === 'demo' || (this.entry.intro === 'talk' && !asked);
     if (demo) this.hero.body.reset(DEMO.x, map.platforms[0].top);
     playMusic(this, this.stageMusic);
@@ -561,7 +568,7 @@ export class Stage extends Phaser.Scene {
     if (this.entry.pie) this.say({ lines: DIALOGUE.pie }, () => this.takeFood('pie'));
     else if (this.entry.intro === 'demo') this.startDemo(() => this.startCourse());
     else if (this.entry.intro) this.startTour(() => (demo ? this.introduce() : this.askAgain()));
-    else if (this.entry.map === 0) this.talk('enter', () => map.town && saveClear(this.entry.stage));
+    else if (this.entry.map === 0) this.talk('enter', () => map.town && this.save());
 
     if (import.meta.env.DEV) installDevTools(this, manifest);
 
@@ -569,12 +576,23 @@ export class Stage extends Phaser.Scene {
     document.body.dataset.game = 'ready';
   }
 
+  /** 打過這一關了；要播初遇的台詞時一律當成還沒 */
+  private beenTo(stage: StageId) {
+    return !this.registry.get(FIRST_TALK_KEY) && cleared().includes(stage);
+  }
+
+  /** 把這一關記成打過；從選關清單進的不記 */
+  private save() {
+    if (!this.registry.get(PRACTICE_KEY)) saveClear(this.entry.stage);
+  }
+
   /**
    * 這一關在這個時機有對話就播，播完做 then；回傳有沒有播。還沒打過這一關、這次開遊戲也沒播過才播，不然就不播。
    */
   private talk(when: 'enter' | 'boss' | 'clear', then: () => void = () => {}): boolean {
     const id = STAGE_TALK[this.entry.stage]?.[when];
-    if (!id || this.registry.get(PRACTICE_KEY) || played.has(id) || cleared().includes(this.entry.stage)) return false;
+    const practice = this.registry.get(PRACTICE_KEY) && !this.registry.get(FIRST_TALK_KEY);
+    if (!id || practice || played.has(id) || this.beenTo(this.entry.stage)) return false;
     played.add(id);
     this.say({ lines: DIALOGUE[id] }, then);
     return true;
@@ -614,7 +632,7 @@ export class Stage extends Phaser.Scene {
     const times = talked.get(name) ?? 0;
     talked.set(name, times + 1);
     const foods: Food[] = this.registry.get(FOOD_KEY) ?? [];
-    const talk = talkOf(npc.who, times, { food: foods.includes('skewer'), jumped: cleared().includes('salgia-jump') });
+    const talk = talkOf(npc.who, times, { food: foods.includes('skewer'), jumped: this.beenTo('salgia-jump') });
     this.say(talk, (pick) => {
       if (!talk.choices || pick !== 0) return;
       if (job === 'food') this.takeFood('skewer');
@@ -634,7 +652,7 @@ export class Stage extends Phaser.Scene {
   private pickBerries() {
     if (!standFor(this.hero.logic, this.map.goal!.x - this.hero.x)) return;
     this.sfx('pickup');
-    if (!this.registry.get(PRACTICE_KEY)) saveClear(this.entry.stage);
+    this.save();
     this.say({ lines: DIALOGUE.berries }, () => this.fadeTo({ ...this.backInTown, pie: true }));
   }
 
@@ -1354,7 +1372,7 @@ export class Stage extends Phaser.Scene {
   /** 走進最後一張的門：當下就存檔；第一次打完有話要說的，說完才顯示關卡完成 */
   private finish() {
     const talking = this.talk('clear', () => this.showComplete());
-    if (!this.registry.get(PRACTICE_KEY)) saveClear(this.entry.stage);
+    this.save();
     if (!talking) this.showComplete();
   }
 
