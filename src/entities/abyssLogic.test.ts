@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { overlaps, toWorld } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import { ENEMIES, ENEMY, GRAVITY, HERO, TICK_HZ, ticks } from '../data/tuning';
-import { kneeAt, LEGS, SHIN, standing, THIGH } from './abyssLegs';
+import { FRONT, kneeAt, LEGS, standing } from './abyssLegs';
 import { abyssHarm, abyssHurt, abyssSpan, bodyPoint, headOf, placeAbyss, walkIn, watchArena } from './abyssLogic';
 import { EnemyState, hurtEnemy, newEnemy, tickEnemy } from './enemyLogic';
 
@@ -76,18 +76,30 @@ class Fight {
 
 describe('深淵巨蛛的腿', () => {
   test('膝蓋離髖部、腳尖剛好是兩節的長度，而且永遠在自己那一側、比髖部高', () => {
-    LEGS.forEach(({ hip, rest }, i) => {
+    LEGS.forEach((leg, i) => {
+      const { hip, rest } = leg;
       const side = Math.sign(rest);
       for (let dx = -110; dx <= 110; dx += 10) {
         const foot = { x: rest + dx, y: 0 };
-        const { knee, stretch } = kneeAt(hip, foot, side);
+        const { knee, stretch } = kneeAt(hip, foot, side, leg);
         expect(stretch, `${i}`).toBe(1);
-        expect(Math.hypot(knee.x - hip.x, knee.y - hip.y)).toBeCloseTo(THIGH);
-        expect(Math.hypot(knee.x - foot.x, knee.y - foot.y)).toBeCloseTo(SHIN);
+        expect(Math.hypot(knee.x - hip.x, knee.y - hip.y)).toBeCloseTo(leg.thigh);
+        expect(Math.hypot(knee.x - foot.x, knee.y - foot.y)).toBeCloseTo(leg.shin);
         expect(knee.y, `${i} ${dx}`).toBeLessThan(hip.y);
         expect((knee.x - hip.x) * side, `${i} ${dx}`).toBeGreaterThan(0);
       }
     });
+  });
+
+  test('前腿是兩側各自的第一支：踩在最前面；每一側由前往後，髖部都在胸部、腳不交叉', () => {
+    for (const side of [LEGS.slice(0, 4), LEGS.slice(4)]) {
+      const [hips, feet] = [side.map((l) => l.hip.x), side.map((l) => l.rest)];
+      expect(hips).toEqual([...hips].sort((a, b) => b - a));
+      expect(feet).toEqual([...feet].sort((a, b) => b - a));
+      for (const x of hips) expect(x > -40 && x < 200).toBe(true);
+    }
+    const rests = LEGS.map((l) => l.rest).sort((a, b) => b - a);
+    expect(FRONT.map((i) => LEGS[i].rest).sort((a, b) => b - a)).toEqual(rests.slice(0, 2));
   });
 
   test('走路時踩著地的腳不滑，隨時都有四隻以上踩著，腳也不會落後太多', () => {
@@ -109,18 +121,28 @@ describe('深淵巨蛛的腿', () => {
 });
 
 describe('深淵巨蛛', () => {
-  test('進場：慢慢走到定位才停，每一步震一下，走進來的途中碰到不受傷', () => {
+  test('進場：五大步走到定位，每一步震一下、隔一秒以上，踩著的腳不滑，走進來的途中碰到不受傷', () => {
     const f = new Fight(2520, { x: 1700, y: GROUND - 300 }, -1);
     walkIn(f.logic, 1290);
     let n = 0;
+    const beats: number[] = [];
+    let last = f.a.feet.map(({ x }) => ({ x, down: true }));
     while (f.a.phase === 'enter' && n < 600) {
+      const { shakes } = f;
       f.run(1);
       n++;
+      if (f.shakes > shakes) beats.push(n);
+      const now = f.a.feet.map(({ x, step }) => ({ x, down: !step }));
+      now.forEach((p, i) => p.down && last[i].down && expect(p.x).toBe(last[i].x));
+      expect(now.filter((p) => p.down).length).toBeGreaterThanOrEqual(4);
+      last = now;
     }
     expect(f.x).toBeCloseTo(1290, 0);
-    expect(n / 60).toBeGreaterThan(4);
-    expect(n / 60).toBeLessThan(6);
-    expect(f.shakes).toBeGreaterThanOrEqual(6);
+    expect(n / 60).toBeLessThan(7);
+    expect(beats).toHaveLength(5);
+    for (let i = 1; i < beats.length; i++) expect(beats[i] - beats[i - 1]).toBeGreaterThanOrEqual(60);
+    // 走完的時候，腳都在站得住的地方附近
+    standing(f.x, GROUND, -1).forEach((p, i) => expect(Math.abs(p.x - f.a.feet[i].x)).toBeLessThan(150));
     expect(f.hits).toEqual([]);
   });
 

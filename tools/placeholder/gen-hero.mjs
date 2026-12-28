@@ -804,9 +804,9 @@ const ABYSS_PARTS = [
   ['bite', [272, 256], [136, 120], abyssHead(38, true)],
   ['dizzy', [272, 256], [136, 120], abyssHead(18, false)],
   ['body', [608, 320], [304, 160], abyssBody()],
-  ['thigh', [96, 368], [48, 34], abyssLimb(300, 24, 19)],
-  ['shin', [96, 624], [48, 34], abyssLimb(560, 18, 13, true)],
-  ['claw', [128, 624], [64, 34], abyssLimb(560, 24, 30, true)],
+  ['thigh', [96, 368], [48, 34], abyssLimb(280, 24, 19)],
+  ['shin', [96, 704], [48, 34], abyssLimb(650, 18, 13, true)],
+  ['claw', [128, 704], [64, 34], abyssLimb(650, 24, 30, true)],
 ];
 
 /** 練習用的木樁：粗木柱加一根橫木，身體綁著繩子 */

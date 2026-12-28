@@ -2,13 +2,13 @@
 import type { Span } from '../combat/dash';
 import { toWorld, type Box, type Rect } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
-import { ENEMIES, ENEMY, ticks } from '../data/tuning';
-import { FRONT, pullFoot, standing, turned, walkFeet, type Foot, type Point } from './abyssLegs';
+import { ENEMIES, ENEMY, TICK_HZ, ticks } from '../data/tuning';
+import { FRONT, pullFoot, standing, strideFeet, turned, walkFeet, type Foot, type Point } from './abyssLegs';
 import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyLogic';
 import { slideSpeed } from './forestLogic';
 
 const ABYSS = ENEMIES.abyss_spider;
-const { bite: BITE, stomp: STOMP, rain: RAIN } = ABYSS;
+const { enter: ENTER, bite: BITE, stomp: STOMP, rain: RAIN } = ABYSS;
 const { hurtbox: BODY, head: HEAD, foot: FOOT, plunge: PLUNGE } = hitboxes.enemies.abyss_spider;
 type Area = Omit<Rect, 'type'>;
 
@@ -34,9 +34,9 @@ export interface Abyss {
   from: AbyssPose;
   /** 斜咬時頭要到的位置（相對腳底中心，x 往前方）；進場時是走到世界座標的哪個 x */
   target: Point;
+  /** 進場從世界座標的哪個 x 開始走 */
+  start: number;
   feet: Foot[];
-  /** 上個 tick 有腳踩到地 */
-  stepped: boolean;
   /** 還沒開戰 */
   asleep: boolean;
   /** 地面的高度 */
@@ -71,7 +71,7 @@ const DOWN = shifted(0, 325, 0);
 export const newAbyss = (x: number, y: number): Abyss => ({
   phase: 'stand', t: 0, pose: REST, from: REST, target: { x: 0, y: 0 },
   feet: standing(x, y, -1).map((p) => ({ ...p, step: null })),
-  stepped: false, asleep: true, ground: y, room: { left: -Infinity, right: Infinity }, heroY: y, alone: true,
+  start: x, asleep: true, ground: y, room: { left: -Infinity, right: Infinity }, heroY: y, alone: true,
 });
 
 /** 放到 (x, y) */
@@ -111,11 +111,19 @@ function enter(e: EnemyLogic, phase: AbyssPhase): void {
   e.state = phase === 'stand' ? EnemyState.Idle : phase === 'center' ? EnemyState.Walk : EnemyState.Attack;
 }
 
-/** 進場：從畫面外走到 x，每踩一步震一下 */
+/** 進場：從畫面外跨幾大步走到 x，每一步停一下、震一下 */
 export function walkIn(e: EnemyLogic, x: number): void {
-  e.abyss!.target = { x, y: 0 };
+  Object.assign(e.abyss!, { start: e.x, target: { x, y: 0 } });
   enter(e, 'enter');
   e.state = EnemyState.Walk;
+}
+
+/** 進場走到第幾步（從 0 開始）、這一步跨到幾成、踩下去之後幾個 tick */
+function strideOf({ t }: Abyss) {
+  const [every, move] = [ticks(ENTER.stepMs), ticks(ENTER.moveMs)];
+  const step = Math.floor((t - 1) / every);
+  const into = t - step * every;
+  return { step, u: Math.min(1, into / move), landed: into - move };
 }
 
 /** 一招做完：回到站著，隔一下才出下一招 */
@@ -170,9 +178,14 @@ export function tickAbyss(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyO
     return { vx: 0 };
   }
   if (a.phase === 'enter') {
-    const rest = a.target.x - e.x;
-    if (Math.abs(rest) < 0.5) return finish(e);
-    return { vx: slideSpeed(rest, ABYSS.enter.speed), ...(a.stepped ? { wall: true, sfx: ABYSS.enter.sfx } : {}) };
+    const whole = a.target.x - a.start;
+    a.t++;
+    const { step, u, landed } = strideOf(a);
+    if (whole === 0 || step === ENTER.steps) return finish(e);
+    // 跨步時身體跟著往前、稍微抬高；踩下去往下一沉
+    a.pose = shifted(0, landed < 0 ? -18 * Math.sin(Math.PI * u) : 34 * Math.max(0, 1 - landed / 18), 0);
+    const x = a.start + (whole * (step + u * u * (3 - 2 * u))) / ENTER.steps;
+    return { vx: (x - e.x) * TICK_HZ, ...(landed === 0 ? { wall: true, sfx: ENTER.sfx } : {}) };
   }
   // 破甲結束
   if (a.phase === 'down') enter(e, 'rise');
@@ -269,7 +282,6 @@ export function settleAbyss(e: EnemyLogic): void {
   // 靠牆時腳踩在牆邊，不伸進岩石裡
   const wall = ABYSS.margin - 80;
   const goal = standing(e.x + e.facing * a.pose.x * 0.5, a.ground, e.facing).map(({ x, y }) => ({ x: Math.min(a.room.right + wall, Math.max(a.room.left - wall, x)), y }));
-  a.stepped = false;
   // 落地的那一刻，八隻腳一起踩到地上
   if (a.phase === 'landed' && a.t === 0) a.feet = goal.map((p) => ({ ...p, step: null }));
   if (['climb', 'drum', 'aim', 'plunge'].includes(a.phase) || (a.phase === 'down' && e.y < a.ground - 1)) {
@@ -278,10 +290,15 @@ export function settleAbyss(e: EnemyLogic): void {
   } else if (a.phase === 'down') {
     // 倒下時腳縮起來
     goal.forEach((g, i) => pullFoot(a.feet[i], { x: e.x + (g.x - e.x) * (e.state === EnemyState.Death ? 0.45 : 1.15), y: a.ground }, 0.15));
+  } else if (a.phase === 'enter') {
+    // 踩到身體下一步的前面半步；最後一步剛好站定
+    const { step, u } = strideOf(a);
+    const stride = (a.target.x - a.start) / ENTER.steps;
+    strideFeet(a.feet, step % 2, standing(a.start + stride * (step + (step === ENTER.steps - 1 ? 1 : 1.5)), a.ground, e.facing), u);
   } else {
-    a.stepped = walkFeet(a.feet, goal);
-    if (a.phase === 'raise') for (const i of FRONT) pullFoot(a.feet[i], { x: e.x + e.facing * (i ? 260 : 380), y: a.ground - 420 }, 0.12);
-    if (a.phase === 'slam' || a.phase === 'planted') for (const i of FRONT) pullFoot(a.feet[i], { x: e.x + e.facing * (i ? 170 : 330), y: a.ground }, 0.4);
+    walkFeet(a.feet, goal);
+    if (a.phase === 'raise') for (const i of FRONT) pullFoot(a.feet[i], { x: e.x + e.facing * (i ? 620 : 560), y: a.ground - 600 }, 0.12);
+    if (a.phase === 'slam' || a.phase === 'planted') for (const i of FRONT) pullFoot(a.feet[i], { x: e.x + e.facing * (i ? 440 : 370), y: a.ground }, 0.4);
   }
 }
 

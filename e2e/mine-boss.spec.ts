@@ -31,20 +31,21 @@ async function fight(page: Page, { boss, hero, y = FLOOR, attacks = false }: { b
 test('深淵巨蛛進場：走到一個地方就停住，牠從畫面外一步一震地走進來，走到定位才有音樂、名字與血條；之後鏡頭跟著主角', async ({ page }) => {
   await ready(page, '?stage=mine-1&map=4');
   await until(page, "s.fight.state === 'waiting' && s.fight.name === '' && s.hero.x === 240 && s.hero.state === 'Idle'");
-  // 牠的腳最前面到腳底中心 480 px：開戰前整隻都在畫面外
+  // 牠的腳最前面到腳底中心 550 px：開戰前整隻都在畫面外
   await watch(page, `
     const b = s.enemies[0], on = s.fight.state === 'on';
-    if (!s.entrance && !on) r.peek = Math.min(r.peek ?? 9999, b.x - 480 - s.camera.view.right);
+    if (!s.entrance && !on) r.peek = Math.min(r.peek ?? 9999, b.x - 550 - s.camera.view.right);
     if (s.entrance) {
       r.from ??= s.tick;
       if (b.abyss.phase === 'enter') {
-        r.gap ??= b.x - 480 - s.camera.view.right;
+        r.gap ??= b.x - 550 - s.camera.view.right;
         r.stood ??= s.hero.x;
         r.moved = Math.max(r.moved ?? 0, Math.abs(s.hero.x - r.stood));
         r.hud ||= s.fight.name !== '' || !!s.music.hundred_legs;
         r.quiet = Object.keys(s.music).length === 0;
         if (s.shaking && !r.was) r.shakes = (r.shakes ?? 0) + 1;
         r.was = s.shaking;
+        r.steps = s.sounds.large_monster_impact?.length;
       }
     }
     if (on) r.to ??= s.tick;
@@ -61,7 +62,7 @@ test('深淵巨蛛進場：走到一個地方就停住，牠從畫面外一步�
   expect(seen.stood).toBeLessThan(900);
   expect(seen.hud).toBe(false);
   expect(seen.quiet).toBe(true);
-  expect(seen.shakes).toBeGreaterThanOrEqual(3);
+  expect([seen.shakes, seen.steps]).toEqual([5, 5]);
   expect((seen.to - seen.from) / 60).toBeGreaterThan(4);
   await until(page, "s.fight.state === 'on' && s.fight.name === '深淵巨蛛' && s.music.hundred_legs?.state === 'playing' && !s.music.silken_fumes");
   await until(page, 's.hero.x > 1500 && s.camera.view.left > 300');

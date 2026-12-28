@@ -7,6 +7,10 @@ import { EnemyState, type EnemyLogic } from './enemyLogic';
 
 /** 離鏡頭遠的四條腿暗一點，前後才分得開 */
 const FAR_TINT = 0x6d6f80;
+/** 離鏡頭近的四隻腳踩得比較低：站在主角的這一側 */
+const NEAR_DROP = 16;
+/** 近的四條腿畫在主角前面，從底下跑過去才像穿過牠 */
+const NEAR_DEPTH = 1;
 /** 身體的圖的定位點（相對腳底中心） */
 const TRUNK = { x: 0, y: -470 };
 /** 落下之前，正中央地上的影子 */
@@ -22,7 +26,8 @@ interface Part {
 
 // 深淵巨蛛的樣子：頭、身體、八條腿分開畫，照邏輯給的姿勢拼起來。只管畫，不影響判定
 export class AbyssBody {
-  private readonly view: Phaser.GameObjects.Container;
+  /** 主角後面的（遠的腿、身體、頭）、前面的（近的腿） */
+  private readonly views: Phaser.GameObjects.Container[];
   private readonly shadow: Phaser.GameObjects.Ellipse;
   private readonly legs: { thigh: Part; shin: Part }[];
   private readonly trunk: Part;
@@ -39,14 +44,14 @@ export class AbyssBody {
     this.legs = LEGS.map((_, i) => ({ thigh: part('thigh'), shin: part(i % 4 === 0 ? 'claw' : 'shin') }));
     this.trunk = part('body');
     this.head = part('idle');
-    // 由後往前：遠的腿、身體、近的腿、頭（臉不能被腿擋住）。外框墊在同一層的後面
+    // 由後往前：遠的腿、身體、頭、近的腿。外框墊在同一層的後面
     const leg = (i: number) => [this.legs[i].shin, this.legs[i].thigh];
-    const layers = [[7, 6, 5, 4].flatMap(leg), [this.trunk], [3, 2, 1, 0].flatMap(leg), [this.head]];
-    this.view = scene.add.container(0, 0, layers.flatMap((parts) => [...parts.map((p) => p.edge), ...parts.map((p) => p.image)]));
+    const view = (layers: Part[][]) => scene.add.container(0, 0, layers.flatMap((parts) => [...parts.map((p) => p.edge), ...parts.map((p) => p.image)]));
+    this.views = [view([[7, 6, 5, 4].flatMap(leg), [this.trunk], [this.head]]), view([[3, 2, 1, 0].flatMap(leg)]).setDepth(NEAR_DEPTH)];
   }
 
   destroy() {
-    this.view.destroy();
+    for (const v of this.views) v.destroy();
     this.shadow.destroy();
   }
 
@@ -77,18 +82,20 @@ export class AbyssBody {
     const limb = (part: Part, from: Point, to: Point, length: number, tint: number | null) =>
       put(part, from, Math.atan2(to.y - from.y, to.x - from.x) - Math.PI / 2, f, Math.hypot(to.x - from.x, to.y - from.y) / length, tint);
 
-    LEGS.forEach(({ hip, rest, far }, i) => {
+    LEGS.forEach((leg, i) => {
+      const { hip, rest, far } = leg;
       const from = at(hip);
-      const { knee } = kneeAt(from, feet[i], f * Math.sign(rest));
+      const foot = { x: feet[i].x, y: feet[i].y + (far ? 0 : NEAR_DROP) };
+      const { knee } = kneeAt(from, foot, f * Math.sign(rest), leg);
       const tint = far ? FAR_TINT : null;
       limb(this.legs[i].thigh, from, knee, THIGH, tint);
-      limb(this.legs[i].shin, knee, feet[i], SHIN, tint);
+      limb(this.legs[i].shin, knee, foot, SHIN, tint);
     });
     put(this.trunk, at(TRUNK), f * tilt, f, 1, null);
     const mouth = phase === 'down' ? 'dizzy' : phase === 'back' || phase === 'lunge' ? 'bite' : 'idle';
     for (const o of [this.head.image, this.head.edge]) o.setFrame(`enemies/abyss_spider/${mouth}/${mouth}_00`, false, false);
     put(this.head, world(headOf(pose)), f * tilt, f, 1, null);
-    this.view.setAlpha(e.state === EnemyState.Death ? Math.min(1, e.ticks / FADE_TICKS) : 1);
+    for (const v of this.views) v.setAlpha(e.state === EnemyState.Death ? Math.min(1, e.ticks / FADE_TICKS) : 1);
     this.shadow.setPosition(x, ground).setVisible(phase === 'aim' || phase === 'plunge');
   }
 }
