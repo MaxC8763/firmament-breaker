@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { creditLines, parseCsv } from '../src/data/credits';
+import { DIALOGUE } from '../src/data/dialogue';
 import { shotPath } from './env';
 import { pressOnce, ready, shoot, shootFailure, state, until } from './helpers';
 
@@ -67,7 +68,13 @@ test('大地圖：到過薩爾吉亞的舊存檔，蠱毒礦山進得去；走�
   expect((await state(page)).worldMap).toEqual({ nodes: ['cleared', 'cleared', 'cleared', 'cleared', 'open'], selected: 4, label: '蠱毒礦山 第一關　　Z 進入' });
   await shoot(page, { path: shotPath('map-mine') });
   await page.keyboard.press('z');
-  await until(page, "s.stage === 'mine-1' && s.map === 0 && s.hero.state === 'Idle'");
+  // 第一次進來：小悠先說話
+  for (const { text } of DIALOGUE.mine1) {
+    await until(page, `s.dialogue?.text === ${JSON.stringify(text)} && ${music('silken_fumes')}`);
+    await shoot(page, { path: shotPath('mine-talk') });
+    await page.keyboard.press('z');
+  }
+  await until(page, "s.dialogue === null && s.stage === 'mine-1' && s.map === 0 && s.hero.state === 'Idle'");
   await pressOnce(page, 'Escape', 's.paused');
   await page.keyboard.press('ArrowRight');
   await shoot(page, { path: shotPath('mine-pause') });

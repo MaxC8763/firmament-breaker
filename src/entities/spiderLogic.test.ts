@@ -73,11 +73,12 @@ class Foe {
 const GROUND = cave({ solids: [zoneBox([0, 1000, 2000, 1200])] });
 
 describe('礦坑蜘蛛', () => {
-  test('HP 80：第一段、第二段普攻各中一次就倒', () => {
+  test('HP 120：三段普攻各中一次就倒', () => {
     const e = newEnemy('mine_spider', 1000, 30);
     strike(newAttack(MOVE_HIT.x1!.spec), e, 0);
-    expect(e.hp).toBeGreaterThan(0);
     strike(newAttack(MOVE_HIT.x2!.spec), e, 20);
+    expect(e.hp).toBeGreaterThan(0);
+    strike(newAttack(MOVE_HIT.x3!.spec), e, 40);
     expect(e.hp).toBe(0);
   });
 
@@ -150,19 +151,20 @@ describe('礦坑蜘蛛', () => {
     expect(f.log).toEqual(['咬']);
   });
 
-  test('蜘蛛自己被纏住：不再噴網，走路與跳咬剩 60%，但還是會咬', () => {
+  test('蜘蛛自己被纏住：不再噴網，走路與跳咬剩 40%，但還是會咬', () => {
     const f = new Foe(1000, 1000, GROUND);
     f.logic.webbed = true;
     f.run(60, { x: 1690, y: 1000 });
-    expect(f.x - 1000).toBeCloseTo(SPIDER.speed * 0.6, 0);
+    expect(f.x - 1000).toBeCloseTo(SPIDER.speed * 0.4, 0);
     expect(f.log).toEqual([]);
     const g = new Foe(1000, 1000, GROUND);
     g.logic.webbed = true;
     let top = g.y;
     for (let i = 0; i < 80; i++) top = Math.min(top, g.run(1, { x: 1200, y: 1000 }).y);
     expect(g.log).toEqual(['咬']);
-    expect(g.max).toBeCloseTo(1000 + SPIDER.bite.px * 0.6, -1);
-    expect(1000 - top).toBeCloseTo(SPIDER.bite.height * 0.6, -1);
+    // 跳得低，飛行的 tick 數取整的誤差比較大
+    expect(Math.abs(g.max - 1000 - SPIDER.bite.px * 0.4)).toBeLessThan(10);
+    expect(1000 - top).toBeCloseTo(SPIDER.bite.height * 0.4, -1);
     resetEnemy(g.logic, { x: 1000, facing: -1 });
     expect(g.logic.webbed).toBe(true);
   });

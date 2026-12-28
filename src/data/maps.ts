@@ -450,7 +450,7 @@ export const STAGES = {
   salgia: { name: '薩爾吉亞', region: 'salgia', music: 'rabbit_revel', maps: SALGIA },
   'salgia-practice': { name: '薩爾吉亞 練習場', region: 'salgia', music: 'rabbit_revel', maps: SALGIA_PRACTICE },
   'salgia-jump': { name: '薩爾吉亞 跳躍挑戰', region: 'salgia', music: 'sunbeam_dash', maps: SALGIA_JUMP },
-  'mine-1': { name: '蠱毒礦山 第一關', region: 'mine', music: 'sunbeam_dash', maps: MINE_1 },
+  'mine-1': { name: '蠱毒礦山 第一關', region: 'mine', music: 'silken_fumes', maps: MINE_1 },
   test: { name: '測試關', maps: MAPS },
 } satisfies Record<string, StageData>;
 export type StageId = keyof typeof STAGES;

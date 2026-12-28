@@ -82,7 +82,7 @@ export const CAMERA = { follow: 0.15, lead: 160, leadMs: 500 };
 /** 毒煙噴口：冒泡預告、噴、停各多久，同一張圖的下一個晚 gapMs；噴出來多長多寬、碰到扣多少 */
 export const VENT = { warnMs: 600, blowMs: 1500, restMs: 1900, gapMs: 1000, length: 300, width: 160, damage: 60 };
 /** 被黏網纏住：移動速度與跳躍高度剩多少（怪物被纏住也一樣）、揮幾段解除、解除後多久不會再被纏住、被揮砍與破掉的圖各顯示多久 */
-export const WEB = { slow: 0.6, cuts: 3, immuneMs: 1000, cutMs: 250, tearMs: 300 };
+export const WEB = { slow: 0.4, cuts: 3, immuneMs: 1000, cutMs: 250, tearMs: 300 };
 /** 移動平台：每秒幾 px、兩端各停多久 */
 export const MOVER = { speed: 180, stopMs: 500 };
 /** 礦山的鏡頭上下也跟：腳底放在畫面中間，下面看得到半個畫面，跳下去之前看得見坑底 */
@@ -202,7 +202,7 @@ export const SLASH = {
 export const SOUND = { hitGapMs: 80, windFadeMs: 150 };
 
 /** 每首音樂（assets/music/ 的檔名）的音量（0～1）：原檔的響度不同，調到聽起來差不多大聲 */
-export const MUSIC_GAIN = { gemlight: 0.7, berry_trail: 0.55, sunbeam_dash: 0.6, horn_rush: 0.6, distorted_life: 0.34, obsidian_pulse: 0.42, rabbit_revel: 0.54 };
+export const MUSIC_GAIN = { gemlight: 0.7, berry_trail: 0.55, sunbeam_dash: 0.6, horn_rush: 0.6, distorted_life: 0.34, obsidian_pulse: 0.42, rabbit_revel: 0.54, silken_fumes: 0.44 };
 /** 音樂，整首循環 */
 export type Music = keyof typeof MUSIC_GAIN;
 export const MUSIC = Object.keys(MUSIC_GAIN) as Music[];
@@ -421,7 +421,7 @@ export const ENEMIES = {
    * spit＝比 bite.range 遠時吐黏網：球從 muzzle 出手、飛 flyMs，最高點至少在出手點上方 peak
    */
   mine_spider: {
-    hp: 80, speed: 160, rushSpeed: 260, sight: { x: 700, y: 400 }, stopRange: 60, armorHits: 0, breakMs: 0, breakStaggerMs: 0,
+    hp: 120, speed: 160, rushSpeed: 260, sight: { x: 700, y: 400 }, stopRange: 60, armorHits: 0, breakMs: 0, breakStaggerMs: 0,
     bite: { range: 300, reachY: 220, everyMs: 2000, windupMs: 400, recoverMs: 500, damage: 70, px: 260, height: 80, sfx: 'monster_dash' as FoeSfx },
     leaps: [350, 450, 550, 650],
     spit: { everyMs: 3000, windupMs: 500, recoverMs: 400, sfx: 'slime_spit' as FoeSfx, flyMs: 900, peak: 260, muzzleX: 40, muzzleY: 60 },

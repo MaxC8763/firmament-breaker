@@ -3154,28 +3154,28 @@ describe('被黏網纏住', () => {
     }
   };
 
-  test('不扣血、不硬直；走、跑剩 60%', () => {
+  test('不扣血、不硬直；走、跑剩 40%', () => {
     const w = caught();
     expect([w.h.web.on, w.h.hp, w.h.state, w.h.invulnTicks]).toEqual([true, HERO.hpMax, HeroState.Idle, 0]);
-    expect(w.step([], ['right']).vx).toBeCloseTo(HERO.walkSpeed * 0.6);
+    expect(w.step([], ['right']).vx).toBeCloseTo(HERO.walkSpeed * 0.4);
     w.step();
-    expect(w.step([], ['right']).vx).toBeCloseTo(HERO.runSpeed * 0.6);
+    expect(w.step([], ['right']).vx).toBeCloseTo(HERO.runSpeed * 0.4);
     expect(runDirection(w.h)).toBe(1);
   });
 
-  test('一段跳、二段跳的高度也剩 60%，空中移動一樣變慢', () => {
+  test('一段跳、二段跳的高度也剩 40%，空中移動一樣變慢', () => {
     const w = caught();
     w.step(['jump'], ['jump']);
     w.untilLanded(['jump']);
-    expect(-w.top).toBeCloseTo(HERO.jumpHeight * 0.6, 0);
+    expect(-w.top).toBeCloseTo(HERO.jumpHeight * 0.4, 0);
     w.top = 0;
     w.step(['jump'], ['jump']);
     while (w.vy < 0) w.step(['jump']);
     const from = w.y;
     w.step(['jump', 'right'], ['jump']);
-    expect(w.step(['jump', 'right']).vx).toBeCloseTo(HERO.walkSpeed * 0.6);
+    expect(w.step(['jump', 'right']).vx).toBeCloseTo(HERO.walkSpeed * 0.4);
     w.untilLanded(['jump']);
-    expect(from - w.top).toBeCloseTo(HERO.doubleJumpHeight * 0.6, -1);
+    expect(from - w.top).toBeCloseTo(HERO.doubleJumpHeight * 0.4, -1);
   });
 
   test('揮空也算，分三次揮，第三段解除；解除後速度恢復', () => {

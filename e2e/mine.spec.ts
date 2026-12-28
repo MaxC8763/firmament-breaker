@@ -245,7 +245,7 @@ test('礦山：隔一段距離的蜘蛛會吐黏網，打中就纏住變慢，�
   expect([hero.hp, hero.state]).toEqual([1000, 'Idle']);
   await shoot(page, { path: shotPath('mine-web-on') });
   await page.keyboard.down('ArrowLeft');
-  await until(page, 's.hero.vx === -180');
+  await until(page, 's.hero.vx === -120');
   await page.keyboard.up('ArrowLeft');
   await stand(page, 700, 1080);
   for (const cuts of [1, 2]) {
@@ -268,7 +268,7 @@ test('礦山：旋風刀把黏網彈回去，蜘蛛被纏住、不扣血，送�
   await page.keyboard.press('d');
   await until(page, 's.bullets[0].reflected');
   await until(page, 's.enemies[0].webbed');
-  expect((await state(page)).enemies[0].hp).toBe(80);
+  expect((await state(page)).enemies[0].hp).toBe(120);
   // 送回安全位置之後，牠身上的網還在
   await game(page, 'placeHero(1100, 1240)');
   await until(page, 's.returning !== null');
