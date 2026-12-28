@@ -50,7 +50,7 @@ export class Dialogue extends Phaser.Scene {
     this.panel(BOX);
     const text = (x: number, y: number, s: string, size: number, color: string) => this.add.text(x, y, s, { fontFamily: 'sans-serif', fontSize: `${size}px`, color });
     this.speaker = text(BOX.x + 60, BOX.y + 28, SPEAKER, 34, '#ffe14d');
-    this.words = text(BOX.x + 60, BOX.y + 88, '', 42, '#ffffff');
+    this.words = text(BOX.x + 60, BOX.y + 88, '', 42, '#ffffff').setLineSpacing(16);
     this.hint = text(BOX.x + BOX.w - 40, BOX.y + BOX.h - 24, 'SPACE 下一句　Esc 跳過', 26, '#b9b3cc').setOrigin(1);
     this.options = [];
 
