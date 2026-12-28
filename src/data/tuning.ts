@@ -81,6 +81,8 @@ export const HERO = {
 export const CAMERA = { follow: 0.15, lead: 160, leadMs: 500 };
 /** 毒煙噴口：冒泡預告、噴、停各多久，同一張圖的下一個晚 gapMs；噴出來多長多寬、碰到扣多少 */
 export const VENT = { warnMs: 600, blowMs: 1500, restMs: 1900, gapMs: 1000, length: 300, width: 160, damage: 60 };
+/** 移動平台：每秒幾 px、兩端各停多久 */
+export const MOVER = { speed: 180, stopMs: 500 };
 /** 礦山的鏡頭上下也跟：腳底放在畫面中間，下面看得到半個畫面，跳下去之前看得見坑底 */
 export const CAVE_FOLLOW_Y = 0.2;
 /** 進跳躍挑戰先看路線：鏡頭從入口移到終點、停一下、移回來 */

@@ -1,5 +1,5 @@
 // 礦山的地形：實心的岩石與單向平台怎麼擋住身體。不 import phaser，遊戲與測試的跳躍模擬用同一份
-import type { Platform } from '../data/maps';
+import { PLATFORM_THICKNESS, type Platform } from '../data/maps';
 import type { Span } from './dash';
 import type { Box } from './hitbox';
 
@@ -78,6 +78,9 @@ export function slide(body: Box, dx: number, dy: number, solids: Box[], ledges: 
   }
   return out;
 }
+
+/** 往下穿過 ledge 之後，腳底到 y、垂直速度 vy：離得夠遠，或又跳回上面，就可以再踩了 */
+export const dropped = (ledge: { top: number }, y: number, vy: number) => y > ledge.top + PLATFORM_THICKNESS || (vy < 0 && y < ledge.top);
 
 /** 這個高度往左、往右最近的岩石：身體能待在這之間 */
 export function wallsAt(solids: Box[], body: Box): Span {

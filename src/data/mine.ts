@@ -1,4 +1,5 @@
 // 蠱毒礦山的地圖：整張是岩石，挖出一個個洞室往下走。座標是世界座標，往下是正的
+import type { MoverData } from '../combat/mover';
 import type { Zone } from '../combat/terrain';
 import type { MapData, Platform } from './maps';
 
@@ -22,6 +23,8 @@ export interface Cave {
   rocks?: Zone[];
   /** 晶刺：碰到就受傷，並送回安全位置 */
   crystals: Zone[];
+  /** 移動平台的軌道 */
+  movers?: MoverData[];
   /** 毒煙的噴口：岩面上的中心點與噴的方向 */
   vents: Vent[];
   /** 安全位置：站在這幾段地面上就會記住。noFoes＝怪物不會走進來 */
@@ -103,6 +106,40 @@ export const MINE_1: MapData[] = [
     items: [
       { kind: 'hp', x: 1360, y: 2440 },
       { kind: 'mp', x: 2540, y: 1480 },
+    ],
+    theme: THEME,
+  },
+  // 第 3 張：搭移動平台過晶刺、往下轉進最深的洞室
+  {
+    width: 5760,
+    cave: {
+      height: 2220,
+      rooms: [
+        [0, 240, 960, 1080],
+        [960, 240, 3120, 1500],
+        [3120, 480, 5760, 2040],
+        [4920, 2040, 5280, 2220],
+      ],
+      rocks: [[2280, 1200, 2640, 1500]],
+      crystals: [
+        [960, 1440, 2280, 1500],
+        [2640, 1440, 3120, 1500],
+        [4920, 2160, 5280, 2220],
+      ],
+      movers: [
+        { w: 240, path: [[1080, 1080], [1920, 1080]] },
+        { w: 240, path: [[2760, 1200], [3360, 1200], [3360, 1840]] },
+      ],
+      vents: [vent(3980, 2040, 'up')],
+      safe: [safe(100, 900, 1080), safe(2300, 2620, 1200), { ...safe(3120, 3360, 2040), noFoes: true }, safe(5320, 5520, 2040)],
+      start: { x: 240, y: 1080 },
+      door: { x: 5600, y: 2040 },
+    },
+    platforms: [plat(2040, 820, 240), plat(4080, 1840, 480), plat(4680, 1640, 240)],
+    enemies: [],
+    items: [
+      { kind: 'mp', x: 2460, y: 1200 },
+      { kind: 'hp', x: 4800, y: 2040 },
     ],
     theme: THEME,
   },

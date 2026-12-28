@@ -137,3 +137,43 @@ test('礦山：毒煙預告時不傷人，噴的時候碰到扣 60；必殺技�
   expect(r.n).toBeGreaterThan(5);
   expect(r.to).toBe(r.from);
 });
+
+test('礦山：搭兩座移動平台過第 3 張，轉彎與往下走的時候都踩得住，也跳得起來', async ({ page }) => {
+  await ready(page, `${MAP_1}&map=3`);
+  await until(page, "s.map === 2 && s.hero.state === 'Idle'");
+  await game(page, 'setCaveT(0)');
+  await game(page, 'placeHero(1200, 1080)');
+  await watch(page, "if (s.hero.state === 'Air') r.air = (r.air ?? 0) + 1; r.hp = s.hero.hp;");
+  await until(page, 's.movers[0].x === 1920 && s.hero.x === 2040');
+  // 平台停在對面：走上岩台
+  await page.keyboard.down('ArrowRight');
+  await until(page, 's.hero.x > 2400');
+  await page.keyboard.up('ArrowRight');
+  await until(page, "s.hero.state === 'Idle' && Math.abs(s.hero.y - 1200) < 0.1");
+  // 第二座：先往右、再往下
+  await game(page, 'setCaveT(0)');
+  await game(page, 'placeHero(2880, 1200)');
+  await until(page, 's.movers[1].x === 3360 && s.movers[1].top > 1230');
+  await shoot(page, { path: shotPath('mine-mover-turn') });
+  await watch(page, "if (s.hero.state === 'Air') r.air = (r.air ?? 0) + 1; r.gap = Math.max(r.gap ?? 0, Math.abs(s.hero.y - s.movers[1].top));");
+  await until(page, 's.movers[1].top > 1500');
+  const riding = await rec(page);
+  expect(riding.air).toBeUndefined();
+  expect(riding.gap).toBeLessThan(0.1);
+  // 往下走的途中起跳，落回平台上
+  await page.keyboard.press('z');
+  await until(page, 's.hero.y < s.movers[1].top - 100');
+  await until(page, "s.hero.state === 'Idle' && Math.abs(s.hero.y - s.movers[1].top) < 0.1");
+  // 揮劍也不會掉下去
+  await page.keyboard.press('x');
+  await until(page, "s.hero.state === 'Attack'");
+  await until(page, "s.hero.state === 'Idle'");
+  const s = await state(page);
+  expect(s.hero.y).toBeCloseTo(s.movers[1].top, 1);
+  // ↓＋Z 穿得過正在動的平台
+  await page.keyboard.down('ArrowDown');
+  await page.keyboard.press('z');
+  await until(page, "s.hero.state === 'Idle' && Math.abs(s.hero.y - 2040) < 0.1");
+  await page.keyboard.up('ArrowDown');
+  await shoot(page, { path: shotPath('mine-3-corner') });
+});

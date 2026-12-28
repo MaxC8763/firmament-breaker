@@ -5,10 +5,11 @@ import { dashSpan, resolveDash, type Span } from '../combat/dash';
 import { blackout, RETURN_END, RETURN_MOVE, safeAt, ventBox, ventPhase } from '../combat/hazards';
 import { koAt, koSfx, koShake } from '../combat/ko';
 import { koLines } from './koLines';
+import { moveRails, railAt, type Rail } from '../combat/mover';
 import { MOVE_HIT } from '../combat/moves';
 import { stepProjectile, type Projectile } from '../combat/projectile';
 import { backRoom } from '../combat/resolveXMove';
-import { footingAt, slide, solidsOf, wallsAt, zoneBox } from '../combat/terrain';
+import { dropped, footingAt, slide, solidsOf, wallsAt, zoneBox } from '../combat/terrain';
 import { handPoint, newSword, stepSword, type Sword } from '../combat/sword';
 import { hitVolume, mixTick, nextKey, type HitSound, type SfxVariants } from '../combat/sfx';
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
@@ -32,7 +33,7 @@ import { direction, noButtons, snapFrame, TICK_MS, type Button, type InputFrame 
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
-import { drawCave, drawVents } from './caveView';
+import { drawCave, drawRails, drawVents } from './caveView';
 import { keyHint, lightCaps } from './keyHint';
 import { FADE_MS, fadeOut } from './Title';
 
@@ -268,7 +269,12 @@ export class Stage extends Phaser.Scene {
   /** 一幀最多補跑多少毫秒的邏輯。只有開發模式的除錯函式會改成一個 tick 的長度：瀏覽器測試逐 tick 取樣、定格在指定的 tick */
   maxDeltaMs: number;
   /** ↓＋Z 往下穿時腳底的 y：腳底掉過平台的厚度、或又回到上面之前，上緣在這個高度的平台都不擋 */
-  private dropY: number | null;
+  private drop: { top: number } | null;
+  /** 移動平台，與它們的圖 */
+  rails: Rail[];
+  private railViews: Phaser.GameObjects.Graphics[];
+  /** 主角踩得到的單向平台：固定的與移動的 */
+  private ledges: Platform[];
   /** 跳躍挑戰的示範：t＝第幾個 tick，row＝頭上的鍵帽，skip＝右上角的「ESC 跳過」；沒在示範是 null */
   demo: { t: number; row: Phaser.GameObjects.Container; skip: Phaser.GameObjects.Container; then: () => void } | null;
   /** 進跳躍挑戰的開場鏡頭：t＝第幾個 tick，skip＝右上角的「ESC 跳過」；沒在播是 null */
@@ -372,7 +378,7 @@ export class Stage extends Phaser.Scene {
     this.contactHits = 0;
     this.enemyAttacks = true;
     this.maxDeltaMs = MAX_DELTA_MS;
-    this.dropY = null;
+    this.drop = null;
     this.hudShown = '';
     this.bounds = { left: WALL, right: this.mapWidth - WALL };
     const { cave } = this.map;
@@ -382,6 +388,8 @@ export class Stage extends Phaser.Scene {
     this.safe = { ...startOf(this.map) };
     this.returning = null;
     this.caveT = 0;
+    this.rails = (cave?.movers ?? []).map((m) => railAt(m, 0));
+    this.ledges = [...this.map.platforms, ...this.rails.map((r) => r.ledge)];
     this.fight = null;
     this.ko = null;
     this.finisher = null;
@@ -398,6 +406,7 @@ export class Stage extends Phaser.Scene {
     // 物理不自己跟著幀跑：每個邏輯 tick 跑一步，邏輯讀到的永遠是上一步的結果（場景重來會重新連上，所以每次都關）
     this.physics.disableUpdate();
 
+    this.railViews = drawRails(this, this.rails);
     // 毒煙畫在角色前面：人在煙裡看得出來
     this.vents = map.cave ? this.add.graphics().setDepth(5) : null;
     const { manifest } = this;
@@ -459,7 +468,7 @@ export class Stage extends Phaser.Scene {
       return body;
     });
     if (map.cave) for (const { body } of [this.hero, ...this.enemies]) body.setCollideWorldBounds(false);
-    else this.physics.add.collider(this.hero, platforms, undefined, (_hero, p) => this.dropY === null || Math.abs((p as Phaser.Physics.Arcade.StaticBody).y - this.dropY) > 1);
+    else this.physics.add.collider(this.hero, platforms, undefined, (_hero, p) => this.drop === null || Math.abs((p as Phaser.Physics.Arcade.StaticBody).y - this.drop.top) > 1);
 
     // HUD 畫在關卡場景裡、不跟鏡頭捲動；死亡重來時跟著場景重畫
     this.hud = this.add.graphics().setScrollFactor(0).setDepth(900);
@@ -775,6 +784,7 @@ export class Stage extends Phaser.Scene {
       if (this.frozen && !b.p.attack) b.sprite.anims.pause();
       else b.sprite.anims.resume();
     }
+    this.rails.forEach(({ ledge }, i) => this.railViews[i].setPosition(ledge.x, ledge.top));
     if (this.vents) drawVents(this.vents, this.map.cave!.vents, this.caveT);
     this.drawHud();
     this.updateCutin();
@@ -802,7 +812,7 @@ export class Stage extends Phaser.Scene {
     const { lead } = this.map.camera ?? CAMERA;
     const step = lead / ticks(CAMERA.leadMs);
     offset.x += Phaser.Math.Clamp(-runDirection(this.hero.logic) * lead - offset.x, -step, step);
-    if (out.dropThrough) this.dropY = this.hero.body.bottom;
+    if (out.dropThrough) this.drop = this.heroLedge ?? { top: this.hero.body.bottom };
     if (out.superFlash) {
       this.cameras.main.flash(SUPER.flashMs, 255, 255, 255, true);
       this.sfx('super');
@@ -826,11 +836,11 @@ export class Stage extends Phaser.Scene {
       return out.shoot && this.enemyAttacks;
     });
     for (const [pillar, n] of spawns) this.spawnMimic(pillar, n);
+    this.moveCave();
     this.physics.world.singleStep();
     // 腳底掉過平台的下緣，那個平台的上緣已經離得夠遠，物理不會再把主角推回上面；
     // 還沒掉過就二段跳回到上面，也不算往下穿了，落下時才踩得住
-    const { bottom } = this.hero.body;
-    if (this.dropY !== null && (bottom < this.dropY || bottom > this.dropY + PLATFORM_THICKNESS)) this.dropY = null;
+    if (this.drop && dropped(this.drop, this.hero.body.bottom, this.hero.body.velocity.y)) this.drop = null;
     // 打倒頭目的演出中：做到一半的招式只剩動作，不再打人、不再生成劍氣
     if (!this.ko) {
       if (out.spawnWave) this.spawnWave();
@@ -890,10 +900,17 @@ export class Stage extends Phaser.Scene {
     if (!this.ko && this.bossBeaten()) this.startKo();
   }
 
+  /** 礦山的機關走一個 tick：移動平台先走，踩著的主角跟著移動，之後才跑物理。必殺技的靜止中一起停住 */
+  private moveCave() {
+    if (!this.map.cave || this.frozen) return;
+    const { hero } = this;
+    const { dx, dy } = moveRails(this.rails, ++this.caveT, { body: this.heroBody(), on: this.heroLedge, falling: hero.body.velocity.y >= 0 }, this.solids);
+    hero.setPosition(hero.x + dx, hero.y + dy);
+  }
+
   /** 毒煙：噴的時候碰到就受傷，往噴口外面推。敵人沒事 */
   private ventHits() {
     if (!this.map.cave) return;
-    if (!this.frozen) this.caveT++;
     const { hero } = this;
     this.map.cave.vents.forEach((v, i) => {
       if (ventPhase(this.caveT, i).phase !== 'blow' || !overlaps(ventBox(v), this.heroHurtbox())) return;
@@ -932,7 +949,7 @@ export class Stage extends Phaser.Scene {
       [this.waves, this.storms, this.beams, this.bullets, this.sword, this.slash] = [[], [], [], [], null, null];
       standAgain(this.hero.logic);
       this.hero.body.reset(this.safe.x, this.safe.y);
-      this.dropY = null;
+      this.drop = this.heroLedge = null;
       this.hitstop = 0;
       const camera = this.cameras.main;
       camera.centerOn(this.hero.x - camera.followOffset.x, this.hero.y);
@@ -955,7 +972,7 @@ export class Stage extends Phaser.Scene {
       const { prev, position, velocity } = body;
       const from: Box = { left: prev.x, right: prev.x + body.width, top: prev.y, bottom: prev.y + body.height };
       const isHero = o === this.hero;
-      const ledges = isHero && this.dropY !== null ? this.map.platforms.filter((p) => Math.abs(p.top - this.dropY!) > 1) : this.map.platforms;
+      const ledges = isHero ? this.ledges.filter((p) => p !== this.drop) : this.map.platforms;
       const m = slide(from, position.x - prev.x, position.y - prev.y, this.solids, ledges);
       position.set(prev.x + m.dx, prev.y + m.dy);
       body.updateCenter();
@@ -1134,7 +1151,7 @@ export class Stage extends Phaser.Scene {
   /** 往後退時不能退出去的那幾塊：平地是單向平台，礦山還有腳下的岩石 */
   private footing(): Platform[] {
     if (!this.map.cave) return this.map.platforms;
-    const under = footingAt(this.heroBody(), this.solids, this.map.platforms);
+    const under = footingAt(this.heroBody(), this.solids, this.ledges);
     return under ? [under] : [];
   }
 

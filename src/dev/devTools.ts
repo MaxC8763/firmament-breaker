@@ -181,6 +181,8 @@ export interface GameState {
   returning: number | null;
   /** 礦山的機關走到第幾個 tick */
   caveT: number;
+  /** 移動平台現在的位置 */
+  movers: { x: number; top: number; w: number }[];
   /** 頭目戰：狀態、血條上的名字（沒有血條是空字串）、目前左右能走到哪 */
   fight: { state: string; name: string } | null;
   /** 打倒頭目的演出：過了幾個 tick（1/60 秒）、還有幾個淡出中的招式；沒有在演是 null */
@@ -574,6 +576,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         frozen: scene.frozen,
         safe: scene.safe,
         caveT: scene.caveT,
+        movers: scene.rails.map(({ ledge }) => ({ ...ledge })),
         returning: scene.returning?.t ?? null,
         fight: scene.fight && { state: scene.fight.state, name: scene.bossName.text },
         ko: scene.ko && { t: scene.ko.t, shots: scene.ko.shots.length },

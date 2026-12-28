@@ -1,12 +1,13 @@
 import Phaser from 'phaser';
 import { ventPhase } from '../combat/hazards';
 import type { Box } from '../combat/hitbox';
+import type { Rail } from '../combat/mover';
 import { PLATFORM_THICKNESS, type MapData } from '../data/maps';
 import type { Vent } from '../data/mine';
 import { VENT } from '../data/tuning';
 
 /** 洞穴的配色：後面的岩壁、岩石、踩得到的岩面、天花板的邊、木板 */
-const COLOR = { back: 0x5a534a, backDark: 0x4b453e, rock: 0x3a3430, floor: 0x8d8272, edge: 0x26211e, wood: 0xb07a42, woodDark: 0x6e4826, crystal: 0xb04be0, shine: 0xf0c8ff, crack: 0x14100e, smoke: 0xa8d84a, smokeDark: 0x5f8a2a };
+const COLOR = { back: 0x5a534a, backDark: 0x4b453e, rock: 0x3a3430, floor: 0x8d8272, edge: 0x26211e, wood: 0xb07a42, woodDark: 0x6e4826, crystal: 0xb04be0, shine: 0xf0c8ff, crack: 0x14100e, rail: 0x9aa3ad, smoke: 0xa8d84a, smokeDark: 0x5f8a2a };
 
 /** 晶刺長在哪一面：靠著岩石的那一邊；先看地板，再看天花板與牆 */
 export function crystalSide({ left, top, right, bottom }: Box, solids: Box[]): 'floor' | 'ceiling' | 'left' | 'right' {
@@ -37,6 +38,21 @@ function drawCrystals(g: Phaser.GameObjects.Graphics, box: Box, solids: Box[]) {
     spike(a, a + w / 2, a + w, COLOR.crystal);
     spike(a + w * 0.15, a + w / 2, a + w * 0.45, COLOR.shine);
   }
+}
+
+/** 移動平台與背後的導軌；回傳平台的圖，跟著軌道擺 */
+export function drawRails(scene: Phaser.Scene, rails: Rail[]) {
+  const g = scene.add.graphics();
+  return rails.map(({ data: { w, path }, ledge }) => {
+    const mid = path.map(([x, y]) => new Phaser.Math.Vector2(x + w / 2, y + PLATFORM_THICKNESS / 2));
+    g.lineStyle(16, COLOR.crack).strokePoints(mid).lineStyle(6, COLOR.rail).strokePoints(mid);
+    for (const p of mid) g.fillStyle(COLOR.crack).fillCircle(p.x, p.y, 16).fillStyle(COLOR.rail).fillCircle(p.x, p.y, 9);
+    const view = scene.add.graphics({ x: ledge.x, y: ledge.top });
+    view.fillStyle(COLOR.wood).fillRect(0, 0, w, PLATFORM_THICKNESS);
+    view.fillStyle(COLOR.rail).fillRect(0, 0, w, 7).fillRect(0, 0, 14, PLATFORM_THICKNESS).fillRect(w - 14, 0, 14, PLATFORM_THICKNESS);
+    view.fillStyle(COLOR.crack).fillCircle(w / 2, PLATFORM_THICKNESS / 2 + 3, 9);
+    return view;
+  });
 }
 
 /** 毒煙一團一團往外飄：幾團 */

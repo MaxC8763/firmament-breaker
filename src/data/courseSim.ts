@@ -1,5 +1,6 @@
+import { moveRails, railAt, type MoverData, type Rail } from '../combat/mover';
 import { overlaps, toWorld, type Box } from '../combat/hitbox';
-import { footingAt, slide, solidsOf, zoneBox } from '../combat/terrain';
+import { dropped, footingAt, slide, solidsOf, zoneBox } from '../combat/terrain';
 import { newHero, tickHero, type HeroMoves } from '../entities/heroLogic';
 import { frameOf, type Button, type InputFrame } from '../input/input';
 import hitboxes from './hitboxes.json';
@@ -17,14 +18,16 @@ export interface Course {
   platforms: Platform[];
   solids: Box[];
   crystals: Box[];
+  movers: MoverData[];
 }
 const FLAT: Box = { left: -1e6, right: 1e6, top: GROUND_Y, bottom: GROUND_Y + 240 };
 /** 一條平地加幾個單向平台 */
-export const flatCourse = (platforms: Platform[]): Course => ({ platforms, solids: [FLAT], crystals: [] });
+export const flatCourse = (platforms: Platform[]): Course => ({ platforms, solids: [FLAT], crystals: [], movers: [] });
 export const caveCourse = (map: MapData): Course => ({
   platforms: map.platforms,
   solids: solidsOf({ width: map.width!, ...map.cave! }),
   crystals: map.cave!.crystals.map(zoneBox),
+  movers: map.cave!.movers ?? [],
 });
 
 export class Sim {
@@ -34,18 +37,23 @@ export class Sim {
   private vy = 0;
   private side = { left: false, right: false };
   private ledge: Platform | null = null;
-  private dropY: number | null = null;
+  private drop: Platform | null = null;
+  readonly rails: Rail[];
+  private readonly ledges: Platform[];
   ground = true;
   /** 離平地的地面最高多少 */
   top = 0;
   /** 碰到晶刺了 */
   hurt = false;
 
-  constructor(private readonly on: Course, x: number, y?: number) {
+  /** t＝機關走到第幾個 tick */
+  constructor(private readonly on: Course, x: number, y?: number, public t = 0) {
     this.logic.mp = HERO.mpMax;
     this.x = x;
     this.y = y ?? on.platforms.find((p) => p.x <= x && x <= p.x + p.w)?.top ?? GROUND_Y;
-    this.ledge = on.platforms.find((p) => p.top === this.y) ?? null;
+    this.rails = on.movers.map((m) => railAt(m, t));
+    this.ledges = [...on.platforms, ...this.rails.map((r) => r.ledge)];
+    this.ledge = this.ledges.find((p) => p.top === this.y && p.x - HALF < x && x < p.x + p.w + HALF) ?? null;
   }
 
   get body(): Box {
@@ -54,7 +62,7 @@ export class Sim {
 
   /** 腳下的那一塊；空中是 null */
   footing() {
-    return this.ground ? footingAt(this.body, this.on.solids, this.on.platforms) : null;
+    return this.ground ? footingAt(this.body, this.on.solids, this.ledges) : null;
   }
 
   step(held: Button[], pressed: Button[] = []) {
@@ -75,10 +83,13 @@ export class Sim {
       swordReturning: false,
       xSpace: () => ({ hero: { left: -34, right: 34, top: -222, bottom: 0 }, enemies: [], backRoom: Infinity }),
     });
-    if (out.dropThrough) this.dropY = this.y;
+    if (out.dropThrough) this.drop = this.ledge;
     if (out.vy !== null) this.vy = out.vy;
     if (out.gravity) this.vy = Math.min(HERO.maxFallSpeed, this.vy + GRAVITY / TICK_HZ);
-    const ledges = this.dropY === null ? this.on.platforms : this.on.platforms.filter((p) => p.top !== this.dropY);
+    const carried = moveRails(this.rails, ++this.t, { body: this.body, on: this.ledge, falling: this.vy >= 0 }, this.on.solids);
+    this.x += carried.dx;
+    this.y += carried.dy;
+    const ledges = this.ledges.filter((p) => p !== this.drop);
     const m = slide(this.body, out.vx / TICK_HZ, this.vy / TICK_HZ, this.on.solids, ledges);
     this.x += m.dx;
     this.y += m.dy;
@@ -86,7 +97,7 @@ export class Sim {
     if (m.up || m.down) this.vy = 0;
     this.ground = m.down;
     this.ledge = m.ledge;
-    if (this.dropY !== null && (m.down || this.body.top > this.dropY)) this.dropY = null;
+    if (this.drop && dropped(this.drop, this.y, this.vy)) this.drop = null;
     this.top = Math.max(this.top, GROUND_Y - this.y);
     const hurtbox = toWorld(hitboxes.hurtbox, this.x, this.y, 1);
     this.hurt ||= this.on.crystals.some((c) => overlaps(c, hurtbox));
