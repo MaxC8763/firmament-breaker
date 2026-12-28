@@ -147,7 +147,7 @@ test('深淵巨蛛破甲：趴在地上不動，碰到不受傷，地面的三�
   await until(page, "s.enemies[0].abyss.phase === 'stand' && s.enemies[0].outlined");
 });
 
-test('深淵巨蛛的天花板落蛛：爬到畫面外打不到，影子之後掉下四隻，平台上方的掉在平台上；落下砸到扣 250', async ({ page }) => {
+test('深淵巨蛛的天花板落蛛：蹲下、跳到畫面外打不到，影子之後掉下四隻，平台上方的掉在平台上；落下砸到扣 250', async ({ page }) => {
   await fight(page, { boss: 1440, hero: 900, y: 1580, attacks: true });
   await game(page, 'setBossHp(1400)');
   await watch(page, `
@@ -161,8 +161,8 @@ test('深淵巨蛛的天花板落蛛：爬到畫面外打不到，影子之後�
     if (b.abyss.phase === 'plunge' || b.abyss.phase === 'landed') r.hp = Math.min(r.hp ?? 9999, s.hero.hp);
   `);
   await page.keyboard.press('3');
-  await untilRec(page, 'r.phases?.includes("climb")');
-  await shoot(page, { path: shotPath('abyss-climb') });
+  await untilRec(page, 'r.phases?.includes("crouch")');
+  await shoot(page, { path: shotPath('abyss-crouch') });
   await untilRec(page, 'r.drop && r.onLedge');
   expect((await rec(page)).drop).toBe(1580);
   await game(page, 'placeHero(2300, 1980)');
@@ -178,7 +178,7 @@ test('深淵巨蛛的天花板落蛛：爬到畫面外打不到，影子之後�
   await shoot(page, { path: shotPath('abyss-landed') });
   await untilRec(page, 'r.phases.at(-1) === "stand"');
   const r = await rec(page);
-  expect(r.phases.join()).toMatch(/center,climb,drum,aim,plunge,landed,stand/);
+  expect(r.phases.join()).toMatch(/center,crouch,leap,drum,aim,plunge,landed,stand/);
   expect(r.most).toBe(4);
   expect(r.high).toBe(FLOOR - 1220);
   expect(r.hp).toBeLessThanOrEqual(750);

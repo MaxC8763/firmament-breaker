@@ -337,13 +337,25 @@ describe('深淵巨蛛', () => {
     expect(f.phases).toContain('center');
   });
 
-  test('天花板落蛛：走到正中央爬上去，畫面外打不到；敲四下，每一下看主角在哪；影子之後落在正中央，砸到扣 250', () => {
+  test('天花板落蛛：走到正中央蹲下、跳上去，畫面外打不到；敲四下，每一下看主角在哪；影子之後落在正中央，砸到扣 250', () => {
     const f = new Fight(700, { x: 500, y: GROUND });
     f.logic.hp = 1000;
     f.run(1);
     expect(f.a.phase).toBe('center');
-    f.until('climb');
+    f.until('crouch');
     expect(f.x).toBeCloseTo(WIDTH / 2);
+    // 身體蹲低，八隻腳都踩在地上
+    f.run(ticks(ABYSS.rain.crouchMs) - 1);
+    expect([f.a.phase, f.logic.y]).toEqual(['crouch', GROUND]);
+    expect(f.a.pose.y).toBeGreaterThan(150);
+    expect(f.a.feet.every((p) => p.y === GROUND)).toBe(true);
+    // 一離地就最快，越往上越慢
+    f.until('leap');
+    const ys = [f.logic.y];
+    f.run(ticks(ABYSS.rain.leapMs) - 1, () => void ys.push(f.logic.y));
+    const rise = ys.slice(1).map((y, i) => ys[i] - y);
+    expect(rise[0]).toBeGreaterThan(60);
+    for (let i = 1; i < rise.length; i++) expect(rise[i]).toBeLessThan(rise[i - 1]);
     f.until('drum');
     expect(abyssHurt(f.logic)).toEqual([]);
     expect(f.logic.y).toBe(GROUND - ABYSS.rain.lift);
@@ -361,10 +373,10 @@ describe('深淵巨蛛', () => {
     expect(f.hits).toHaveLength(1);
   });
 
-  test('往上爬的途中破甲：摔下來趴倒，不會再往上', () => {
+  test('往上跳的途中破甲：摔下來趴倒，不會再往上', () => {
     const f = new Fight(1440, { x: 500, y: GROUND });
     f.logic.hp = 1000;
-    f.until('climb').run(50);
+    f.until('leap').run(10);
     expect(f.logic.y).toBeLessThan(GROUND - 100);
     f.shatter().run(120);
     expect([f.a.phase, f.logic.y, f.logic.state]).toEqual(['down', GROUND, EnemyState.Hurt]);

@@ -21,9 +21,9 @@ export interface AbyssPose {
 
 /**
  * enter＝進場；stand＝可以自由行動；back、lunge、low＝斜咬的後拉、咬下、頭停在低處；raise、slam、planted＝重踏的抬起、踩下、前腳停在地上；
- * center、climb、drum、aim、plunge、landed＝天花板落蛛的走到中央、往上爬、敲天花板、影子固定、落下、落地；down＝趴倒；rise＝站起來
+ * center、crouch、leap、drum、aim、plunge、landed＝天花板落蛛的走到中央、蹲下蓄力、往上跳、敲天花板、影子固定、落下、落地；down＝趴倒；rise＝站起來
  */
-export type AbyssPhase = 'enter' | 'stand' | 'turn' | 'back' | 'lunge' | 'low' | 'raise' | 'slam' | 'planted' | 'center' | 'climb' | 'drum' | 'aim' | 'plunge' | 'landed' | 'down' | 'rise';
+export type AbyssPhase = 'enter' | 'stand' | 'turn' | 'back' | 'lunge' | 'low' | 'raise' | 'slam' | 'planted' | 'center' | 'crouch' | 'leap' | 'drum' | 'aim' | 'plunge' | 'landed' | 'down' | 'rise';
 
 export interface Abyss {
   phase: AbyssPhase;
@@ -61,11 +61,15 @@ export const headOf = (pose: AbyssPose): Point => bodyPoint(pose, HEAD_AT);
 
 const REST: AbyssPose = { x: 0, y: 0, tilt: 0 };
 const shifted = (x: number, y: number, tilt: number): AbyssPose => ({ x, y, tilt });
-/** 後拉、抬起前半身、踩下之後、落地時蹲低、趴在地上 */
+/** 後拉、抬起前半身、踩下之後、落地時蹲低、起跳前蹲到最低、跳起來時伸直、趴在地上 */
 const BACK = shifted(-60, -20, -6);
 const RAISED = shifted(-40, -50, -16);
 const STOMPED = shifted(40, 60, 8);
 const CROUCH = shifted(0, 110, 0);
+const COILED = shifted(0, 215, 0);
+const STRETCHED = shifted(0, -40, 0);
+/** 起跳後身體離地這麼高，腳才離地：先看到腿整個蹬直 */
+const PUSH_OFF = 230;
 const DOWN = shifted(0, 325, 0);
 
 export const newAbyss = (x: number, y: number): Abyss => ({
@@ -100,7 +104,7 @@ const LENGTH: Partial<Record<AbyssPhase, number>> = {
   turn: ABYSS.turnMs,
   back: BITE.windupMs, lunge: BITE.lungeMs, low: BITE.holdMs,
   raise: STOMP.windupMs, slam: STOMP.downMs, planted: STOMP.holdMs,
-  climb: RAIN.climbMs, drum: RAIN.beats * RAIN.beatMs, aim: RAIN.aimMs, plunge: RAIN.fallMs, landed: RAIN.landMs,
+  crouch: RAIN.crouchMs, leap: RAIN.leapMs, drum: RAIN.beats * RAIN.beatMs, aim: RAIN.aimMs, plunge: RAIN.fallMs, landed: RAIN.landMs,
   rise: ABYSS.riseMs,
 };
 const progress = ({ phase, t }: Abyss) => Math.min(1, t / ticks(LENGTH[phase]!));
@@ -236,12 +240,21 @@ export function tickAbyss(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyO
       a.pose = blend(a.pose, REST, 0.12);
       const rest = (a.room.left + a.room.right) / 2 - e.x;
       if (Math.abs(rest) >= 0.5) return { vx: slideSpeed(rest, RAIN.walkSpeed) };
-      enter(e, 'climb');
-      return { vx: 0, sfx: RAIN.climbSfx };
+      enter(e, 'crouch');
+      return { vx: 0 };
     }
-    case 'climb':
+    case 'crouch':
+      // 前六成的時間沉下去，之後壓在最低處發抖
+      a.pose = blend(a.from, COILED, 1 - (1 - Math.min(1, u / 0.6)) ** 2);
+      if (u > 0.6) a.pose = { ...a.pose, x: a.t % 4 < 2 ? 3 : -3 };
+      if (!done) return { vx: 0 };
+      enter(e, 'leap');
+      return { vx: 0, wall: true, sfx: RAIN.leapSfx };
+    case 'leap':
+      // 一離地就是最快的，越往上越慢
+      a.pose = blend(a.pose, STRETCHED, 0.45);
       if (done) enter(e, 'drum');
-      return { vx: 0, y: a.ground - RAIN.lift * u * u };
+      return { vx: 0, y: a.ground - RAIN.lift * (1 - (1 - u) ** 2) };
     case 'drum': {
       // 每敲一下震一次
       const beat = (a.t - 1) % ticks(RAIN.beatMs);
@@ -284,7 +297,10 @@ export function settleAbyss(e: EnemyLogic): void {
   const goal = standing(e.x + e.facing * a.pose.x * 0.5, a.ground, e.facing).map(({ x, y }) => ({ x: Math.min(a.room.right + wall, Math.max(a.room.left - wall, x)), y }));
   // 落地的那一刻，八隻腳一起踩到地上
   if (a.phase === 'landed' && a.t === 0) a.feet = goal.map((p) => ({ ...p, step: null }));
-  if (['climb', 'drum', 'aim', 'plunge'].includes(a.phase) || (a.phase === 'down' && e.y < a.ground - 1)) {
+  if (a.phase === 'leap') {
+    // 腳先踩著把身體蹬上去，離地後併攏拖在下面
+    if (e.y < a.ground - PUSH_OFF) goal.forEach((g, i) => pullFoot(a.feet[i], { x: e.x + (g.x - e.x) * 0.5, y: e.y + 90 }, 0.5));
+  } else if (['drum', 'aim', 'plunge'].includes(a.phase) || (a.phase === 'down' && e.y < a.ground - 1)) {
     // 懸在半空：腳跟著身體，輪流划
     goal.forEach((g, i) => pullFoot(a.feet[i], { x: e.x + (g.x - e.x) * 0.8, y: e.y - 60 + 40 * Math.sin(a.t / 5 + i * 1.9) }, 0.35));
   } else if (a.phase === 'down') {

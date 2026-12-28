@@ -431,7 +431,7 @@ export const ENEMIES = {
   /**
    * 深淵巨蛛：站著時腳打不到也不傷人。speed＝走路與後退、margin＝身體中心離兩端的牆至少多遠、gapMs＝兩招之間至少隔多久、riseMs＝破甲結束站起來多久。
    * bite＝斜咬：後拉 windupMs，到第 lockMs 鎖定位置，lungeMs 咬下，頭停 holdMs；stomp＝重踏：抬起 windupMs、downMs 踩下，踩到 area（相對腳底中心）裡的才受傷，前腳停 holdMs；
-   * rain＝天花板落蛛：HP 剩一半以下才用，走到中央、climbMs 爬到離地 lift；敲 beats 下、每下隔 beatMs，每下在主角的 x 出現影子，warnMs 後礦坑蜘蛛從離地 dropFrom 以 dropSpeed 掉下來；
+   * rain＝天花板落蛛：HP 剩一半以下才用，走到中央、蹲下 crouchMs、leapMs 跳到離地 lift；敲 beats 下、每下隔 beatMs，每下在主角的 x 出現影子，warnMs 後礦坑蜘蛛從離地 dropFrom 以 dropSpeed 掉下來；
    * 影子固定 aimMs 後 fallMs 落下，停 landMs
    */
   abyss_spider: {
@@ -441,7 +441,7 @@ export const ENEMIES = {
     enter: { to: 650, steps: 5, stepMs: 1150, moveMs: 800, sfx: 'large_monster_impact' as FoeSfx },
     bite: { minRange: 250, range: 650, everyMs: 2500, windupMs: 600, lockMs: 400, lungeMs: 200, holdMs: 600, damage: 120, sfx: 'large_monster_dash' as FoeSfx },
     stomp: { minRange: 30, range: 500, everyMs: 6000, windupMs: 900, downMs: 200, holdMs: 800, damage: 250, area: { x: 10, y: -200, w: 440, h: 200 }, sfx: 'large_monster_impact' as FoeSfx },
-    rain: { everyMs: 20_000, walkSpeed: 420, climbMs: 1200, lift: 1220, climbSfx: 'large_monster_dash' as FoeSfx, beats: 4, beatMs: 700, beatSfx: 'giant_slime_body_slam' as FoeSfx, warnMs: 600, dropFrom: 1000, dropSpeed: 1500, spiderDamage: 60, aimMs: 900, fallMs: 300, landMs: 1000, damage: 250 },
+    rain: { everyMs: 20_000, walkSpeed: 420, crouchMs: 700, leapMs: 500, lift: 1220, leapSfx: 'large_monster_dash' as FoeSfx, beats: 4, beatMs: 700, beatSfx: 'giant_slime_body_slam' as FoeSfx, warnMs: 600, dropFrom: 1000, dropSpeed: 1500, spiderDamage: 60, aimMs: 900, fallMs: 300, landMs: 1000, damage: 250 },
   },
   /** 練習用的木樁：打不壞，HP 每次被打都補滿；只會晃 */
   dummy: { hp: 9999, armorHits: 0, breakMs: 0, breakStaggerMs: 0, swayMs: 500, swayDeg: 7 },
