@@ -1,69 +1,20 @@
 import { describe, expect, test } from 'vitest';
-import { HeroState, newHero, tickHero, type HeroMoves } from '../entities/heroLogic';
-import { frameOf, type Button, type InputFrame } from '../input/input';
+import { HeroState } from '../entities/heroLogic';
+import type { Button } from '../input/input';
+import { flatCourse, HALF, Sim } from './courseSim';
 import { DEMO, DEMO_ROWS, demoFrame, litCaps, TOUR_END, tourAt } from './demo';
-import hitboxes from './hitboxes.json';
-import type { ArtGroup } from './manifest';
 import { STAGES, widthOf } from './maps';
-import { GRAVITY, GROUND_Y, HERO, TICK_HZ } from './tuning';
+import { GROUND_Y, HERO, TICK_HZ } from './tuning';
 
-// 用遊戲真正的主角邏輯，一個 tick 一個 tick 跳跳看：改了主角的移動或招式，挑戰圖變得過不去或太簡單，這裡會紅
-const metas = import.meta.glob<ArtGroup>('../../art/placeholder/hero/*/meta.json', { eager: true, import: 'default' });
-const MOVES: HeroMoves = Object.fromEntries(Object.entries(metas).map(([file, meta]) => [`hero/${file.split('/').at(-2)}`, meta]));
+// 改了主角的移動或招式，挑戰圖變得過不去或太簡單，這裡會紅
 const { maps } = STAGES['salgia-jump'];
 const [COURSE] = maps;
 const { platforms } = COURSE;
-/** body 半寬：腳的這個範圍內踩得到平台 */
-const HALF = -hitboxes.body.x;
 const RUN = HERO.runSpeed / TICK_HZ;
 
-class Sim {
-  readonly logic = newHero(MOVES);
-  x: number;
-  y: number;
-  private vy = 0;
-  ground = true;
-  top = 0;
-  constructor(x: number, private readonly on = platforms) {
-    this.logic.mp = HERO.mpMax;
-    this.x = x;
-    this.y = on.find((p) => p.x <= x && x <= p.x + p.w)?.top ?? GROUND_Y;
-  }
-
-  step(held: Button[], pressed: Button[] = []) {
-    this.play(frameOf(held, pressed));
-  }
-
-  play(frame: InputFrame) {
-    const out = tickHero(this.logic, {
-      frame,
-      onGround: this.ground,
-      onPlatform: this.ground && this.y < GROUND_Y,
-      vy: this.vy,
-      blocked: { left: false, right: false },
-      dashReach: () => 720,
-      touching: () => false,
-      enemyInView: false,
-      swordHome: false,
-      swordReturning: false,
-      xSpace: () => ({ hero: { left: -34, right: 34, top: -222, bottom: 0 }, enemies: [], backRoom: Infinity }),
-    });
-    if (out.vy !== null) this.vy = out.vy;
-    if (out.gravity) this.vy = Math.min(HERO.maxFallSpeed, this.vy + GRAVITY / TICK_HZ);
-    const from = this.y;
-    this.x += out.vx / TICK_HZ;
-    this.y += this.vy / TICK_HZ;
-    this.ground = false;
-    if (this.vy >= 0) {
-      const p = this.on.find((q) => q.x - HALF < this.x && this.x < q.x + q.w + HALF && from <= q.top + 0.01 && this.y >= q.top);
-      const floor = p?.top ?? (this.y >= GROUND_Y ? GROUND_Y : null);
-      if (floor !== null) {
-        this.y = floor;
-        this.vy = 0;
-        this.ground = true;
-      }
-    }
-    this.top = Math.max(this.top, GROUND_Y - this.y);
+class Jumper extends Sim {
+  constructor(x: number, on = platforms) {
+    super(flatCourse(on), x);
   }
 
   /** 按住 → 起跳之後的第 t 個 tick：在指定的 tick 按下二段跳、X、C；X 從那之後一直連按到三段 */
@@ -87,7 +38,7 @@ function reach(i: number, off: number, at: Timing) {
   const from = platforms[i];
   const to = platforms[i + 1];
   const edge = from.x + from.w + HALF;
-  const s = new Sim(edge - HALF - 1 - RUN * 15);
+  const s = new Jumper(edge - HALF - 1 - RUN * 15);
   s.step([], ['right']);
   s.step([], ['right']);
   while (s.x + RUN <= edge + Math.min(off, 0) * RUN) s.step(['right']);
@@ -128,7 +79,7 @@ describe('跳躍挑戰的平台', () => {
 
   test('第 1 個平台從地面二段跳上得去，一段跳不行', () => {
     const land = (at: Timing) => {
-      const s = new Sim(platforms[0].x + 100);
+      const s = new Jumper(platforms[0].x + 100);
       s.y = GROUND_Y;
       s.step(['jump'], ['jump']);
       for (let t = 1; t < 120 && !s.ground; t++) s.step(['jump'], t === at.jump ? ['jump'] : []);
@@ -143,7 +94,7 @@ describe('跳躍挑戰的平台', () => {
     for (const jump of range(2, 60, 2))
       for (const attack of [undefined, ...range(2, 100, 6)])
         for (const dash of [undefined, ...range(2, 100, 8)]) {
-          const s = new Sim(0, []);
+          const s = new Jumper(0, []);
           s.step(['right', 'jump'], ['jump']);
           for (let t = 1; t < 160 && !s.ground; t++) s.air(t, { jump, attack, dash });
           top = Math.max(top, s.top);
@@ -190,7 +141,7 @@ describe('開場鏡頭', () => {
 
 describe('示範', () => {
   test('照按鍵清單重播：二段跳、三段斬到第二個平台，二段跳、裂空刃回第一個；都站好了，離兩端還有距離', () => {
-    const s = new Sim(DEMO.x);
+    const s = new Jumper(DEMO.x);
     expect(s.y).toBe(platforms[0].top);
     for (const [from, to, expected, at] of [
       [-DEMO.wait, DEMO.turn, ['x1', 'x2', 'x3'], platforms[1]],

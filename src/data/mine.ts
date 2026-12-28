@@ -2,17 +2,38 @@
 import type { Zone } from '../combat/terrain';
 import type { MapData, Platform } from './maps';
 
+export interface Vent {
+  x: number;
+  y: number;
+  dir: 'up' | 'left' | 'right';
+}
+
+export interface SafeSpot {
+  x1: number;
+  x2: number;
+  y: number;
+  noFoes?: true;
+}
+
 /** 礦山的地形：整張岩石挖掉 rooms、再放回 rocks。有這一份的地圖，鏡頭上下也跟著主角 */
 export interface Cave {
   height: number;
   rooms: Zone[];
   rocks?: Zone[];
+  /** 晶刺：碰到就受傷，並送回安全位置 */
+  crystals: Zone[];
+  /** 毒煙的噴口：岩面上的中心點與噴的方向 */
+  vents: Vent[];
+  /** 安全位置：站在這幾段地面上就會記住。noFoes＝怪物不會走進來 */
+  safe: SafeSpot[];
   /** 入口：主角的腳底 */
   start: { x: number; y: number };
   /** 門的中心與門檻的 y */
   door: { x: number; y: number };
 }
 
+const vent = (x: number, y: number, dir: Vent['dir']): Vent => ({ x, y, dir });
+const safe = (x1: number, x2: number, y: number): SafeSpot => ({ x1, x2, y });
 const plat = (x: number, top: number, w: number): Platform => ({ x, top, w });
 const THEME: MapData['theme'] = { far: 'mine_far', mid: 'mine_mid', ground: 'mine', painted: true };
 
@@ -31,6 +52,13 @@ export const MINE_1: MapData[] = [
         [3360, 1440, 4800, 2640],
       ],
       rocks: [[2640, 240, 3120, 900]],
+      crystals: [
+        [960, 1260, 1200, 1320],
+        [2640, 2100, 3000, 2160],
+        [2640, 900, 3120, 960],
+      ],
+      vents: [vent(4080, 2640, 'up')],
+      safe: [safe(100, 900, 1080), safe(1920, 2160, 1360), safe(3040, 3340, 1920)],
       start: { x: 240, y: 1080 },
       door: { x: 4640, y: 2640 },
     },
@@ -39,6 +67,42 @@ export const MINE_1: MapData[] = [
     items: [
       { kind: 'hp', x: 2880, y: 1360 },
       { kind: 'mp', x: 3960, y: 2400 },
+    ],
+    theme: THEME,
+  },
+  // 第 2 張：直井裡左右來回往下
+  {
+    width: 3840,
+    cave: {
+      height: 3020,
+      rooms: [
+        [0, 240, 1200, 1080],
+        [1200, 240, 2640, 2840],
+        [2640, 2200, 3840, 2840],
+        [2880, 2840, 3240, 3020],
+      ],
+      rocks: [
+        [2040, 1480, 2640, 1600],
+        [1200, 1800, 1800, 1920],
+        [2040, 2120, 2640, 2240],
+        [1200, 2440, 1800, 2560],
+      ],
+      crystals: [
+        [2580, 1600, 2640, 2060],
+        [1200, 1920, 1260, 2400],
+        [2880, 2960, 3240, 3020],
+        [2880, 2200, 3240, 2260],
+      ],
+      vents: [vent(2280, 1480, 'up'), vent(1200, 1700, 'right'), vent(2280, 2120, 'up'), vent(2040, 2840, 'up')],
+      safe: [safe(100, 1140, 1080), safe(1440, 1680, 1280), safe(1320, 1780, 2440), safe(3280, 3560, 2840)],
+      start: { x: 240, y: 1080 },
+      door: { x: 3680, y: 2840 },
+    },
+    platforms: [plat(1440, 1280, 240)],
+    enemies: [],
+    items: [
+      { kind: 'hp', x: 1360, y: 2440 },
+      { kind: 'mp', x: 2540, y: 1480 },
     ],
     theme: THEME,
   },
