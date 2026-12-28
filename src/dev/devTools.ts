@@ -152,6 +152,8 @@ export interface GameState {
   /** 進入這張地圖時的 HP／MP：死亡重來用 */
   entry: { hp: number; mp: number };
   doorOpen: boolean;
+  /** 門上面的字；沒有顯示是 null */
+  doorHint: string | null;
   /** 關卡完成畫面 */
   complete: boolean;
   /** 對話中正在顯示的那一句與選項；沒有是 null */
@@ -571,6 +573,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         map: scene.entry.map,
         entry: { hp: scene.entry.hp, mp: scene.entry.mp },
         doorOpen: scene.isDoorOpen(),
+        doorHint: scene.doorHint.visible ? scene.doorHint.text : null,
         complete: scene.complete,
         paused: scene.scene.isPaused(),
         pauseMenu: scene.scene.isActive('Pause') ? (scene.scene.get('Pause') as Pause).view() : null,

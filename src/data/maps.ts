@@ -431,7 +431,7 @@ const SALGIA_JUMP: MapData[] = [
 ];
 
 /** 有關卡的地區 */
-export type RegionId = 'forest' | 'salgia';
+export type RegionId = 'forest' | 'salgia' | 'mine';
 
 /** 一關：顯示的名稱、音樂（沒有就是安靜的）與照順序走的小地圖 */
 export interface StageData {
@@ -450,13 +450,28 @@ export const STAGES = {
   salgia: { name: '薩爾吉亞', region: 'salgia', music: 'rabbit_revel', maps: SALGIA },
   'salgia-practice': { name: '薩爾吉亞 練習場', region: 'salgia', music: 'rabbit_revel', maps: SALGIA_PRACTICE },
   'salgia-jump': { name: '薩爾吉亞 跳躍挑戰', region: 'salgia', music: 'sunbeam_dash', maps: SALGIA_JUMP },
-  'mine-1': { name: '蠱毒礦山 第一關', music: 'sunbeam_dash', maps: MINE_1 },
+  'mine-1': { name: '蠱毒礦山 第一關', region: 'mine', music: 'sunbeam_dash', maps: MINE_1 },
   test: { name: '測試關', maps: MAPS },
 } satisfies Record<string, StageData>;
 export type StageId = keyof typeof STAGES;
 
 /** 冒險的順序，也是大地圖上的點：打過一關就解鎖下一關。測試關不在裡面，也不進存檔 */
-export const ROUTE: readonly StageId[] = ['forest-1', 'forest-2', 'forest-3', 'salgia'];
+export const ROUTE: readonly StageId[] = ['forest-1', 'forest-2', 'forest-3', 'salgia', 'mine-1'];
+
+/** 大地圖上每一點的位置（畫面座標），順序同 ROUTE：森林裡的三塊空地、小鎮的廣場、山腰的坑口 */
+export const SPOTS: readonly [x: number, y: number][] = [
+  [237, 712],
+  [384, 547],
+  [562, 722],
+  [685, 600],
+  [798, 332],
+];
+
+/** 是那個地區的第幾關（從 1 開始） */
+export const numberOf = (id: StageId) => {
+  const { region }: StageData = STAGES[id];
+  return ROUTE.filter((other) => (STAGES[other] as StageData).region === region).indexOf(id) + 1;
+};
 
 /** 開發模式的網址寫了不存在的關卡時進哪一關 */
 export const FIRST_STAGE: StageId = 'forest-1';

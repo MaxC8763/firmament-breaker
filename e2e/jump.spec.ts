@@ -136,6 +136,7 @@ test('完成過挑戰，再進去一樣先看路線；按 Esc 跳過鏡頭，對
 test('從鎮上進挑戰、摘野莓、回鎮上拿派：記進存檔，可以再去一次', async ({ page }) => {
   await page.addInitScript((came) => localStorage.getItem('firmament-breaker:cleared') ?? localStorage.setItem('firmament-breaker:cleared', came), CAME);
   await ready(page, '?stage=map');
+  await pressOnce(page, 'ArrowLeft', 's.worldMap.selected === 3');
   await page.keyboard.press('z');
   await until(page, inTown);
   // 下次再說：留在鎮上
@@ -205,7 +206,7 @@ test('從鎮上進挑戰、摘野莓、回鎮上拿派：記進存檔，可以�
   await pressOnce(page, 'ArrowUp', "s.worldMap.label.includes('下一關先不吃')");
   await pressOnce(page, 'ArrowUp', "s.worldMap.label.includes('下一關吃野莓派')");
   await shoot(page, { path: shotPath('map-foods') });
-  for (const at of [2, 1, 0]) await pressOnce(page, 'ArrowLeft', `s.worldMap.selected === ${at}`);
+  for (const at of [3, 2, 1, 0]) await pressOnce(page, 'ArrowLeft', `s.worldMap.selected === ${at}`);
   await page.keyboard.press('z');
   await until(page, "s.stage === 'forest-1' && s.hero.mp === 300");
   expect((await state(page)).food).toEqual(['skewer']);

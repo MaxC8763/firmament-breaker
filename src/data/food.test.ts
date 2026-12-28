@@ -21,6 +21,7 @@ describe('食物', () => {
   });
 
   test('選了先不吃、或進城：都留著', () => {
+    expect(eat(levelStart('mine-1'), ['pie'], 'pie').entry.mp).toBe(FOODS.pie.mp);
     expect(eat(levelStart('forest-1'), ['pie'], null)).toEqual({ entry: levelStart('forest-1'), foods: ['pie'] });
     expect(eat(levelStart('salgia'), ['pie'], 'pie')).toEqual({ entry: levelStart('salgia'), foods: ['pie'] });
   });

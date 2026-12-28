@@ -91,4 +91,10 @@ describe('授權清單的解析', () => {
     const own = { file: 'assets/sfx/swing.ogg', author: OWN.author, license: OWN.license, attribution_text: '' };
     expect(creditLines([own, third, own])).toEqual(['sfx/hit.ogg　A　CC0 1.0']);
   });
+
+  test('Credits：同一位作者的同一個素材包合成一行', () => {
+    const row = (file, source_url, author) => ({ file: `assets/sfx/${file}`, source_url, author, license: 'CC0 1.0', attribution_text: '' });
+    const rows = [row('a.ogg', 'p1', 'A'), row('b.ogg', 'p2', 'A'), row('c.ogg', 'p1', 'A'), row('d.ogg', 'p1', 'B')];
+    expect(creditLines(rows)).toEqual(['sfx/a.ogg 等 2 個　A　CC0 1.0', 'sfx/b.ogg　A　CC0 1.0', 'sfx/d.ogg　B　CC0 1.0']);
+  });
 });

@@ -55,6 +55,25 @@ export function drawRails(scene: Phaser.Scene, rails: Rail[]) {
   });
 }
 
+/** 礦坑的門：坑木框嵌著木板門，(x, y)＝門的下緣中央。關著亮紅燈，開了是黑黑的坑道、亮綠燈 */
+export function drawMineDoor(g: Phaser.GameObjects.Graphics, { x, y }: { x: number; y: number }, open: boolean) {
+  const shape = (color: number, ...points: [number, number][]) => {
+    const at = points.map(([dx, dy]) => new Phaser.Math.Vector2(x + dx, y + dy));
+    g.fillStyle(color).fillPoints(at, true).lineStyle(5, COLOR.crack).strokePoints(at, true, true);
+  };
+  g.clear();
+  shape(COLOR.crack, [-52, 0], [-40, -218], [40, -218], [52, 0]);
+  if (!open) {
+    for (let i = 0; i < 4; i++) shape(i % 2 ? COLOR.wood : 0x94643a, [-50 + i * 25, 0], [-40 + i * 20, -218], [-20 + i * 20, -218], [-25 + i * 25, 0]);
+    for (const h of [40, 110, 178]) shape(COLOR.rail, [-49, -h], [-48, -h - 14], [48, -h - 14], [49, -h]);
+  }
+  for (const s of [-1, 1]) shape(COLOR.woodDark, [s * 86, 0], [s * 66, -222], [s * 40, -222], [s * 52, 0]);
+  shape(COLOR.woodDark, [-96, -218], [-96, -252], [96, -252], [96, -218]);
+  const light = open ? 0x5ce06a : 0xff4b3e;
+  // 掛在橫樑上面：站在門前也擋不住
+  g.fillStyle(light, 0.3).fillCircle(x, y - 275, 40).fillStyle(light).fillCircle(x, y - 275, 18).lineStyle(5, COLOR.crack).strokeCircle(x, y - 275, 18);
+}
+
 /** 毒煙一團一團往外飄：幾團 */
 const PUFFS = 12;
 

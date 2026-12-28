@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { overlaps } from '../combat/hitbox';
 import { footingAt, solidsOf } from '../combat/terrain';
-import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, MAPS, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, widthOf, type MapData } from './maps';
+import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, MAPS, nextEntry, numberOf, PLATFORM_THICKNESS, ROUTE, SPOTS, STAGES, widthOf, type MapData } from './maps';
 import { ENEMIES, GROUND_Y, HERO, WORLD_WIDTH } from './tuning';
 
 describe('關卡流程', () => {
@@ -124,6 +124,11 @@ describe('地圖資料', () => {
     expect(boss.x).toBeGreaterThan(arena!.start);
     expect(arena!.start).toBeGreaterThan(arena!.left);
     if (stage !== 'forest-3') for (const p of platforms) expect(p.x + p.w).toBeLessThanOrEqual(arena!.left);
+  });
+
+  test('大地圖：每一關剛好一個點，點上的數字每個地區從 1 開始', () => {
+    expect(SPOTS).toHaveLength(ROUTE.length);
+    expect(ROUTE.map(numberOf)).toEqual([1, 2, 3, 1, 1]);
   });
 
   test('平台上的敵人真的站在某個平台的上緣；有頭目場地的地圖沒有', () => {

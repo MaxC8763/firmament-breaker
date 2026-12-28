@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { shotPath } from './env';
+import { MINE_1 } from '../src/data/mine';
 import { ready, rec, shoot, shootFailure, state, until, untilRec, watch, xxx } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
@@ -222,6 +223,10 @@ test('礦山：異空柱在平台上生出紅黑色的蜘蛛，牠會自己下�
   await shoot(page, { path: shotPath('mine-spider-void') });
   await stand(page, 5420, 2040);
   await until(page, 's.enemies.some((e) => e.mimic && Math.abs(e.y - 2040) < 0.1)', 20_000);
+  // 主角掉進晶刺：牠回到冒出來的那個平台上
+  await game(page, 'placeHero(5100, 2160)');
+  await until(page, 's.returning !== null');
+  await until(page, 's.enemies.some((e) => e.mimic && Math.abs(e.y - 1640) < 0.1)');
 });
 
 test('礦山：隔一段距離的蜘蛛會吐黏網，打中就纏住變慢，揮三段解除', async ({ page }) => {
@@ -278,4 +283,24 @@ test('礦山：主角在下一層被纏住，上面的蜘蛛會跳過空隙追�
   await until(page, 's.enemies[1].y > 2140 && s.enemies[1].x < 2000');
   await shoot(page, { path: shotPath('mine-web-chase') });
   await until(page, 'Math.abs(s.enemies[1].y - 2440) < 0.1');
+});
+
+test('礦坑門：還有敵人是紅燈，按 ↑ 顯示還剩幾隻；清光變綠燈，按 ↑ 換到下一張，HP、MP 帶過去', async ({ page }) => {
+  await ready(page, MAP_1);
+  const { door } = MINE_1[0].cave!;
+  await stand(page, door.x, door.y);
+  await until(page, 's.doorHint === null');
+  await page.keyboard.press('ArrowUp');
+  await until(page, "s.doorHint === '還剩 4 隻'");
+  await shoot(page, { path: shotPath('mine-door-closed') });
+  await until(page, 's.doorHint === null');
+  expect((await state(page)).map).toBe(0);
+  await page.keyboard.press('1');
+  await page.keyboard.press('4');
+  await until(page, "s.doorOpen && s.doorHint === '↑' && s.enemies.length === 0");
+  await shoot(page, { path: shotPath('mine-door-open') });
+  const { hp, mp } = (await state(page)).hero;
+  await page.keyboard.press('ArrowUp');
+  await until(page, 's.map === 1');
+  expect((await state(page)).hero).toMatchObject({ hp, mp });
 });

@@ -106,7 +106,7 @@ test('打完第二關：開場的對話一句一句看完；過關回大地圖�
   await door(page);
   await until(page, 's.complete && s.dialogue === null');
   await page.keyboard.press('z');
-  await until(page, `s.worldMap?.selected === 2 && s.worldMap.nodes.join() === 'cleared,cleared,open,locked' && ${music('berry_trail')}`);
+  await until(page, `s.worldMap?.selected === 2 && s.worldMap.nodes.join() === 'cleared,cleared,open,locked,locked' && ${music('berry_trail')}`);
 });
 
 test('第三關：史萊姆王在對話之後才開戰，打完先說完話才算完成；進度與音樂都對，再打一次不播', async ({ page }) => {
@@ -129,7 +129,7 @@ test('第三關：史萊姆王在對話之後才開戰，打完先說完話才�
   await read(page, 'forestEnd', shot(page, 'end'));
   await until(page, 's.complete');
   await page.keyboard.press('z');
-  await until(page, `s.worldMap?.nodes.join() === 'cleared,cleared,cleared,open' && ${music('berry_trail')}`);
+  await until(page, `s.worldMap?.nodes.join() === 'cleared,cleared,cleared,open,locked' && ${music('berry_trail')}`);
   // 打過的關再打一次：不播
   await pressOnce(page, 'ArrowLeft', 's.worldMap.selected === 2');
   await page.keyboard.press('z');

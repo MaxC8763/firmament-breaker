@@ -34,7 +34,7 @@ import { direction, noButtons, snapFrame, TICK_MS, type Button, type InputFrame 
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
-import { drawCave, drawRails, drawVents } from './caveView';
+import { drawCave, drawRails, drawVents, drawMineDoor } from './caveView';
 import { keyHint, lightCaps } from './keyHint';
 import { FADE_MS, fadeOut } from './Title';
 
@@ -285,13 +285,16 @@ export class Stage extends Phaser.Scene {
   /** 終點的野莓上面的「SPACE」 */
   goalHint: Phaser.GameObjects.Text | null;
   private door: Phaser.GameObjects.Image;
-  private doorHint: Phaser.GameObjects.Text;
+  /** 礦坑的門；不是礦山就沒有 */
+  private mineDoor: Phaser.GameObjects.Graphics | null;
+  doorHint: Phaser.GameObjects.Text;
   /** 第一關起點的三行操作提示；其他地圖是空的 */
   startHints: Phaser.GameObjects.Container[];
   /** 右上角的「ENTER 操作說明」 */
   pauseHint: Phaser.GameObjects.Container;
   /** 門上次畫成開著還是關著；沒變就不重畫 */
   private doorShown: boolean | null;
+  private leftTimer?: Phaser.Time.TimerEvent;
   hud: Phaser.GameObjects.Graphics;
   /**
    * A 的 cut-in：場景自己的畫布貼圖、放它的 Image（畫面座標）、還原成原尺寸的 5 層。
@@ -422,9 +425,10 @@ export class Stage extends Phaser.Scene {
         : [];
     // 門畫在角色後面
     const door = doorOf(map);
-    this.door = this.add.image(door.x, door.y, 'common_door', 'closed').setOrigin(0.5, 1).setDisplaySize(DOOR.w, DOOR.h).setVisible(!map.noDoor);
+    this.door = this.add.image(door.x, door.y, 'common_door', 'closed').setOrigin(0.5, 1).setDisplaySize(DOOR.w, DOOR.h).setVisible(!map.noDoor && !map.cave);
+    this.mineDoor = map.cave ? this.add.graphics() : null;
     this.doorHint = this.add
-      .text(door.x, door.y - DOOR.h - 56, '↑', UP)
+      .text(door.x, door.y - DOOR.h - (map.cave ? 116 : 56), '↑', UP)
       .setOrigin(0.5);
     // 城鎮的兩端：走近才顯示，再往外走就離開
     this.exitHints = map.town ? ['←', '→'].map((cap) => keyHint(this, EXIT.margin, GROUND_Y - EXIT.up, [cap], '離開城鎮').setVisible(false)) : [];
@@ -885,6 +889,7 @@ export class Stage extends Phaser.Scene {
     const atGoal = !!goal && hero.body.blocked.down && Math.abs(hero.body.bottom - goal.y) < 1 && Math.abs(hero.x - goal.x) <= TALK_RANGE;
     this.goalHint?.setVisible(atGoal);
     if (talk && atGoal) this.pickBerries();
+    if (this.map.cave && frame.pressed.up && ready && this.atDoor() && !this.isDoorOpen()) this.countLeft();
     if (frame.pressed.up && ready && this.atDoor() && this.isDoorOpen()) {
       const next = nextEntry('door', this.entry, hero.logic);
       if (next) this.leave(next);
@@ -977,6 +982,14 @@ export class Stage extends Phaser.Scene {
   private atDoor() {
     const door = doorOf(this.map);
     return Math.abs(this.hero.x - door.x) <= DOOR.w / 2 && Math.abs(this.hero.y - door.y) < 1;
+  }
+
+  /** 門還關著：在門上顯示還剩幾隻敵人，過一下就消失 */
+  private countLeft() {
+    const left = this.enemies.filter((e) => e.logic.hp > 0).length;
+    this.doorHint.setText(`還剩 ${left} 隻`).setVisible(true);
+    this.leftTimer?.remove();
+    this.leftTimer = this.time.delayedCall(1500, () => this.doorHint.setVisible(this.doorShown === true));
   }
 
   /** 礦山：物理走完一步，把主角與敵人這一步的位移照岩石與單向平台截短。之後物理才把位置交給畫面 */
@@ -1234,7 +1247,8 @@ export class Stage extends Phaser.Scene {
   private drawDoor(open: boolean) {
     this.doorShown = open;
     this.door.setFrame(open ? 'open' : 'closed');
-    this.doorHint.setVisible(open);
+    if (this.mineDoor) drawMineDoor(this.mineDoor, doorOf(this.map), open);
+    this.doorHint.setText('↑').setVisible(open);
   }
 
   /** 這一關在不在大地圖上 */
