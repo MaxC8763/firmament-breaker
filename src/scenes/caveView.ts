@@ -78,6 +78,32 @@ export function drawVents(scene: Phaser.Scene, vents: Vent[]): (t: number) => vo
     });
 }
 
+/** 巢穴的天花板垂下來的蛛絲：一條一條長短不一，最長的到離地 up 的高度，相鄰的之間再牽一條弧線 */
+function drawSilk(scene: Phaser.Scene, width: number, up: number, solids: Box[]) {
+  const [top, floor] = [Math.max(...solids.filter((s) => s.top < 0).map((s) => s.bottom)), Math.min(...solids.filter((s) => s.top > up).map((s) => s.top))];
+  const g = scene.add.graphics();
+  const at = (i: number) => ({ x: 40 + i * 72 + 26 * Math.sin(i * 5.3), y: top + (floor - up - top) * (0.35 + 0.65 * Math.abs(Math.sin(i * 2.7))) });
+  for (let i = 0; at(i).x < width - 30; i++) {
+    const [a, b] = [at(i), at(i + 1)];
+    g.lineStyle(i % 3 === 0 ? 5 : 2.5, 0xcfd6e2, i % 3 === 0 ? 0.55 : 0.35).lineBetween(a.x, top, a.x + 10, a.y);
+    const y = top + (Math.min(a.y, b.y) - top) * 0.6;
+    new Phaser.Curves.QuadraticBezier(new Phaser.Math.Vector2(a.x + 5, y), new Phaser.Math.Vector2((a.x + b.x) / 2, y + 70), new Phaser.Math.Vector2(b.x + 5, y)).draw(g, 12);
+  }
+}
+
+/** 蜘蛛要掉下來的地方：地上的影子，與上面飄下來的絲 */
+export function dropShadow(scene: Phaser.Scene, x: number, y: number) {
+  const silk = [-34, 8, 40].map((dx, i) => scene.add.rectangle(dx, -260 - i * 70, 4, 46, 0xe8ecf4));
+  return scene.add.container(x, y, [scene.add.ellipse(0, 0, 210, 30, 0x14061f), ...silk]).setAlpha(0);
+}
+/** u＝離掉下來還有多近（0～1） */
+export function showDrop(view: Phaser.GameObjects.Container, u: number) {
+  view.setAlpha(0.3 + 0.55 * u);
+  const [shadow, ...silk] = view.list as Phaser.GameObjects.Shape[];
+  shadow.setScale(0.5 + 0.5 * u);
+  silk.forEach((s, i) => s.setY((-260 - i * 70) * (1 - u)).setAlpha(1 - u * 0.6));
+}
+
 /** from～to 裡沒有被 covers 蓋住的幾段 */
 const uncovered = (from: number, to: number, covers: [number, number][]) =>
   covers.reduce(
@@ -140,6 +166,7 @@ export function drawCave(scene: Phaser.Scene, map: MapData, solids: Box[]) {
   scene.add.tileSprite(0, 0, map.width! / 2 + width, cave.height / 2 + height, map.theme.far).setOrigin(0).setScrollFactor(0.5);
   // 坑木架從天花板撐到地板；調暗一點，才不會搶過前面的角色
   for (const [x, top, bottom] of cave.beams) scene.add.image(x, bottom, map.theme.mid).setOrigin(0.5, 1).setScale((bottom - top) / 1024).setTint(0x9a9a9a);
+  if (cave.silk) drawSilk(scene, map.width!, cave.silk, solids);
   drawRock(scene, solids);
   for (const p of map.platforms) scene.add.image(p.x, p.top, 'mine_platform', `${p.w}`).setOrigin(0).setScale(SCALE.platform);
   for (const [kind, x, y] of cave.props) scene.add.image(x, y, 'mine_props', kind).setOrigin(0.5, BASE).setScale(SCALE.prop);

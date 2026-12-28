@@ -91,6 +91,12 @@ export const DIALOGUE = {
     { text: '「這裡就是『蠱毒礦坑』嗎。在門口就能聞到令人不舒服的氣味。\n在這裡辛苦工作的人真偉大。」', face: 'uncomfortable' },
     { text: '「聽說裡面有很多蜘蛛的樣子，被蛛絲纏上的話就用劍劃開吧。」', face: 'talk' },
   ],
+  /** 打倒深淵巨蛛、走出蠱毒礦山第一關 */
+  mine1End: [
+    { text: '「嗚嗚嗚……身上都是蛛絲！」', face: 'uncomfortable' },
+    { text: '「雖然不知道牠們是不是原本就這麼兇暴。」', face: 'talk' },
+    { text: '「不過，牠們的攻擊性看起來不像是為了獵食，而像是被某種東西驚擾的樣子。」', face: 'talk' },
+  ],
 } satisfies Record<string, Line[]>;
 /** 開場：一張圖（assets/backgrounds/ 的檔名）配一段話 */
 export const OPENING: { image: string; lines: Line[] }[] = [
@@ -119,5 +125,5 @@ export const STAGE_TALK: Partial<Record<StageId, Partial<Record<'enter' | 'boss'
   'forest-2': { enter: 'forest2' },
   'forest-3': { boss: 'king', clear: 'forestEnd' },
   salgia: { enter: 'salgia' },
-  'mine-1': { enter: 'mine1' },
+  'mine-1': { enter: 'mine1', clear: 'mine1End' },
 };

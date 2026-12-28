@@ -3,7 +3,7 @@ import { addMp, hitSoundDue, multiHit, newAttack, strike, type AttackInstance, t
 import { BEAM, BEAM_EMITTER, BEAM_LIFE, BEAM_PRE, BEAM_SCALE, beamBox as beamBoxAt, beamTexture, keyAt, type BeamKey } from '../combat/beam';
 import { dashSpan, resolveDash, type Span } from '../combat/dash';
 import { blackout, RETURN_END, RETURN_MOVE, safeAt, ventBox, ventPhase } from '../combat/hazards';
-import { koAt, koSfx, koShake } from '../combat/ko';
+import { koAt, koCenter, koSfx } from '../combat/ko';
 import { koLines } from './koLines';
 import { moveRails, railAt, type Rail } from '../combat/mover';
 import { MOVE_HIT } from '../combat/moves';
@@ -20,8 +20,9 @@ import { DEMO, DEMO_ROWS, demoFrame, litCaps, rowAt, TOUR_END, tourAt } from '..
 import { FOOD_KEY, take, type Food } from '../data/food';
 import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, MINE_DOOR, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, startOf, widthOf, type Entry, type MapData, type Platform, type StageData } from '../data/maps';
 import { talkOf } from '../data/npcs';
-import { CAMERA, CAVE_FOLLOW_Y, DASH, ENEMIES, FOREST, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, VENT, WALL_SHAKE, WAVE, ticks, type EnemyKind, type ForestKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
+import { CAMERA, CAVE_FOLLOW_Y, DASH, bossOf, ENEMIES, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, VENT, WALL_SHAKE, WAVE, ticks, type EnemyKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
+import { watchArena } from '../entities/abyssLogic';
 import { Enemy } from '../entities/Enemy';
 import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/enemyLogic';
 import { airborne, isForest, openingCool, spitBall } from '../entities/forestLogic';
@@ -34,7 +35,7 @@ import { direction, noButtons, snapFrame, TICK_MS, type Button, type InputFrame 
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
-import { drawCave, drawRails, drawVents } from './caveView';
+import { drawCave, drawRails, drawVents, dropShadow, showDrop } from './caveView';
 import { keyHint, lightCaps } from './keyHint';
 import { FADE_MS, fadeOut } from './Title';
 
@@ -254,6 +255,8 @@ export class Stage extends Phaser.Scene {
   /** 這個 tick 要播的命中音效：tick 結尾一起播，才知道同一個 tick 裡有哪些聲音疊在一起 */
   private hitSounds: HitSound[];
   beams: Beam[];
+  /** 正要掉下來的蜘蛛：落在 (x, y)，影子出現了幾個 tick */
+  drops: { x: number; y: number; t: number; view: Phaser.GameObjects.Container }[];
   sword: FlyingSword | null;
   /** 正在出的招和它的攻擊實例；換招時舊的實例結束。stopped＝這一招已經因為造成傷害停頓過 */
   private slash: { move: Attack; attack: AttackInstance; stopped: boolean } | null;
@@ -323,7 +326,7 @@ export class Stage extends Phaser.Scene {
   fight: { boss: Enemy; state: 'waiting' | 'on' | 'over' } | null;
   bossName: Phaser.GameObjects.Text;
   /** 打倒頭目的演出：t＝過了幾個 tick（1/60 秒），shots＝淡出中的招式，wait＝慢動作中還要幾個 1/60 秒才跑下一個邏輯 tick，from＝開始時鏡頭的中心，lines＝四周的集中線；沒有在演是 null。演完才解除場地、開門 */
-  ko: { t: number; wait: number; from: number; lines: Phaser.GameObjects.Graphics; shots: { setAlpha(alpha: number): unknown; destroy(): void }[] } | null;
+  ko: { t: number; wait: number; from: { x: number; y: number }; lines: Phaser.GameObjects.Graphics; shots: { setAlpha(alpha: number): unknown; destroy(): void }[] } | null;
   /** 打倒頭目的那一下是哪一招揮劍打的；劍氣、暴風圈這類是 null */
   private finisher: Move | null;
   private keys: Record<Button, Phaser.Input.Keyboard.Key>;
@@ -373,6 +376,7 @@ export class Stage extends Phaser.Scene {
     this.variants = {};
     this.hitSounds = [];
     this.beams = [];
+    this.drops = [];
     this.sword = null;
     this.slash = null;
     this.hitstop = 0;
@@ -805,7 +809,7 @@ export class Stage extends Phaser.Scene {
       // 平地上能站的只有地面與單向平台：腳底比地面高就是踩在平台上
       onPlatform: this.hero.body.blocked.down && (this.map.cave ? this.heroLedge !== null : this.hero.body.bottom < GROUND_Y - 1),
       dashReach: (dir) => this.dashReach(dir),
-      touching: () => this.dashFoes().some((e) => overlaps(this.heroHurtbox(), e.hurtbox())),
+      touching: () => this.dashFoes().some((e) => e.hurtboxes().some((b) => overlaps(this.heroHurtbox(), b))),
       enemyInView: this.enemiesInView().length > 0,
       swordHome: this.sword === null,
       swordReturning: this.sword?.s.returning === true,
@@ -830,6 +834,8 @@ export class Stage extends Phaser.Scene {
     const spawns: [Enemy, number][] = [];
     const { cave } = this.map;
     if (cave) for (const e of this.enemies) if (isSpider(e.logic)) lookAround(e.logic, e, { y: this.hero.y, caught: this.hero.logic.web.on }, { solids: this.solids, platforms: this.map.platforms, crystals: this.crystals, safe: cave.safe });
+    for (const e of this.enemies) if (e.logic.abyss) watchArena(e.logic.abyss, { width: this.mapWidth, heroY: this.hero.y, alone: this.alone(e), asleep: this.waitingBoss(e) });
+    this.tickDrops();
     const shooters = this.enemies.filter((e) => {
       const reach = e.attackBox();
       // 還沒開戰的頭目站在原地
@@ -837,6 +843,7 @@ export class Stage extends Phaser.Scene {
         ? e.step(e.x, false, this.frozen)
         : e.step(this.hero.x, this.enemyAttacks && (isPillar(e.logic) ? this.pillarActive(e) : reach === null || overlaps(reach, heroBox)), this.frozen);
       if (out.spawn !== undefined) spawns.push([e, out.spawn]);
+      if (out.drop) this.addDrop();
       if (out.sfx) this.sfx(out.sfx);
       if (out.wall) this.cameras.main.shake(WALL_SHAKE.ms, WALL_SHAKE.intensity, true);
       return out.shoot && this.enemyAttacks;
@@ -939,10 +946,47 @@ export class Stage extends Phaser.Scene {
 
   /** 雜兵碰到晶刺：當場倒下 */
   private impale(e: Enemy) {
-    Object.assign(e.logic, { hp: 0, dying: true });
-    hurtEnemy(e.logic, 0);
+    this.fell(e);
     e.flash();
     this.sfx('hit');
+  }
+
+  /** 不管還剩多少 HP，直接倒下 */
+  private fell(e: Enemy) {
+    Object.assign(e.logic, { hp: 0, dying: true });
+    hurtEnemy(e.logic, 0);
+  }
+
+  /** 巨蛛敲了一下天花板：主角現在的位置先出現影子，過一下掉一隻蜘蛛下來。上面有平台就掉在平台上 */
+  private addDrop() {
+    const { rain } = ENEMIES.abyss_spider;
+    const { body } = hitboxes.enemies.mine_spider;
+    const x = Phaser.Math.Clamp(this.hero.x, WALL - body.x, this.mapWidth - WALL + body.x);
+    const from = this.hero.y - rain.dropFrom;
+    const at = toWorld(body, x, from, 1);
+    const y = from + slide(at, 0, 9999, this.solids, this.map.platforms).dy;
+    this.drops.push({ x, y, t: 0, view: dropShadow(this, x, y) });
+  }
+
+  /** 影子一個 tick 比一個 tick 深，時間到蜘蛛就掉下來；必殺技的靜止中一起停住 */
+  private tickDrops() {
+    if (this.frozen) return;
+    const { rain } = ENEMIES.abyss_spider;
+    const due = ticks(rain.warnMs);
+    this.drops = this.drops.filter((d) => {
+      showDrop(d.view, ++d.t / due);
+      if (d.t < due) return true;
+      d.view.destroy();
+      const e = this.addEnemy('mine_spider', d.x, false, d.y - rain.dropFrom);
+      Object.assign(e.logic, { falling: true, floor: Infinity });
+      e.body.setVelocityY(rain.dropSpeed);
+      return false;
+    });
+  }
+
+  private clearDrops() {
+    for (const d of this.drops) d.view.destroy();
+    this.drops = [];
   }
 
   /** 把主角送回最後走過的安全位置：變黑、搬人、變亮，期間關卡停住。任何要送人回去的機關都走這裡 */
@@ -996,8 +1040,9 @@ export class Stage extends Phaser.Scene {
       const { body } = o;
       const { prev, position, velocity } = body;
       const from: Box = { left: prev.x, right: prev.x + body.width, top: prev.y, bottom: prev.y + body.height };
-      const isHero = o === this.hero;
-      const ledges = isHero ? this.ledges.filter((p) => p !== this.drop) : this.map.platforms;
+      const isHero = o instanceof Hero;
+      // 巨蛛不踩平台
+      const ledges = isHero ? this.ledges.filter((p) => p !== this.drop) : o.logic.abyss ? [] : this.map.platforms;
       const m = slide(from, position.x - prev.x, position.y - prev.y, this.solids, ledges);
       position.set(prev.x + m.dx, prev.y + m.dy);
       body.updateCenter();
@@ -1027,12 +1072,15 @@ export class Stage extends Phaser.Scene {
     camera.panEffect.reset();
     camera.shakeEffect.reset();
     const lines = this.add.graphics().setName(KO_LINES).setScrollFactor(0).setDepth(890);
-    this.ko = { t: 0, wait: 0, from: camera.midPoint.x, lines, shots: [...waves.map((w) => w.sprite), ...storms.map((s) => s.sprite), ...beams.map((b) => b.view), ...(sword ? [sword.sprite] : [])] };
+    this.ko = { t: 0, wait: 0, from: { x: camera.midPoint.x, y: camera.midPoint.y }, lines, shots: [...waves.map((w) => w.sprite), ...storms.map((s) => s.sprite), ...beams.map((b) => b.view), ...(sword ? [sword.sprite] : [])] };
     this.waves = [];
     this.storms = [];
     this.beams = [];
     this.sword = null;
     this.slash = null;
+    // 巨蛛召來的蜘蛛跟著倒下
+    if (this.fight!.boss.logic.abyss) for (const e of this.enemies) if (isSpider(e.logic) && e.logic.hp > 0) this.fell(e);
+    this.clearDrops();
     for (const key of STAGE_SOUNDS) this.sound.removeByKey(key);
     this.wind = null;
     this.fadingWinds = [];
@@ -1042,7 +1090,7 @@ export class Stage extends Phaser.Scene {
     skipToRecovery(this.hero.logic);
     dropInputs(this.hero.logic);
     playMusic(this, undefined);
-    this.playKey(koSfx(FOREST[this.fight!.boss.logic.kind as ForestKind].nature, this.finisher), KO.gain);
+    this.playKey(koSfx(bossOf(this.fight!.boss.logic.kind).nature, this.finisher), KO.gain);
     this.showHud(false);
   }
 
@@ -1078,25 +1126,16 @@ export class Stage extends Phaser.Scene {
     this.endFight();
   }
 
-  /** 演出的鏡頭：拉近頭目再拉回主角。中心先夾在地圖內、上下留出這時的震幅，再加上震動；頭目貼著牆時，震動不會把牠切到畫面外 */
+  /** 演出的鏡頭與四周的集中線 */
   private koCamera({ t, from, lines }: NonNullable<Stage['ko']>) {
-    const { focus, zoom, shake, lines: alpha } = koAt(t);
-    const push = koShake(t);
-    const { Clamp, Linear } = Phaser.Math;
     const { width, height } = this.cameras.main;
     const { boss } = this.fight!;
     const box = boss.hurtbox();
-    const half = width / 2 / zoom;
-    // 慢動作結束後要拉回去的地方：鏡頭跟著主角時的中心
-    const home = t > ticks(KO.slowMs) ? Clamp(this.hero.x, width / 2, this.mapWidth - width / 2) : from;
-    const cx = Clamp(Linear(home, boss.x, focus), half, this.mapWidth - half);
-    const x = focus === 1 ? Clamp(cx + push.x / zoom, box.right - half, box.left + half) : cx + push.x / zoom;
-    const room = Math.min(height / 2, (height / 2 + shake) / zoom);
-    const cy = Clamp(Linear(height / 2, (box.top + box.bottom) / 2, focus), room, height - room);
-    this.cameras.main.setZoom(zoom).centerOn(x, cy + push.y / zoom);
+    const { zoom, cx, cy, x, y } = koCenter(t, { from, hero: this.hero, boss: { x: boss.x, box }, view: { width, height }, map: { width: this.mapWidth, height: this.map.cave?.height ?? height } });
+    this.cameras.main.setZoom(zoom).centerOn(x, y);
 
     // 集中線畫在畫面上、不跟著鏡頭震：鏡頭以畫面中心放大，所以放在中心、用縮小抵銷，再移到頭目在畫面上的位置
-    lines.clear().setScale(1 / zoom).fillStyle(0xffffff, KO.lineAlpha * alpha);
+    lines.clear().setScale(1 / zoom).fillStyle(0xffffff, KO.lineAlpha * koAt(t).lines);
     lines.setPosition(width / 2 + (box.left + box.right) / 2 - cx, height / 2 + (box.top + box.bottom) / 2 - cy);
     for (const { tip, base } of koLines(Math.floor(t / ticks(KO.lineMs)))) lines.fillTriangle(...tip, ...base[0], ...base[1]);
   }
@@ -1139,14 +1178,18 @@ export class Stage extends Phaser.Scene {
     if (fight.boss.logic.hp === 0) {
       if (!this.bossBeaten()) this.endFight();
     } else if (fight.state === 'waiting' && this.hero.x >= arena.start) {
-      camera.stopFollow();
-      camera.pan(arena.left + camera.width / 2, camera.midPoint.y, ARENA_PAN_MS, 'Sine.easeInOut', true);
+      // 礦山的場地就是整張圖：鏡頭照樣跟著主角
+      if (!this.map.cave) {
+        camera.stopFollow();
+        camera.pan(arena.left + camera.width / 2, camera.midPoint.y, ARENA_PAN_MS, 'Sine.easeInOut', true);
+      }
       // 看著頭目說完話，下一個 tick 才開戰
       if (this.talk('boss')) return;
       fight.state = 'on';
       const { logic } = fight.boss;
       if (isForest(logic.kind)) logic.cool = openingCool(logic.kind);
       playMusic(this, arena.music);
+      if (this.map.cave) return;
       this.bounds = { left: arena.left + WALL, right: this.mapWidth - WALL };
       const rect = (left: number, right: number) => new Phaser.Geom.Rectangle(left, 0, right - left, GROUND_Y);
       const inside = rect(this.bounds.left, this.bounds.right);
@@ -1161,7 +1204,7 @@ export class Stage extends Phaser.Scene {
     if (fight.state === 'on') {
       this.bounds = { left: WALL, right: this.mapWidth - WALL };
       for (const { body } of [this.hero, ...this.enemies]) body.setBoundsRectangle();
-      this.cameras.main.startFollow(this.hero, false, CAMERA.follow, 0);
+      this.cameras.main.startFollow(this.hero, false, CAMERA.follow, this.map.cave ? CAVE_FOLLOW_Y : 0);
       playMusic(this, this.stageMusic);
     }
     fight.state = 'over';
@@ -1171,6 +1214,9 @@ export class Stage extends Phaser.Scene {
   private heroBody(): Box {
     return toWorld(hitboxes.body, this.hero.x, this.hero.y, 1);
   }
+
+  /** 除了 self，場上還有沒有活著的敵人；正要掉下來的也算 */
+  private alone = (self: Enemy) => this.drops.length === 0 && this.enemies.every((e) => e === self || e.logic.hp === 0);
 
   /** 在 box 這個高度，左右走得到哪：平地是場地的兩端，礦山是最近的岩石 */
   private walls(box: Box): Span {
@@ -1194,8 +1240,8 @@ export class Stage extends Phaser.Scene {
     const x = this.hero.x;
     // 礦山有上下好幾層：只看會碰到的那一層
     const { top, bottom } = this.heroHurtbox();
-    const foes = this.dashFoes().filter((e) => !this.map.cave || (e.hurtbox().top < bottom && top < e.hurtbox().bottom));
-    const spans = foes.map((e) => dashSpan(e.hurtbox(), hitboxes.body, hitboxes.hurtbox));
+    const boxes = this.dashFoes().flatMap((e) => e.hurtboxes()).filter((b) => !this.map.cave || (b.top < bottom && top < b.bottom));
+    const spans = boxes.map((b) => dashSpan(b, hitboxes.body, hitboxes.hurtbox));
     const end = resolveDash({ x, dir, distance: DASH.distance, body: hitboxes.body }, spans, this.walls(this.heroBody()), DASH.gap);
     return Math.abs(end - x);
   }
@@ -1210,7 +1256,7 @@ export class Stage extends Phaser.Scene {
     const footY = hero.body.blocked.down ? hero.body.bottom : null;
     return {
       hero: this.heroHurtbox(),
-      enemies: this.enemies.filter((e) => !e.logic.dying && e.hittable).map((e) => ({ id: e.id, box: e.hurtbox(), vx: e.body.velocity.x })),
+      enemies: this.enemies.filter((e) => !e.logic.dying && e.hittable).flatMap((e) => e.hurtboxes().map((box) => ({ id: e.id, box, vx: e.body.velocity.x }))),
       backRoom: backRoom({ x: hero.x, facing: hero.logic.facing, footY, body: hitboxes.body }, this.walls(this.heroBody()), this.footing()),
     };
   }
@@ -1307,7 +1353,8 @@ export class Stage extends Phaser.Scene {
     const box = this.heroHurtbox();
     for (const e of this.enemies) {
       const c = contact(e.logic);
-      if (!c || !overlaps(box, e.hurtbox())) continue;
+      const boxes = c?.boxes?.map((b) => toWorld(b, e.x, e.y, e.logic.facing)) ?? e.hurtboxes();
+      if (!c || !boxes.some((b) => overlaps(box, b))) continue;
       if (this.hurt(c.damage, Math.sign(hero.x - e.x) || -hero.logic.facing)) {
         if (c.attack) e.logic.swingHit = true;
         else this.contactHits++;
@@ -1344,7 +1391,7 @@ export class Stage extends Phaser.Scene {
     }
     this.mpText.setText(`${mp} / ${HERO.mpMax}`);
     if (boss) bar(BOSS_BAR.y, BOSS_BAR.w, BOSS_BAR.h, boss.hp / ENEMIES[boss.kind].hp, 0xd9822b, (this.scale.width - BOSS_BAR.w) / 2);
-    this.bossName.setText(boss ? FOREST[boss.kind as ForestKind].boss! : '');
+    this.bossName.setText(boss ? bossOf(boss.kind).boss! : '');
   }
 
   /** A 的 cut-in：進度變了才整張重畫並上傳；不在 cut-in 期間藏起來。面向右時左進右出，面向左時右進左出。進度跟著邏輯 tick，暫停時不變、不重畫 */
@@ -1426,7 +1473,7 @@ export class Stage extends Phaser.Scene {
   private enemiesInView() {
     const v = this.cameras.main.worldView;
     const view = { left: v.x, right: v.x + v.width, top: v.y, bottom: v.y + v.height };
-    return this.targets().filter((e) => !e.logic.dying && overlaps(view, e.hurtbox()));
+    return this.targets().filter((e) => !e.logic.dying && e.hurtboxes().some((b) => overlaps(view, b)));
   }
 
   /** 御劍術的手：throw＝飛劍出發的點，catch＝飛回的終點（接住格裡那把劍的位置）；空中施放用空中版的圖量的位置 */
@@ -1438,21 +1485,21 @@ export class Stage extends Phaser.Scene {
   /** 擲劍進入出手格：飛劍從手上出發，追擊名單是現在畫面內的雜兵（施放中敵人靜止，和發動瞬間一樣） */
   private throwSword() {
     const hand = this.hand('throw');
-    const list = this.enemiesInView().map((e): SwordFoe => {
-      const box = hitboxes.enemies[e.logic.kind].hurtbox;
-      return {
+    const list = this.enemiesInView().map(
+      (e): SwordFoe => ({
         e,
         get x() {
-          return e.x;
+          return e.aim.x;
         },
         get y() {
-          return e.y + box.y + box.h / 2;
+          return e.aim.y;
         },
+        // 巨蛛爬出畫面就不追了
         get dying() {
-          return e.logic.dying;
+          return e.logic.dying || (!!e.logic.abyss && !e.hittable);
         },
-      };
-    });
+      }),
+    );
     const dir = this.hero.logic.facing;
     const sprite = this.add.sprite(hand.x, hand.y, 'art', 'effects/s_sword/s_sword_00').setRotation(dir > 0 ? 0 : Math.PI);
     this.sword = { s: newSword(hand.x, hand.y, dir, list), sprite, attack: newAttack(MOVE_HIT.s_control.spec) };
@@ -1566,7 +1613,7 @@ export class Stage extends Phaser.Scene {
   /** 攻擊範圍碰到的每隻雜兵各接觸一次；dir 是擊退方向，sound 是命中時播哪一組音效（沒給照舊）。回傳這一次有沒有對誰造成傷害 */
   private hitAll(attack: AttackInstance, area: Area, dir: number, sound?: SfxEvent): boolean {
     let damaged = false;
-    for (const e of this.targets()) if (touches(area, e.hurtbox()) && this.strikeEnemy(attack, e, dir, sound) === 'damage') damaged = true;
+    for (const e of this.targets()) if (e.hurtboxes().some((b) => touches(area, b)) && this.strikeEnemy(attack, e, dir, sound) === 'damage') damaged = true;
     return damaged;
   }
 
@@ -1621,7 +1668,7 @@ export class Stage extends Phaser.Scene {
     for (const s of this.storms) {
       this.hitAll(s.attack, this.stormArea(s), s.dir, 'd_storm_hit');
       // 已經離開的敵人不算還在被它打：HP 歸零的不用等它消失就能倒下（再碰到會重新算進來）
-      for (const e of this.targets()) if (!touches(this.stormArea(s), e.hurtbox())) e.logic.hitBy.delete(s.attack);
+      for (const e of this.targets()) if (!e.hurtboxes().some((b) => touches(this.stormArea(s), b))) e.logic.hitBy.delete(s.attack);
       const { x, y } = s.sprite;
       const { left, right } = this.walls({ left: x, right: x, top: y - 1, bottom: y + 1 });
       const room = s.dir > 0 ? right - r - x : x - left - r;
@@ -1705,7 +1752,7 @@ export class Stage extends Phaser.Scene {
         if (b.kind === 'poison_slime') sprite.setTintMode(Phaser.TintModes.FILL);
         this.sfx('reflect');
       }
-      const hit = p.attack ? this.targets().find((e) => overlaps(this.bulletBox(b), e.hurtbox())) : undefined;
+      const hit = p.attack ? this.targets().find((e) => e.hurtboxes().some((box) => overlaps(this.bulletBox(b), box))) : undefined;
       const web = b.kind === 'mine_spider';
       const caught = web && !!hit?.catchWeb();
       if (hit && !web) this.strikeEnemy(p.attack!, hit, Math.sign(p.vx), 'hero_hurt');

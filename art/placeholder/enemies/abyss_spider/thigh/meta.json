@@ -1,0 +1,20 @@
+{
+  "canvas": [
+    96,
+    368
+  ],
+  "pivot": [
+    48,
+    34
+  ],
+  "scale": 2,
+  "fps": 12,
+  "loop": false,
+  "frames": [
+    {
+      "file": "thigh_00",
+      "hold": 1,
+      "grounded": false
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 // 打倒頭目的演出：時間表與音效。不 import phaser；t＝打倒之後過了幾個 tick（1/60 秒），不受慢動作影響
 import { KO, ticks, type KoSfx } from '../data/tuning';
 import type { Move } from '../entities/heroLogic';
+import type { Box } from './hitbox';
 
 /**
  * 演出第 t 個 tick 的樣子：over＝演完了；shots＝場上的招式剩多少不透明度；slow＝慢動作中；
@@ -38,6 +39,26 @@ export function koAt(t: number): KoView {
 export function koShake(t: number): { x: number; y: number } {
   const { shake } = koAt(t);
   return shake ? { x: shake * Math.cos(t * 2.1), y: shake * Math.sin(t * 1.7) } : { x: 0, y: 0 };
+}
+
+/**
+ * 演出的鏡頭對著哪裡：拉近頭目再拉回主角。中心先夾在地圖內、上下留出這時的震幅，再加上震動；頭目貼著牆時，震動不會把牠切到畫面外。
+ * from＝開始時的中心，boss＝頭目的 x 與範圍，view＝沒有放大時看得到的大小；cx、cy＝還沒加上震動的中心
+ */
+export function koCenter(t: number, { from, hero, boss, view, map }: { from: { x: number; y: number }; hero: { x: number; y: number }; boss: { x: number; box: Box }; view: { width: number; height: number }; map: { width: number; height: number } }) {
+  const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+  const { focus, zoom, shake } = koAt(t);
+  const push = koShake(t);
+  const { box } = boss;
+  const half = view.width / 2 / zoom;
+  // 慢動作結束後要拉回去的地方：鏡頭跟著主角時的中心
+  const back = t > ticks(KO.slowMs);
+  const home = (axis: 'x' | 'y', size: 'width' | 'height') => (back ? clamp(hero[axis], view[size] / 2, map[size] - view[size] / 2) : from[axis]);
+  const cx = clamp(home('x', 'width') + (boss.x - home('x', 'width')) * focus, half, map.width - half);
+  const room = Math.min(view.height / 2, (view.height / 2 + shake) / zoom);
+  const cy = clamp(home('y', 'height') + ((box.top + box.bottom) / 2 - home('y', 'height')) * focus, room, map.height - room);
+  const x = focus === 1 ? clamp(cx + push.x / zoom, box.right - half, box.left + half) : cx + push.x / zoom;
+  return { zoom, cx, cy, x, y: cy + push.y / zoom };
 }
 
 /** 頭目的種類：生物體、異空系、結晶體（以異空柱或結晶體構成的） */

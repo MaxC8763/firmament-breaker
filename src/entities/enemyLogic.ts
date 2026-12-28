@@ -1,7 +1,9 @@
 // 雜兵的決策：受擊、霸體、死亡全部共用，測試雜兵的移動與出招也在這裡（森林怪物的在 forestLogic）。不 import phaser；數值依種類從 tuning 來，薄殼只負責套用結果
 import { armorDamage, armored, newArmor, tickArmor, type Armor } from '../combat/armor';
+import type { Rect } from '../combat/hitbox';
 import { canDie, newTarget, type Target } from '../combat/attack';
 import type { ArtFrame, ArtGroup } from '../data/manifest';
+import { abyssHarm, newAbyss, settleAbyss, tickAbyss, type Abyss } from './abyssLogic';
 import { ENEMIES, ENEMY, FOREST, GROUND_Y, TICK_HZ, ticks, type EnemyKind, type FoeSfx } from '../data/tuning';
 import { airborne, forestAttacking, forestFrame, forestHit, harmless, isForest, openingCool, tickForest, type ForestMove } from './forestLogic';
 import { frameAt } from './heroLogic';
@@ -80,6 +82,10 @@ export interface EnemyLogic extends Target {
   cool: number[];
   /** 森林怪物：被破甲之後還要站在原地幾個 tick 才能行動，破甲期間不倒數 */
   wake: number;
+  /** 深淵巨蛛的招式與姿勢；其他的是 null */
+  abyss: Abyss | null;
+  /** 從天花板掉下來，還沒落地 */
+  falling: boolean;
   /** 霸體；armorHits 是 0 的雜兵沒有霸體 */
   armor: Armor;
   /** 這次攻擊打中主角了沒：一次攻擊只打中一次 */
@@ -90,7 +96,7 @@ export interface EnemyLogic extends Target {
   pendingHurt: { vx: number; ticks: number } | null;
 }
 
-/** 一個 tick 的結果：水平速度；vy＝這個 tick 起跳的垂直速度（沒給就照重力）；y＝腳底直接放在這個高度，不照重力；shoot＝這個 tick 該生成彈丸（砲手到了發射格、毒液史萊姆吐球）；wall＝長衝刺在這個 tick 撞牆、泰山壓頂落地，畫面要震動；spawn＝異空柱在這個 tick 生第幾隻（0 起算）；sfx＝這個 tick 要播的音效 */
+/** 一個 tick 的結果：水平速度；vy＝這個 tick 起跳的垂直速度（沒給就照重力）；y＝腳底直接放在這個高度，不照重力；shoot＝這個 tick 該生成彈丸（砲手到了發射格、毒液史萊姆吐球）；wall＝長衝刺在這個 tick 撞牆、泰山壓頂落地，畫面要震動；spawn＝異空柱在這個 tick 生第幾隻（0 起算）；drop＝巨蛛敲了一下天花板；sfx＝這個 tick 要播的音效 */
 export interface EnemyOutput {
   vx: number;
   vy?: number;
@@ -98,6 +104,7 @@ export interface EnemyOutput {
   shoot?: boolean;
   wall?: boolean;
   spawn?: number;
+  drop?: boolean;
   sfx?: FoeSfx;
 }
 
@@ -127,8 +134,10 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   emerge: 0,
   hopT: 0,
   move: null,
-  cool: isForest(kind) ? openingCool(kind) : kind === 'mine_spider' ? [0, 0] : [],
+  cool: isForest(kind) ? openingCool(kind) : kind === 'mine_spider' ? [0, 0] : kind === 'abyss_spider' ? [0, 0, 0] : [],
   wake: 0,
+  abyss: kind === 'abyss_spider' ? newAbyss(x, GROUND_Y) : null,
+  falling: false,
   armor: newArmor(ENEMIES[kind].armorHits),
   swingHit: false,
   frozen: false,
@@ -172,7 +181,9 @@ export function hurtEnemy(e: EnemyLogic, dir: number, damaged = true, knockback:
     if (!e.dying) return;
     knockback = 0;
   }
-  let hurtTicks = ticks(ENEMY.hurtMs);
+  // 巨蛛太重，推不動；趴著的時候再被打，也不會比較晚起來
+  if (e.abyss) knockback = 0;
+  let hurtTicks = e.abyss ? 0 : ticks(ENEMY.hurtMs);
   if (!e.dying) {
     const { breakMs, breakStaggerMs } = ENEMIES[e.kind];
     if (damaged && armorDamage(e.armor, ticks(breakMs))) hurtTicks = ticks(breakStaggerMs);
@@ -207,12 +218,14 @@ export const enemyHarmful = (e: EnemyLogic) => !isPillar(e) && e.kind !== 'dummy
 /** 出招中顯示哪一格；不在出招是 undefined */
 export const attackFrame = (e: EnemyLogic): ArtFrame | undefined => {
   if (e.state !== EnemyState.Attack || !e.attack) return undefined;
+  if (e.abyss) return undefined;
   if (isSpider(e)) return spiderFrame(e);
   return isForest(e.kind) ? forestFrame(e) : frameAt(e.attack, e.attackT);
 };
 
-/** 這個 tick 碰到主角會造成多少傷害；attack＝算出招打中（一次攻擊只算一次）。碰到也沒事是 null */
-export function contact(e: EnemyLogic): { damage: number; attack: boolean } | null {
+/** 這個 tick 碰到主角會造成多少傷害；attack＝算出招打中（一次攻擊只算一次），boxes＝碰到哪裡才算（沒給就是被打的範圍）。碰到也沒事是 null */
+export function contact(e: EnemyLogic): { damage: number; attack: boolean; boxes?: Omit<Rect, 'type'>[] } | null {
+  if (e.abyss) return abyssHarm(e);
   if (!enemyHarmful(e) || harmless(e)) return null;
   const damage = isSpider(e) ? biteHit(e) : forestHit(e);
   if (damage === null) return { damage: ENEMY.contactDamage, attack: false };
@@ -227,6 +240,12 @@ export const swingActive = (e: EnemyLogic) => e.kind === 'heavy' && attackFrame(
  * frozen＝必殺技的靜止中：什麼都不前進；解除後的第一個 tick 才套用靜止中被打的硬直
  */
 export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false, frozen = false): EnemyOutput {
+  const out = decide(e, heroX, heroInReach, frozen);
+  if (e.abyss && !frozen) settleAbyss(e);
+  return out;
+}
+
+function decide(e: EnemyLogic, heroX: number, heroInReach: boolean, frozen: boolean): EnemyOutput {
   e.frozen = frozen;
   if (frozen) return { vx: 0 };
   if (e.pendingHurt !== null) {
@@ -261,10 +280,12 @@ export function tickEnemy(e: EnemyLogic, heroX: number, heroInReach = false, fro
     case EnemyState.Gone:
       return { vx: 0 };
     case EnemyState.Attack:
+      if (e.abyss) return tickAbyss(e, heroX - e.x, heroInReach);
       if (isSpider(e)) return spiderAttacking(e, heroX - e.x);
       return isForest(e.kind) ? forestAttacking(e, heroX - e.x) : attacking(e);
   }
   const dx = heroX - e.x;
+  if (e.abyss) return tickAbyss(e, dx, heroInReach);
   if (isPillar(e)) return tickPillar(e, dx, heroInReach);
   if (e.kind === 'dummy') {
     e.ticks = Math.max(0, e.ticks - 1);
