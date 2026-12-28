@@ -9,8 +9,9 @@ import type { Stage } from '../scenes/Stage';
 import { airborne, attackAction, bounceLift, gravityOf, hopView, hurtRect, starTicks } from './forestLogic';
 import { frameAt } from './heroLogic';
 import { isPillar, pillarAction } from './pillarLogic';
-import { attackFrame, dummySway, EnemyState, holdTicks, newEnemy, skinOf, tickEnemy, type EnemyLogic } from './enemyLogic';
+import { attackFrame, dummySway, EnemyState, holdTicks, newEnemy, resetEnemy, skinOf, tickEnemy, type EnemyLogic } from './enemyLogic';
 import { shadowOf } from './slimeKing';
+import { isSpider, spiderAction } from './spiderLogic';
 
 /** 各狀態播哪個動作：動畫鍵是 enemies/<哪一組圖>/<動作> */
 const ACTION: Record<EnemyState, string> = {
@@ -58,6 +59,10 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private placed: ArtGroup;
   /** 小跳讓圖離地多高；判定框留在地面 */
   lift = 0;
+  /** 原點：放在地圖上的位置，或從異空柱冒出來的位置；送主角回安全位置之前，沒被打倒的都回到這裡 */
+  home: { x: number; y: number; facing: 1 | -1 };
+  /** 身上的蛛網；沒被纏住的沒有 */
+  private web?: Phaser.GameObjects.Image;
   /** 從哪一根異空柱生出來的 */
   owner?: Enemy;
 
@@ -77,8 +82,10 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     const death = group('death') ?? idle;
     this.logic = newEnemy(kind, x, holdTicks((death.frames ?? []).map((f) => f.hold), death.fps), group('attack'), group('charge'), group('dizzy'));
     this.logic.mimic = mimic;
+    this.home = { x, y: GROUND_Y, facing: this.logic.facing };
     this.logic.burst = group('burst');
     this.logic.slam = group('slam');
+    this.logic.spit = group('spit');
 
     this.stars = Array.from({ length: this.logic.stun ? STARS.count : 0 }, () =>
       scene.add.star(x, GROUND_Y, 5, 13, 28, 0xffe14d).setStrokeStyle(4, 0x2a1a4a).setVisible(false),
@@ -104,11 +111,42 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.logic.roam = { left: x - body.x, right: x + w - (body.x + body.w) };
     this.body.setBoundsRectangle(new Phaser.Geom.Rectangle(x, 0, w, top));
     this.body.reset(this.x, top);
+    this.home.y = top;
+  }
+
+  /** 放在礦山的 (x, y)：沒有邊界，靠岩石與平台擋住 */
+  placeAt(x: number, y: number) {
+    this.body.setCollideWorldBounds(false).reset(x, y);
+    this.logic.floor = y;
+    Object.assign(this.home, { x, y });
+  }
+
+  /** 回到原點、解除警覺；被打倒的與異空柱不動 */
+  goHome() {
+    if (this.logic.hp === 0 || isPillar(this.logic)) return;
+    this.logic.floor = this.home.y;
+    resetEnemy(this.logic, this.home);
+    // 從柱子冒出來的，一樣要再下到地面
+    this.logic.descend = !!this.owner;
+    this.wasArmored = armored(this.logic.armor);
+    this.breakTicks = 0;
+    this.body.reset(this.home.x, this.home.y);
+  }
+
+  /** 被彈回來的黏網打中：雜兵纏住，頭目、柱子、木樁沒有變化。回傳有沒有纏住 */
+  catchWeb(): boolean {
+    const { kind } = this.logic;
+    if ('boss' in ENEMIES[kind] || isPillar(this.logic) || kind === 'dummy') return false;
+    this.logic.webbed = true;
+    const { w, h } = hitboxes.enemies[kind].hurtbox;
+    this.web ??= this.scene.add.image(this.x, this.y, 'foes', 'enemies/mine_spider/web/web_00').setDisplaySize(w * 2.2, h * 1.3);
+    return true;
   }
 
   destroy(fromScene?: boolean) {
     for (const o of [...this.outline, ...this.stars]) o.destroy();
     this.shadow?.destroy();
+    this.web?.destroy();
     super.destroy(fromScene);
   }
 
@@ -205,7 +243,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       this.anims.resume();
       // 出招、小跳、倒下的格由邏輯指定，其他動作照動畫播
       const idlePillar = isPillar(this.logic) && this.logic.state === EnemyState.Idle;
-      const action = idlePillar ? pillarAction(this.logic) : this.logic.state === EnemyState.Attack ? attackAction(this.logic) : ACTION[this.logic.state];
+      const action = idlePillar ? pillarAction(this.logic) : this.logic.state === EnemyState.Attack ? (isSpider(this.logic) ? spiderAction(this.logic) : attackAction(this.logic)) : ACTION[this.logic.state];
       const key = `enemies/${skinOf(this.logic)}/${action}`;
       const fall = this.logic.state === EnemyState.Death ? frameAt(this.group('death'), this.logic.deathTicks - this.logic.ticks) : undefined;
       const file = hop ? this.moveFiles[hop.frame] : (attackFrame(this.logic) ?? fall)?.file;
@@ -225,6 +263,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     else this.clearTint();
     this.drawOutline();
     this.drawStars();
+    const box = this.hurtbox();
+    this.web?.setPosition((box.left + box.right) / 2, (box.top + box.bottom) / 2 - this.lift).setVisible(this.logic.hp > 0);
     const shadow = shadowOf(this.logic);
     this.shadow?.setVisible(shadow !== null).setX(this.x).setAlpha(shadow?.locked ? SHADOW.locked : SHADOW.alpha);
   }

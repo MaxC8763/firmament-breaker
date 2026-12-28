@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { DOOR, doorOpen, FIRST_STAGE, levelStart, MAPS, nextEntry, ROUTE, STAGES, widthOf, type MapData } from './maps';
+import { overlaps } from '../combat/hitbox';
+import { footingAt, solidsOf } from '../combat/terrain';
+import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, MAPS, nextEntry, numberOf, PLATFORM_THICKNESS, ROUTE, SPOTS, STAGES, widthOf, type MapData } from './maps';
 import { ENEMIES, GROUND_Y, HERO, WORLD_WIDTH } from './tuning';
 
 describe('關卡流程', () => {
@@ -124,9 +126,15 @@ describe('地圖資料', () => {
     if (stage !== 'forest-3') for (const p of platforms) expect(p.x + p.w).toBeLessThanOrEqual(arena!.left);
   });
 
+  test('大地圖：每一關剛好一個點，點上的數字每個地區從 1 開始', () => {
+    expect(SPOTS).toHaveLength(ROUTE.length);
+    expect(ROUTE.map(numberOf)).toEqual([1, 2, 3, 1, 1]);
+  });
+
   test('平台上的敵人真的站在某個平台的上緣；有頭目場地的地圖沒有', () => {
     const maps: MapData[] = Object.values(STAGES).flatMap((s) => s.maps);
-    for (const { enemies, platforms, arena } of maps)
+    // 礦山的敵人也會站在岩石上，在 mineCourse.test.ts 檢查
+    for (const { enemies, platforms, arena } of maps.filter((m) => !m.cave))
       for (const { x, y } of enemies) {
         if (y === undefined) continue;
         expect(platforms.some((p) => p.top === y && p.x < x && x < p.x + p.w)).toBe(true);
@@ -182,10 +190,25 @@ describe('地圖資料', () => {
 
   test('每一張的道具都站在地面或平台的上緣，平台不蓋到門', () => {
     for (const { maps } of Object.values(STAGES))
-      for (const map of maps) {
+      for (const map of maps as MapData[]) {
+        // 礦山不是平地，在下面另外檢查
+        if (map.cave) continue;
         if (!('noDoor' in map)) for (const p of map.platforms) expect(p.x + p.w).toBeLessThanOrEqual(DOOR.x - DOOR.w / 2);
         for (const i of map.items) expect(i.y === GROUND_Y || map.platforms.some((p) => p.top === i.y && p.x < i.x && i.x < p.x + p.w)).toBe(true);
       }
+  });
+
+  test('礦山：入口、門、道具都踩在岩石或單向平台上，平台和道具不會蓋到門', () => {
+    for (const map of STAGES['mine-1'].maps as MapData[]) {
+      const solids = solidsOf({ width: widthOf(map), ...map.cave! });
+      const at = ({ x, y }: { x: number; y: number }) => footingAt({ left: x - 30, right: x + 30, top: y - 200, bottom: y }, solids, map.platforms);
+      const door = doorOf(map);
+      for (const p of [map.cave!.start, door, ...map.items]) expect(at(p)).not.toBeNull();
+      const frame = { left: door.x - DOOR.w / 2, right: door.x + DOOR.w / 2, top: door.y - DOOR.h, bottom: door.y };
+      for (const p of map.platforms) expect(overlaps(frame, { left: p.x, right: p.x + p.w, top: p.top, bottom: p.top + PLATFORM_THICKNESS })).toBe(false);
+      // 門後面是空的，不會嵌在岩石裡
+      expect(solids.some((s) => overlaps(frame, s))).toBe(false);
+    }
   });
 
   test('3 張地圖，每張 3–5 個平台：離地 200 或 400、寬是 240 的倍數、不蓋到門', () => {

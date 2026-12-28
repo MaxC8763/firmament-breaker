@@ -717,6 +717,67 @@ const KING_ACTIONS = {
   death: A([F(2, { squash: 0.8, eyes: 'dead' }), F(2, { squash: 0.45, eyes: 'dead' }), F(4, { squash: 0.4, eyes: 'dead' })]),
 };
 
+// ---------------- 礦坑蜘蛛：低矮寬大，八條細長的腿，膝蓋比身體高 ----------------
+const SPIDER = { w: 384, h: 256, px: 192, py: 236 };
+const SPIDER_COL = { body: '#a08f7c', leg: '#75675a', far: '#4d443c', mark: '#3f6b52', fang: '#f2e8d2', eye: '#e0b93c' };
+
+/** step＝腿往前後跨多少（單雙數的腿相反）、back＝身體往後縮、rear＝前腿舉高、jaw＝毒牙張開幾度、curl＝腿縮進來幾成、silk＝嘴邊的白絲 */
+function spiderSVG({ squash = 1, lean = 0, step = 0, back = 0, rear = false, jaw = 0, curl = 0, flip = false, silk = 0, eyes = 'open' }) {
+  const y = (v) => v * squash;
+  const hip = (i) => [-22 + i * 14 - back, y(-50)];
+  const leg = (i, dx, r) => {
+    const s = (i % 2 ? -1 : 1) * step;
+    const foot = rear && i === 3 ? [104, -96] : [([-112, -72, 78, 116][i] + dx + s) * (1 - curl * 0.75), -r - 1];
+    const knee = rear && i === 3 ? [58, y(-128)] : [([-92, -56, 60, 90][i] + dx * 0.8 + s * 0.6 - back) * (1 - curl * 0.5), y([-104, -126, -124, -100][i] + curl * 50)];
+    return [cap(hip(i), knee, r + 1), cap(knee, foot, r)];
+  };
+  const far = [0, 1, 2, 3].flatMap((i) => leg(i, 16, 4));
+  const near = [0, 1, 2, 3].flatMap((i) => leg(i, -4, 5));
+  const tail = [-48 - back, y(-72)], head = [36 - back * 0.6, y(-58)];
+  const marks = [[-78, -84], [-54, -98], [-30, -92]].map(([x, h]) => `<path d="M ${n(x - 10 - back)},${n(y(h) + 14)} L ${n(x - back)},${n(y(h))} L ${n(x + 10 - back)},${n(y(h) + 14)} Z" fill="${SPIDER_COL.mark}"/>`).join('');
+  const fang = (x, a) => {
+    const from = [head[0] + x, head[1] + 14];
+    return cap(from, [from[0] + 5 + jaw * 0.4 * a, from[1] + 24 - jaw * 0.15], 5);
+  };
+  const lit = eyes === 'open' ? SPIDER_COL.eye : '#6d6250';
+  const eyeDots = [[14, -8, 7], [27, -4, 6], [4, -14, 3.5], [16, -20, 3.5], [27, -15, 3]].map(([x, h, r]) =>
+    `<circle cx="${n(head[0] + x)}" cy="${n(head[1] + h * squash)}" r="${r}" fill="${lit}" stroke="${COL.line}" stroke-width="2"/>`).join('');
+  const thread = silk ? `<circle cx="${n(head[0] + 34)}" cy="${n(head[1] + 22)}" r="${silk}" fill="#ffffff" stroke="#8a97a8" stroke-width="3"/>` : '';
+  const inner = group(far, OUTLINE, SPIDER_COL.far) + group(near, OUTLINE, SPIDER_COL.leg) + group([ellipse(tail, 56, 40 * squash)], OUTLINE, SPIDER_COL.body) + marks +
+    group([fang(14, 1), fang(24, 1.4)], OUTLINE, SPIDER_COL.fang) + group([ellipse(head, 34, 27 * squash)], OUTLINE, SPIDER_COL.body) + eyeDots + thread;
+  return { lean, inner: flip ? `<g transform="translate(0 -118) scale(1 -1)">${inner}</g>` : inner };
+}
+
+const SPIDER_ACTIONS = {
+  idle: A([F(6), F(6, { squash: 0.93 })], { loop: true }),
+  move: A([F(1, { step: 16 }), F(1, { squash: 1.05 }), F(1, { step: -16 }), F(1, { squash: 1.05 })], { loop: true }),
+  attack: A([
+    F(3, { back: 14, squash: 0.82 }, { phase: S }), F(3, { back: 20, squash: 0.72, rear: true, jaw: 30 }, { phase: S }),
+    F(3, { back: -14, lean: 6, jaw: 40, step: 12 }, { phase: ACT }), F(3, { back: -10, lean: 10, jaw: 6 }, { phase: ACT }), F(3, { squash: 0.86 }, { phase: REC }),
+  ]),
+  spit: A([F(3, { jaw: 24, lean: -5 }, { phase: S }), F(3, { back: 14, jaw: 34, lean: -10, silk: 12 }, { phase: S }), F(3, { back: -12, lean: 6, jaw: 44 }, { phase: REC })]),
+  hurt: A([F(2, { lean: -12, back: 12, eyes: 'hurt' })]),
+  death: A([F(2, { squash: 0.7, curl: 0.3, eyes: 'dead' }), F(2, { curl: 0.5, flip: true, eyes: 'dead' }), F(4, { curl: 0.9, flip: true, eyes: 'dead' })]),
+};
+
+/** 黏網：飛行的球 2 格、濺開 1 格、身上的蛛網 3 格（平常、被揮砍、破掉） */
+const WEB_COL = { silk: '#f4f6fa', line: '#8a97a8' };
+const silk = (d, w = 5) => `<path d="${d}" fill="none" stroke="${WEB_COL.line}" stroke-width="${w + 5}" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${WEB_COL.silk}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const webBallSVG = (k) =>
+  `<ellipse cx="64" cy="64" rx="${k ? 26 : 24}" ry="${k ? 23 : 25}" fill="${WEB_COL.silk}" stroke="${WEB_COL.line}" stroke-width="3.5"/>` +
+  ['M 42,58 Q 64,74 86,56', 'M 52,44 Q 48,66 60,86', 'M 74,44 Q 84,62 72,84'].map((d) => `<path d="${d}" fill="none" stroke="${WEB_COL.line}" stroke-width="3" stroke-linecap="round"/>`).join('');
+const webSplatSVG = () => silk('M 14,83 Q 64,72 114,83') + silk('M 22,66 Q 48,78 64,81 Q 84,76 106,62') + silk('M 44,46 L 64,80 L 86,44');
+const webOnSVG = (k) => {
+  // 破掉：一塊一塊往外飛
+  if (k === 2) return [[18, 50, -30], [118, 40, 25], [10, 140, 15], [122, 150, -20], [66, 14, 5]].map(([x, y, a]) => `<g transform="translate(${x} ${y}) rotate(${a})">${silk('M 0,0 L 40,8 L 34,44 M 6,26 L 52,30')}</g>`).join('');
+  const ring = silk('M 96,24 C 148,30 160,90 156,140 C 152,200 128,236 96,238 C 62,236 38,200 36,140 C 32,90 44,30 96,24 Z');
+  const lines = k === 0
+    ? ['M 96,24 L 96,238', 'M 58,42 Q 72,140 62,222', 'M 134,42 Q 120,140 130,222', 'M 42,82 Q 96,104 150,82', 'M 36,136 Q 96,160 156,136', 'M 44,190 Q 96,210 148,190']
+    : ['M 96,24 L 104,100', 'M 58,42 Q 72,140 62,222', 'M 134,42 Q 128,90 142,112', 'M 42,82 Q 72,96 92,94', 'M 36,136 Q 96,160 156,136', 'M 120,204 L 148,190', 'M 110,170 L 96,238'];
+  const net = ring + lines.map((d) => silk(d, 4)).join('');
+  return k ? `<g transform="translate(10 0) skewX(-4)">${net}</g>` : net;
+};
+
 /** 練習用的木樁：粗木柱加一根橫木，身體綁著繩子 */
 const DUMMY = { w: 320, h: 288, px: 160, py: 268 };
 const dummySVG = () => ({
@@ -736,6 +797,7 @@ const ENEMIES = {
   horned_rabbit: { C: SLIME, svg: rabbitSVG, actions: RABBIT_ACTIONS },
   big_slime: { C: BIG_SLIME, svg: (pose) => jellySVG(BIG_SLIME_BODY, pose), actions: { ...JELLY_BASE, attack: POUNCE } },
   slime: { C: SLIME, svg: (pose) => jellySVG(SLIME_BODY, pose), actions: { ...JELLY_BASE, attack: POUNCE } },
+  mine_spider: { C: SPIDER, svg: spiderSVG, actions: SPIDER_ACTIONS },
   grunt: { C: GRUNT, svg: gruntSVG, actions: GRUNT_ACTIONS },
   gunner: { C: GUNNER, svg: gunnerSVG, actions: GUNNER_ACTIONS },
   heavy: { C: HEAVY, svg: heavySVG, actions: HEAVY_ACTIONS },
@@ -945,6 +1007,18 @@ async function main() {
     canvas: [128, 128], pivot: [64, 86], scale: SCALE, fps: FPS, loop: false,
     frames: SPLASH.map((_, k) => ({ file: `splash_${id2(k)}`, hold: 1, grounded: true })),
   });
+  // 黏網：身上的蛛網定位點是主角的腳底
+  for (const [name, size, pivot, svgs, hold] of [
+    ['bullet', [128, 128], [64, 64], [webBallSVG(0), webBallSVG(1)], 2],
+    ['splash', [128, 128], [64, 86], [`<g transform="translate(0 -2)">${webSplatSVG()}</g>`], 3],
+    ['web', [288, 256], [144, 244], [1, 1, 48].map((y, k) => `<g transform="translate(48 ${y})">${webOnSVG(k)}</g>`), 1],
+  ]) {
+    for (const [k, svg] of svgs.entries()) await put(`enemies/mine_spider/${name}/${name}_${id2(k)}.png`, await toPng(svgDoc(...size, svg)));
+    await putJson(`enemies/mine_spider/${name}/meta.json`, {
+      canvas: size, pivot, scale: SCALE, fps: FPS, loop: name === 'bullet',
+      frames: svgs.map((_, k) => ({ file: `${name}_${id2(k)}`, hold, grounded: name !== 'bullet' })),
+    });
+  }
   for (const kind of ['hp', 'mp']) {
     await put(`items/${kind}/${kind}_00.png`, await renderGrounded(ITEM, itemSVG(kind), `items/${kind}`));
     await putJson(`items/${kind}/meta.json`, {

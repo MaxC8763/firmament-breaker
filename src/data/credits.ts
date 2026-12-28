@@ -40,5 +40,13 @@ export const creditLine = (r: LicenseRow) =>
 /** 作者自己做的素材：保留所有權利，不是第三方素材 */
 export const OWN = { author: 'MaxC8763', license: 'All rights reserved' };
 
-/** Credits 的每一行：只列第三方素材，作者自己做的不列 */
-export const creditLines = (rows: LicenseRow[]) => rows.filter((r) => r.license !== OWN.license).map(creditLine);
+/** Credits 的每一行：只列第三方素材，作者自己做的不列。同一位作者的同一個素材包合成一行，只寫第一個檔案和總共幾個 */
+export function creditLines(rows: LicenseRow[]): string[] {
+  const packs = new Map<string, LicenseRow[]>();
+  for (const r of rows) {
+    if (r.license === OWN.license) continue;
+    const key = [r.source_url, r.author, r.license, r.attribution_text].join('\n');
+    packs.set(key, [...(packs.get(key) ?? []), r]);
+  }
+  return [...packs.values()].map((pack) => creditLine(pack.length > 1 ? { ...pack[0], file: `${pack[0].file} 等 ${pack.length} 個` } : pack[0]));
+}

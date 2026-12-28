@@ -144,3 +144,26 @@ describe('拋物線的球', () => {
     expect(p.y).toBeLessThan(884);
   });
 });
+
+describe('礦山的岩石', () => {
+  const CAVE = (solids: Box[]) => ({ left: -Infinity, right: Infinity, solids });
+  const p = (x: number, y: number, vx: number, vy = 0): Projectile => ({ x, y, vx, vy, g: 0, damage: 60 });
+
+  test('碰到地面、天花板、岩台的側面都會停在邊上結束', () => {
+    const ball = p(100, 380, 2, 20);
+    expect(stepProjectile(ball, SHAPE, CAVE([{ left: 0, right: 500, top: 400, bottom: 500 }]), FAR, [])).toBe('wall');
+    expect(ball.y).toBeCloseTo(384);
+    const up = p(100, 130, 2, -20);
+    expect(stepProjectile(up, SHAPE, CAVE([{ left: 0, right: 500, top: 0, bottom: 100 }]), FAR, [])).toBe('wall');
+    expect(up.y).toBeCloseTo(116);
+    const side = p(100, 200, 40);
+    expect(stepProjectile(side, SHAPE, CAVE([{ left: 130, right: 300, top: 0, bottom: 400 }]), FAR, [])).toBe('wall');
+    expect(side.x).toBeCloseTo(114);
+  });
+
+  test('沒有碰到就繼續飛，位移不變', () => {
+    const ball = p(100, 200, 40, 10);
+    expect(stepProjectile(ball, SHAPE, CAVE([{ left: 400, right: 500, top: 0, bottom: 400 }]), FAR, [])).toBe('fly');
+    expect(ball).toMatchObject({ x: 140, y: 210 });
+  });
+});

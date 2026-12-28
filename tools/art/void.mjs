@@ -8,10 +8,11 @@ export const VOID = {
   void_slime: { from: 'slime', body: 0.76 },
   void_poison_slime: { from: 'poison_slime', body: 0.42 },
   void_horned_rabbit: { from: 'horned_rabbit', body: 1 },
+  void_mine_spider: { from: 'mine_spider', body: 0.56 },
   void_rabbit: { from: 'rabbit_chief', body: 1, skip: ['dizzy'] },
 };
-/** 酸液球維持原色，才看得清楚 */
-const KEEP = ['bullet', 'splash'];
+/** 吐出來的東西維持原色，才看得清楚 */
+const KEEP = ['bullet', 'splash', 'web'];
 
 /** 明暗對應的顏色：[和身體主色的比值, [r, g, b]]，2＝全白 */
 const RAMP = [

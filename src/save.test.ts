@@ -65,6 +65,11 @@ describe('寫存檔', () => {
     expect((await reload()).cleared()).toEqual(['forest-1']);
   });
 
+  test('礦山過關存得進去，重新整理後還在', async () => {
+    (await reload()).saveClear('mine-1');
+    expect((await reload()).cleared()).toEqual(['mine-1']);
+  });
+
   test('跳躍挑戰存得進去，重新整理後還在', async () => {
     stored.set(KEY, '["forest-1"]');
     (await reload()).saveClear('salgia-jump');
@@ -83,7 +88,8 @@ describe('解鎖', () => {
     ['打過第一關：開放第二關，游標停在第二關', ['forest-1'], ['forest-1', 'forest-2'], 'forest-2'],
     ['打過前兩關：第三關也開放', ['forest-1', 'forest-2'], ['forest-1', 'forest-2', 'forest-3'], 'forest-3'],
     ['打過第三關：薩爾吉亞也開放，舊的存檔也一樣', ['forest-1', 'forest-2', 'forest-3'], ['forest-1', 'forest-2', 'forest-3', 'salgia'], 'salgia'],
-    ['全部打過：游標停在最後一個點', ['forest-1', 'forest-2', 'forest-3', 'salgia'], ['forest-1', 'forest-2', 'forest-3', 'salgia'], 'salgia'],
+    ['到過薩爾吉亞：礦山也開放，舊的存檔也一樣', ['forest-1', 'forest-2', 'forest-3', 'salgia'], ['forest-1', 'forest-2', 'forest-3', 'salgia', 'mine-1'], 'mine-1'],
+    ['全部打過：游標停在最後一個點', ['forest-1', 'forest-2', 'forest-3', 'salgia', 'mine-1'], ['forest-1', 'forest-2', 'forest-3', 'salgia', 'mine-1'], 'mine-1'],
     ['跳躍挑戰不是大地圖上的點', ['forest-1', 'salgia-jump'], ['forest-1', 'forest-2'], 'forest-2'],
   ])('%s', async (_name, done, open, at) => {
     const save = await reload();

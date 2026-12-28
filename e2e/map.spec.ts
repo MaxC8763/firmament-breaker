@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { creditLines, parseCsv } from '../src/data/credits';
+import { DIALOGUE } from '../src/data/dialogue';
 import { shotPath } from './env';
 import { pressOnce, ready, shoot, shootFailure, state, until } from './helpers';
 
@@ -16,17 +17,17 @@ const music = (key: string) => `Object.keys(s.music).join() === '${key}' && s.mu
 
 test('大地圖：全新開始只有第一關能進，鎖著的按 Z 沒有作用；按 Z 進第一關', async ({ page }) => {
   await ready(page, '?stage=map');
-  expect((await state(page)).worldMap).toEqual({ nodes: ['open', 'locked', 'locked', 'locked'], selected: 0, label: '邂逅之森 第一關　　Z 進入' });
+  expect((await state(page)).worldMap).toEqual({ nodes: ['open', 'locked', 'locked', 'locked', 'locked'], selected: 0, label: '邂逅之森 第一關　　Z 進入' });
   await until(page, music('berry_trail'));
   await shoot(page, { path: shotPath('map-new') });
   // 已經在最左邊
   await page.keyboard.press('ArrowLeft');
-  for (const at of [1, 2, 3, 3]) {
+  for (const at of [1, 2, 3, 4, 4]) {
     await pressOnce(page, 'ArrowRight', `s.worldMap.selected === ${at}`);
     expect((await state(page)).worldMap.label).toBe('還沒解鎖');
     await page.keyboard.press('z');
   }
-  for (const at of [2, 1, 0]) await pressOnce(page, 'ArrowLeft', `s.worldMap.selected === ${at}`);
+  for (const at of [3, 2, 1, 0]) await pressOnce(page, 'ArrowLeft', `s.worldMap.selected === ${at}`);
   await page.keyboard.press('z');
   await until(page, `s.stage === 'forest-1' && s.map === 0 && s.hero.hp === 1000 && ${music('sunbeam_dash')}`);
 });
@@ -36,7 +37,7 @@ test('大地圖：打過的有標記，游標停在最新解鎖的關；重新�
   await page.evaluate(() => localStorage.setItem('firmament-breaker:cleared', '["forest-1", "moon-1"]'));
   for (let i = 0; i < 2; i++) {
     await ready(page, '?stage=map');
-    expect((await state(page)).worldMap).toEqual({ nodes: ['cleared', 'open', 'locked', 'locked'], selected: 1, label: '邂逅之森 第二關　　Z 進入' });
+    expect((await state(page)).worldMap).toEqual({ nodes: ['cleared', 'open', 'locked', 'locked', 'locked'], selected: 1, label: '邂逅之森 第二關　　Z 進入' });
   }
   await shoot(page, { path: shotPath('map-cleared') });
   await page.keyboard.press('z');
@@ -47,7 +48,7 @@ test('大地圖：打過前兩關，第三關進得去', async ({ page }) => {
   await ready(page, '?stage=map');
   await page.evaluate(() => localStorage.setItem('firmament-breaker:cleared', '["forest-1","forest-2"]'));
   await ready(page, '?stage=map');
-  expect((await state(page)).worldMap).toEqual({ nodes: ['cleared', 'cleared', 'open', 'locked'], selected: 2, label: '邂逅之森 第三關　　Z 進入' });
+  expect((await state(page)).worldMap).toEqual({ nodes: ['cleared', 'cleared', 'open', 'locked', 'locked'], selected: 2, label: '邂逅之森 第三關　　Z 進入' });
   await page.keyboard.press('z');
   await until(page, `s.stage === 'forest-3' && s.map === 0 && ${music('obsidian_pulse')}`);
 });
@@ -55,10 +56,37 @@ test('大地圖：打過前兩關，第三關進得去', async ({ page }) => {
 test('大地圖：打完三關的存檔，薩爾吉亞進得去', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('firmament-breaker:cleared', '["forest-1","forest-2","forest-3"]'));
   await ready(page, '?stage=map');
-  expect((await state(page)).worldMap).toEqual({ nodes: ['cleared', 'cleared', 'cleared', 'open'], selected: 3, label: '薩爾吉亞　　Z 進入' });
+  expect((await state(page)).worldMap).toEqual({ nodes: ['cleared', 'cleared', 'cleared', 'open', 'locked'], selected: 3, label: '薩爾吉亞　　Z 進入' });
   await shoot(page, { path: shotPath('map-town') });
   await page.keyboard.press('z');
   await until(page, `s.stage === 'salgia' && ${music('rabbit_revel')}`);
+});
+
+test('大地圖：到過薩爾吉亞的舊存檔，蠱毒礦山進得去；走完最後一張就過關、存檔', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('firmament-breaker:cleared', localStorage.getItem('firmament-breaker:cleared') ?? '["forest-1","forest-2","forest-3","salgia"]'));
+  await ready(page, '?stage=map');
+  expect((await state(page)).worldMap).toEqual({ nodes: ['cleared', 'cleared', 'cleared', 'cleared', 'open'], selected: 4, label: '蠱毒礦山 第一關　　Z 進入' });
+  await shoot(page, { path: shotPath('map-mine') });
+  await page.keyboard.press('z');
+  // 第一次進來：小悠先說話
+  for (const { text } of DIALOGUE.mine1) {
+    await until(page, `s.dialogue?.text === ${JSON.stringify(text)} && ${music('silken_fumes')}`);
+    await shoot(page, { path: shotPath('mine-talk') });
+    await page.keyboard.press('z');
+  }
+  await until(page, "s.dialogue === null && s.stage === 'mine-1' && s.map === 0 && s.hero.state === 'Idle'");
+  await pressOnce(page, 'Escape', 's.paused');
+  await page.keyboard.press('ArrowRight');
+  await shoot(page, { path: shotPath('mine-pause') });
+  await pressOnce(page, 'Escape', '!s.paused');
+  await game(page, 'enter(2)');
+  await until(page, "s.map === 2 && s.hero.state === 'Idle'");
+  await pressOnce(page, '4', 's.doorOpen');
+  await game(page, 'placeHero(5600, 2040)');
+  await until(page, "s.hero.x === 5600 && s.hero.state === 'Idle'");
+  await page.keyboard.press('ArrowUp');
+  await until(page, 's.complete');
+  expect(await saved(page)).toBe('["forest-1","forest-2","forest-3","salgia","mine-1"]');
 });
 
 /** 從大地圖進第一關，跳過開頭的對話 */
@@ -90,9 +118,9 @@ test('打完第一關：過關的當下存檔，按 Z 回大地圖，第二關�
   await page.keyboard.press('Enter');
   await page.keyboard.press('Escape');
   await page.keyboard.press('z');
-  await until(page, `${nodes('cleared,open,locked,locked')} && s.worldMap.selected === 1 && ${music('berry_trail')}`);
+  await until(page, `${nodes('cleared,open,locked,locked,locked')} && s.worldMap.selected === 1 && ${music('berry_trail')}`);
   await ready(page, '?stage=map');
-  await until(page, `${nodes('cleared,open,locked,locked')} && s.worldMap.selected === 1`);
+  await until(page, `${nodes('cleared,open,locked,locked,locked')} && s.worldMap.selected === 1`);
 });
 
 test('暫停畫面的「回到大地圖」：不記進度，只剩大地圖的音樂；再進關卡，音樂與風聲正常', async ({ page }) => {
@@ -105,7 +133,7 @@ test('暫停畫面的「回到大地圖」：不記進度，只剩大地圖的�
   await pressOnce(page, 'Escape', 's.paused');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('z');
-  await until(page, `${nodes('open,locked,locked,locked')} && ${music('berry_trail')}`);
+  await until(page, `${nodes('open,locked,locked,locked,locked')} && ${music('berry_trail')}`);
   expect(await saved(page)).toBeNull();
   await page.keyboard.press('z');
   await until(page, `s.stage === 'forest-1' && s.map === 0 && s.hero.hp === 1000 && s.hero.mp === 0 && s.wind === null && ${music('sunbeam_dash')}`);
@@ -119,7 +147,7 @@ test('從網址或選關清單打完一關：不記進度', async ({ page }) => 
   await finish(page, 'forest-1');
   expect(await saved(page)).toBeNull();
   await page.keyboard.press('z');
-  await until(page, nodes('open,locked,locked,locked'));
+  await until(page, nodes('open,locked,locked,locked,locked'));
 
   // 從大地圖進關卡，再用清單換到同一關的第 1 張
   await enterForest(page);

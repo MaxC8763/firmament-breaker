@@ -10,7 +10,7 @@ import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup } from '../data/manifest';
 import { DASH, ENEMIES, GRAVITY, HERO, SFX_MIX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, X_SPACING, ticks } from '../data/tuning';
 import { frameOf, type Button } from '../input/input';
-import { activeFrame, casting, cutinProgress, dropInputs, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, phaseOf, runDirection, skipToRecovery, slideLean, standFor, swingSoundDue, tickHero, type HeroLogic, type HeroMoves } from './heroLogic';
+import { activeFrame, casting, cutinProgress, dropInputs, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, phaseOf, runDirection, skipToRecovery, slideLean, standFor, swingSoundDue, tickHero, webHero, type HeroLogic, type HeroMoves } from './heroLogic';
 
 // 和佔位圖同樣的格數；測試只依賴這份，不讀美術檔
 const group = (frames: ArtGroup['frames']): ArtGroup => ({ canvas: [768, 512], fps: 12, loop: false, frames });
@@ -3138,5 +3138,103 @@ describe('停下來說話', () => {
     const h = Object.assign(newHero(MOVES), { state });
     expect(standFor(h, -30)).toBe(false);
     expect(h).toMatchObject({ state, facing: 1 });
+  });
+});
+
+describe('被黏網纏住', () => {
+  const caught = () => {
+    const w = new World();
+    expect(webHero(w.h)).toBe(true);
+    return w;
+  };
+  const swing = (w: World, n: number) => {
+    for (let i = 0; i < n; i++) {
+      w.step([], ['attack']);
+      idle(w, 60);
+    }
+  };
+
+  test('不扣血、不硬直；走、跑剩 40%', () => {
+    const w = caught();
+    expect([w.h.web.on, w.h.hp, w.h.state, w.h.invulnTicks]).toEqual([true, HERO.hpMax, HeroState.Idle, 0]);
+    expect(w.step([], ['right']).vx).toBeCloseTo(HERO.walkSpeed * 0.4);
+    w.step();
+    expect(w.step([], ['right']).vx).toBeCloseTo(HERO.runSpeed * 0.4);
+    expect(runDirection(w.h)).toBe(1);
+  });
+
+  test('一段跳、二段跳的高度也剩 40%，空中移動一樣變慢', () => {
+    const w = caught();
+    w.step(['jump'], ['jump']);
+    w.untilLanded(['jump']);
+    expect(-w.top).toBeCloseTo(HERO.jumpHeight * 0.4, 0);
+    w.top = 0;
+    w.step(['jump'], ['jump']);
+    while (w.vy < 0) w.step(['jump']);
+    const from = w.y;
+    w.step(['jump', 'right'], ['jump']);
+    expect(w.step(['jump', 'right']).vx).toBeCloseTo(HERO.walkSpeed * 0.4);
+    w.untilLanded(['jump']);
+    expect(from - w.top).toBeCloseTo(HERO.doubleJumpHeight * 0.4, -1);
+  });
+
+  test('揮空也算，分三次揮，第三段解除；解除後速度恢復', () => {
+    const w = caught();
+    swing(w, 2);
+    expect([w.h.web.on, w.h.web.cuts]).toEqual([true, 2]);
+    swing(w, 1);
+    expect(w.h.web.on).toBe(false);
+    expect(w.step([], ['right']).vx).toBe(HERO.walkSpeed);
+  });
+
+  test('連段 X1、X2 不解除，X3 揮出去的那一刻解除', () => {
+    const w = caught();
+    const seen: string[] = [];
+    w.step([], ['attack']);
+    for (let i = 0; i < 120 && w.h.attack; i++) {
+      if (w.h.web.on) seen.push(w.h.attack.move);
+      w.step([], ['attack']);
+      if (!w.h.web.on) break;
+    }
+    expect([...new Set(seen)]).toEqual(['x1', 'x2', 'x3']);
+    expect(activeFrame(w.h)?.move).toBe('x3');
+  });
+
+  test('空中揮也算', () => {
+    const w = caught();
+    w.step(['jump'], ['jump']);
+    idle(w, 5);
+    w.step([], ['attack']);
+    w.untilLanded();
+    expect(w.h.web.cuts).toBe(1);
+  });
+
+  test('按 C 立刻解除；MP 不夠、畫面內沒有敵人放不出來就不算', () => {
+    const w = caught();
+    w.h.mp = DASH.cost - 1;
+    w.step([], ['dash']);
+    w.step([], ['superA']);
+    expect(w.h.web.on).toBe(true);
+    w.h.mp = 300;
+    w.enemyInView = false;
+    w.step([], ['superS']);
+    expect(w.h.web.on).toBe(true);
+    idle(w, 30);
+    w.step([], ['dash']);
+    expect(move(w)).toBe('c_dash');
+    expect(w.h.web.on).toBe(false);
+  });
+
+  test('無敵中網會穿過去；一般受傷不會解除，倒下會', () => {
+    const w = new World();
+    hurtHero(w.h, 10, 1);
+    expect(webHero(w.h)).toBe(false);
+    expect(w.h.web.on).toBe(false);
+    const c = caught();
+    hurtHero(c.h, 10, 1);
+    expect(c.h.web.on).toBe(true);
+    c.h.invulnTicks = 0;
+    hurtHero(c.h, HERO.hpMax, 1);
+    expect(c.h.web.on).toBe(false);
   });
 });

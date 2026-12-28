@@ -1,0 +1,20 @@
+{
+  "canvas": [
+    384,
+    256
+  ],
+  "pivot": [
+    192,
+    236
+  ],
+  "scale": 2,
+  "fps": 12,
+  "loop": false,
+  "frames": [
+    {
+      "file": "hurt_00",
+      "hold": 2,
+      "grounded": true
+    }
+  ]
+}

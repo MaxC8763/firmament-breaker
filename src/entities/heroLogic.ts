@@ -2,8 +2,9 @@
 import { addMp } from '../combat/attack';
 import type { Box } from '../combat/hitbox';
 import { resolveXMove, type XFoe, type XMoveMode, type XMoveQuery } from '../combat/resolveXMove';
+import { breakWeb, catchWeb, cutWeb, newWeb, tickWeb, type Web } from '../combat/web';
 import type { ArtFrame, ArtGroup } from '../data/manifest';
-import { DASH, GRAVITY, HERO, ITEM, SFX_MIX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, X_SPACING, ticks } from '../data/tuning';
+import { DASH, GRAVITY, HERO, ITEM, SFX_MIX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WEB, X_SPACING, ticks } from '../data/tuning';
 import {
   anyButton,
   bufferPresses,
@@ -179,6 +180,8 @@ export interface HeroLogic {
   idleTicks: number;
   /** 受擊後的無敵還剩幾個 tick */
   invulnTicks: number;
+  /** 身上的蛛網 */
+  web: Web;
   /** 被擊退的方向 */
   knockDir: number;
   /** 開發模式的無敵作弊 */
@@ -257,6 +260,12 @@ export function launchSpeed(height: number, gravity: number, hz = TICK_HZ): numb
 
 const JUMP_SPEED = launchSpeed(HERO.jumpHeight, HERO.gravity);
 const DOUBLE_JUMP_SPEED = launchSpeed(HERO.doubleJumpHeight, HERO.gravity);
+const WEB_JUMP_SPEED = launchSpeed(HERO.jumpHeight * WEB.slow, HERO.gravity);
+const WEB_DOUBLE_JUMP_SPEED = launchSpeed(HERO.doubleJumpHeight * WEB.slow, HERO.gravity);
+
+const jumpSpeed = (h: HeroLogic) => (h.web.on ? WEB_JUMP_SPEED : JUMP_SPEED);
+/** 走、跑、空中移動的速度：被蛛網纏住時變慢 */
+const slowed = (h: HeroLogic, speed: number) => (h.web.on ? speed * WEB.slow : speed);
 
 /** 一個 hold 是幾個 tick（12 fps 的 1 格＝60 Hz 的 5 tick） */
 const ticksPerHold = (g: ArtGroup) => TICK_HZ / g.fps;
@@ -303,6 +312,7 @@ export const newHero = (moves: HeroMoves): HeroLogic => ({
   stateTicks: 0,
   idleTicks: 0,
   invulnTicks: 0,
+  web: newWeb(),
   knockDir: 0,
   invincible: false,
   wantsRestart: false,
@@ -359,7 +369,7 @@ export const phaseOf = (h: HeroLogic) => (h.attack ? moveFrame(h, h.attack.move,
 
 /** 正在跑步或跑跳的方向（鏡頭往那邊多移一點）；走路、滑行、出招等等都是 0 */
 export const runDirection = (h: HeroLogic) =>
-  (h.state === HeroState.Run || h.state === HeroState.Air) && Math.abs(h.lastVx) === HERO.runSpeed ? Math.sign(h.lastVx) : 0;
+  (h.state === HeroState.Run || h.state === HeroState.Air) && Math.abs(h.lastVx) === slowed(h, HERO.runSpeed) ? Math.sign(h.lastVx) : 0;
 
 /** 停止奔跑的滑行中，身體往後仰的角度（順時針為正），照剩下的速度；其他時候是 0 */
 export const slideLean = (h: HeroLogic) => (h.state === HeroState.Slide ? (-h.facing * HERO.brakeLean * h.slideV) / HERO.runSpeed : 0);
@@ -401,7 +411,7 @@ export function dropInputs(h: HeroLogic): void {
 
 /** 被打：無敵中不受傷；否則扣血、打斷出招、硬直並往 dir 擊退，之後無敵；HP 歸零就死亡。回傳有沒有受傷 */
 export function hurtHero(h: HeroLogic, damage: number, dir: number): boolean {
-  if (h.invincible || h.invulnTicks > 0 || h.state === HeroState.Dead || dashing(h) || casting(h)) return false;
+  if (untouchable(h)) return false;
   h.hp = Math.max(0, h.hp - damage);
   const grounded = !airborne(h);
   h.attack = null;
@@ -414,7 +424,32 @@ export function hurtHero(h: HeroLogic, damage: number, dir: number): boolean {
   if (grounded) takeoff(h, 0);
   h.state = h.hp === 0 ? HeroState.Dead : HeroState.Hurt;
   h.invulnTicks = ticks(HERO.invulnMs);
+  if (h.hp === 0) h.web = newWeb();
   return true;
+}
+
+/** 打不到：無敵中、倒下了、裂空刃或必殺技施放中 */
+const untouchable = (h: HeroLogic) => h.invincible || h.invulnTicks > 0 || h.state === HeroState.Dead || dashing(h) || casting(h);
+
+/** 被黏網打中：纏住，不扣血、不硬直。回傳網有沒有碰到人：打不到時網會穿過去 */
+export function webHero(h: HeroLogic): boolean {
+  if (untouchable(h)) return false;
+  catchWeb(h.web);
+  return true;
+}
+
+/** 碰到晶刺：什麼無敵都擋不住，扣最大 HP 的 1/10。回傳還活不活著：活著的要送回安全位置 */
+export function spikeHero(h: HeroLogic): boolean {
+  if (!h.invincible) h.hp = Math.max(0, h.hp - HERO.hpMax / 10);
+  if (h.hp > 0) return true;
+  Object.assign(h, { state: HeroState.Dead, attack: null, slideV: 0, stateTicks: 0, knockDir: 0, web: newWeb() });
+  return false;
+}
+
+/** 送回安全位置：重新站好、短暫無敵；只留 HP、MP 與面向 */
+export function standAgain(h: HeroLogic): void {
+  const { tick, facing, hp, mp, mpFlash, invincible } = h;
+  Object.assign(h, newHero(h.moves), { tick, facing, hp, mp, mpFlash, invincible, invulnTicks: ticks(HERO.invulnMs) });
 }
 
 /** 吃道具：HP +300、MP +100，超過上限的部分捨去，滿了也照吃；死亡時不吃。回傳有沒有吃掉 */
@@ -426,9 +461,13 @@ export function eatItem(h: HeroLogic, kind: 'hp' | 'mp'): boolean {
 }
 
 export function tickHero(h: HeroLogic, input: HeroInput): HeroOutput {
-  const slashing = activeFrame(h)?.move === 'd_slash';
+  tickWeb(h.web);
+  const before = activeFrame(h)?.move;
   const out = decide(h, input);
-  if (slashing && activeFrame(h)?.move !== 'd_slash') out.spawnStorm = true;
+  const now = activeFrame(h)?.move;
+  if (before === 'd_slash' && now !== 'd_slash') out.spawnStorm = true;
+  // 每揮出一段普攻就砍一下身上的蛛網，不用打中東西
+  if (now && now !== before && isX(now)) cutWeb(h.web);
   h.lastVx = out.vx;
   return out;
 }
@@ -526,7 +565,7 @@ function decide(h: HeroLogic, input: HeroInput): HeroOutput {
     h.stateTicks = 0;
   }
   const speed = h.state === HeroState.Run ? HERO.runSpeed : HERO.walkSpeed;
-  return { vx: dir * speed, vy: null, gravity: true };
+  return { vx: dir * slowed(h, speed), vy: null, gravity: true };
 }
 
 /** 轉向 dir；沒有方向（0）就不變 */
@@ -556,7 +595,7 @@ function leaveGround(h: HeroLogic, dir: number) {
 function jump(h: HeroLogic, input: HeroInput, dir: number): HeroOutput {
   leaveGround(h, dir);
   if (input.frame.held.down && input.onPlatform) return { ...air(h, input, dir), dropThrough: true };
-  return air(h, input, dir, JUMP_SPEED);
+  return air(h, input, dir, jumpSpeed(h));
 }
 
 /** 打盹：按任何遊戲鍵就驚醒；打盹與驚醒期間按的鍵留在預先輸入裡（不過期），驚醒後照常生效 */
@@ -572,7 +611,7 @@ function doze(h: HeroLogic, f: InputFrame): HeroOutput {
 
 /** 從跑速開始滑行：等減速，滑 brakeDistance 停下 */
 function slide(h: HeroLogic) {
-  h.slideV = HERO.runSpeed;
+  h.slideV = slowed(h, HERO.runSpeed);
   h.slideDecel = (HERO.runSpeed * HERO.runSpeed) / (2 * HERO.brakeDistance) / TICK_HZ;
 }
 
@@ -614,6 +653,7 @@ function startSkill(h: HeroLogic, { skill, dir: pressDir }: SkillPress, input: H
     return null;
   }
   h.mp -= cost;
+  breakWeb(h.web);
   face(h, dir || pressDir);
   if (skill === 'dash' && air) h.airDashUsed = true;
   h.slideV = 0;
@@ -887,7 +927,7 @@ function doubleJump(h: HeroLogic): number {
   h.doubleJumped = true;
   h.jumpCut = false;
   h.doubleJumpTicks = 0;
-  return DOUBLE_JUMP_SPEED;
+  return h.web.on ? WEB_DOUBLE_JUMP_SPEED : DOUBLE_JUMP_SPEED;
 }
 
 /** 空中出招前轉身：帶著的水平速度改成往新方向 */
@@ -895,7 +935,7 @@ function airTurn(h: HeroLogic) {
   h.facing = h.facing > 0 ? -1 : 1;
   h.airSpeed = HERO.airTurnSpeed;
   h.slideV = 0;
-  h.carryVx = h.facing * h.airSpeed;
+  h.carryVx = h.facing * slowed(h, h.airSpeed);
 }
 
 /** 空中：按著方向才移動，轉向後降速；二段跳；上升中放開 Z 減速一次 */
@@ -916,7 +956,7 @@ function air(h: HeroLogic, input: HeroInput, dir: number, launch?: number): Hero
   let vy: number | null = launch === undefined ? null : -launch;
   if (vy === null && h.coyoteTicks > 0 && takeBuffered(h.buffer, 'jump', h.tick)) {
     h.coyoteTicks = 0;
-    vy = -JUMP_SPEED;
+    vy = -jumpSpeed(h);
   }
   if (vy === null && !h.doubleJumped && takeBuffered(h.buffer, 'jump', h.tick)) vy = -doubleJump(h);
   if (vy === null && !f.held.jump && !h.jumpCut && h.vy < 0) {
@@ -928,7 +968,7 @@ function air(h: HeroLogic, input: HeroInput, dir: number, launch?: number): Hero
     face(h, dir);
     h.slideV = 0;
   }
-  return { vx: dir ? dir * h.airSpeed : h.facing * h.slideV, vy, gravity: true };
+  return { vx: dir ? dir * slowed(h, h.airSpeed) : h.facing * h.slideV, vy, gravity: true };
 }
 
 /** 要顯示的動作；frame 有值時由邏輯指定格，沒有時由薄殼循環播放 */

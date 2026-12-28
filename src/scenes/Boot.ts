@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { BEAM, beamTexture } from '../combat/beam';
 import type { Manifest } from '../data/manifest';
 import { PROPS } from '../data/maps';
+import { MINE_PROPS } from '../data/mine';
 import { entryFromQuery } from '../dev/stageList';
 import { versioned } from '../update';
 import { PRACTICE_KEY } from './Stage';
@@ -60,8 +61,16 @@ export class Boot extends Phaser.Scene {
       for (const [name, rect] of Object.entries(frames)) this.textures.get(key).add(name, 0, ...rect);
     };
     cut('common_door', { closed: [145, 201, 479, 719], open: [913, 201, 479, 719] });
-    for (const key of ['common_grass_platform', 'forest_void_platform']) cut(key, { 480: [168, 197, 1200, 120], 240: [468, 709, 600, 120] });
-    for (const key of ['forest_props', 'forest_void_props']) cut(key, Object.fromEntries(PROPS.map((p, i) => [p, [(i % 3) * 512, Math.floor(i / 3) * 512, 512, 512]])));
+    cut('mine_door', { closed: [144, 201, 480, 719], open: [912, 201, 480, 719] });
+    cut('mine_rock_edge', { floor: [0, 160, 1536, 200], ceiling: [0, 620, 1536, 236] });
+    cut('mine_mover', { board: [468, 197, 600, 120], rail: [0, 744, 512, 48], corner: [512, 512, 512, 512], end: [1024, 512, 512, 512] });
+    cut('mine_smoke', Object.fromEntries([0, 1, 2, 3].map((i) => [`smoke_${i}`, [i * 384, 0, 384, 1024]])));
+    for (const key of ['common_grass_platform', 'forest_void_platform', 'mine_platform']) cut(key, { 480: [168, 197, 1200, 120], 240: [468, 709, 600, 120] });
+    // 六格的擺設
+    const six = (key: string, names: readonly string[]) => cut(key, Object.fromEntries(names.map((n, i) => [n, [(i % 3) * 512, Math.floor(i / 3) * 512, 512, 512]])));
+    for (const key of ['forest_props', 'forest_void_props']) six(key, PROPS);
+    six('mine_props', MINE_PROPS);
+    six('mine_hazards', ['crystal_0', 'crystal_1', 'crystal_2', 'vent_rest', 'vent_warn', 'vent_blow']);
     // 開發模式可以用網址直接到大地圖（?stage=map），或直接進某一關的某一張、不記進度；其他一律先到標題
     const stage = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('stage') : null;
     if (stage !== null && stage !== 'map') {

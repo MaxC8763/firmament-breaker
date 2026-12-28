@@ -133,7 +133,8 @@ test('第一次從大地圖進城：旅店老闆娘先說話，播完就記成�
   await until(page, 's.dialogue === null && s.tick > 5');
   expect(await saved(page)).toBe('["forest-1","forest-2","forest-3","salgia"]');
   await ready(page, '?stage=map');
-  expect((await state(page)).worldMap).toMatchObject({ nodes: ['cleared', 'cleared', 'cleared', 'cleared'], selected: 3 });
+  expect((await state(page)).worldMap).toMatchObject({ nodes: ['cleared', 'cleared', 'cleared', 'cleared', 'open'], selected: 4 });
+  await pressOnce(page, 'ArrowLeft', 's.worldMap.selected === 3');
   await page.keyboard.press('z');
   await until(page, "s.stage === 'salgia' && s.tick > 5");
   expect((await state(page)).dialogue).toBeNull();
@@ -150,15 +151,17 @@ test('從網址進城：不自動對話、不存檔', async ({ page }) => {
 async function visit(page: Page) {
   await page.addInitScript(() => localStorage.setItem('firmament-breaker:cleared', '["forest-1","forest-2","forest-3","salgia"]'));
   await ready(page, '?stage=map');
+  await pressOnce(page, 'ArrowLeft', 's.worldMap.selected === 3');
   await page.keyboard.press('z');
   await until(page, "s.stage === 'salgia' && s.hero.state === 'Idle' && s.tick > 5");
 }
-/** 走出右端回大地圖 */
+/** 走出右端回大地圖；游標移回薩爾吉亞 */
 async function goOut(page: Page) {
   await stand(page, 3700);
   await page.keyboard.down('ArrowRight');
   await until(page, 's.worldMap');
   await page.keyboard.up('ArrowRight');
+  await pressOnce(page, 'ArrowLeft', 's.worldMap.selected === 3');
 }
 const [GIVE, FULL] = SALGIA_NPCS[3].talks;
 
@@ -190,7 +193,7 @@ test('食物攤：領一份角兔燒烤，大地圖寫得出來；進戰鬥的�
   await pressOnce(page, 'Escape', 's.paused');
   await page.keyboard.press('ArrowDown');
   await pressOnce(page, 'z', "s.worldMap && !s.worldMap.label.includes('下一關')");
-  for (const at of [2, 1, 0]) await pressOnce(page, 'ArrowLeft', `s.worldMap.selected === ${at}`);
+  for (const at of [3, 2, 1, 0]) await pressOnce(page, 'ArrowLeft', `s.worldMap.selected === ${at}`);
   await page.keyboard.press('z');
   await until(page, "s.stage === 'forest-1' && s.tick > 5");
   expect((await state(page)).hero.mp).toBeLessThan(100);

@@ -79,6 +79,14 @@ export const HERO = {
  * 跑步與跑跳時往前進方向多移 lead px，看得到比較遠的前方；等速移動，從 0 移完要 leadMs，不跑了用同樣的速度移回來
  */
 export const CAMERA = { follow: 0.15, lead: 160, leadMs: 500 };
+/** 毒煙噴口：冒泡預告、噴、停各多久，同一張圖的下一個晚 gapMs；噴出來多長多寬、碰到扣多少 */
+export const VENT = { warnMs: 600, blowMs: 1500, restMs: 1900, gapMs: 1000, length: 300, width: 160, damage: 60 };
+/** 被黏網纏住：移動速度與跳躍高度剩多少（怪物被纏住也一樣）、揮幾段解除、解除後多久不會再被纏住、被揮砍與破掉的圖各顯示多久 */
+export const WEB = { slow: 0.4, cuts: 3, immuneMs: 1000, cutMs: 250, tearMs: 300 };
+/** 移動平台：每秒幾 px、兩端各停多久 */
+export const MOVER = { speed: 180, stopMs: 500 };
+/** 礦山的鏡頭上下也跟：腳底放在畫面中間，下面看得到半個畫面，跳下去之前看得見坑底 */
+export const CAVE_FOLLOW_Y = 0.2;
 /** 進跳躍挑戰先看路線：鏡頭從入口移到終點、停一下、移回來 */
 export const TOUR = { goMs: 2500, holdMs: 1000, backMs: 1500 };
 
@@ -194,7 +202,7 @@ export const SLASH = {
 export const SOUND = { hitGapMs: 80, windFadeMs: 150 };
 
 /** 每首音樂（assets/music/ 的檔名）的音量（0～1）：原檔的響度不同，調到聽起來差不多大聲 */
-export const MUSIC_GAIN = { gemlight: 0.7, berry_trail: 0.55, sunbeam_dash: 0.6, horn_rush: 0.6, distorted_life: 0.34, obsidian_pulse: 0.42, rabbit_revel: 0.54 };
+export const MUSIC_GAIN = { gemlight: 0.7, berry_trail: 0.55, sunbeam_dash: 0.6, horn_rush: 0.6, distorted_life: 0.34, obsidian_pulse: 0.42, rabbit_revel: 0.54, silken_fumes: 0.44 };
 /** 音樂，整首循環 */
 export type Music = keyof typeof MUSIC_GAIN;
 export const MUSIC = Object.keys(MUSIC_GAIN) as Music[];
@@ -406,6 +414,18 @@ export const ENEMIES = {
    * 生之前 warnMs 換圖預告，擬體從柱子中心往主角那一側 spawnX 冒出，先站 emergeMs 才行動，這段時間碰到不受傷
    */
   void_pillar: { hp: 240, armorHits: 0, breakMs: 0, breakStaggerMs: 0, range: 1400, everyMs: 6000, warnMs: 500, max: 3, spawnX: 95, emergeMs: 500 },
+  /**
+   * 礦坑蜘蛛：在水平 sight.x、上下 sight.y 以內看得到主角，靠近到 stopRange 就停；主角被纏住時用 rushSpeed 趕過去。
+   * bite＝range 內、上下差 reachY 以內就預備、往前跳 px 遠、height 高咬人；
+   * leaps＝跳到底下的平台時試哪幾種水平速度（px/s），高度與預備同 bite；
+   * spit＝比 bite.range 遠時吐黏網：球從 muzzle 出手、飛 flyMs，最高點至少在出手點上方 peak
+   */
+  mine_spider: {
+    hp: 120, speed: 160, rushSpeed: 260, sight: { x: 700, y: 400 }, stopRange: 60, armorHits: 0, breakMs: 0, breakStaggerMs: 0,
+    bite: { range: 300, reachY: 220, everyMs: 2000, windupMs: 400, recoverMs: 500, damage: 70, px: 260, height: 80, sfx: 'monster_dash' as FoeSfx },
+    leaps: [350, 450, 550, 650],
+    spit: { everyMs: 3000, windupMs: 500, recoverMs: 400, sfx: 'slime_spit' as FoeSfx, flyMs: 900, peak: 260, muzzleX: 40, muzzleY: 60 },
+  },
   /** 練習用的木樁：打不壞，HP 每次被打都補滿；只會晃 */
   dummy: { hp: 9999, armorHits: 0, breakMs: 0, breakStaggerMs: 0, swayMs: 500, swayDeg: 7 },
   ...FOREST,

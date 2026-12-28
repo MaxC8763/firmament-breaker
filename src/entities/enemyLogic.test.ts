@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import { armored } from '../combat/armor';
-import { multiHit, newAttack, strike } from '../combat/attack';
+import { multiHit, newAttack, singleHit, strike } from '../combat/attack';
 import { MOVE_HIT } from '../combat/moves';
 import type { ArtGroup } from '../data/manifest';
 import { ENEMIES, ENEMY, SUPER_D, TICK_HZ, ticks } from '../data/tuning';
-import { contact, dummySway, enemyHarmful, EnemyState, hurtEnemy, newEnemy, skinOf, swingActive, tickEnemy, type EnemyLogic } from './enemyLogic';
+import { contact, dummySway, enemyHarmful, EnemyState, hurtEnemy, newEnemy, resetEnemy, skinOf, swingActive, tickEnemy, type EnemyLogic } from './enemyLogic';
 
 const DEATH_TICKS = 40;
 
@@ -508,5 +508,22 @@ describe('練習用的木樁', () => {
       most = Math.max(most, Math.abs(dummySway(d)));
     }
     expect(most).toBeGreaterThan(5);
+  });
+});
+
+describe('回到原點', () => {
+  test('追到一半、出招中、硬直中都一樣：位置、面向、冷卻重來，剩下的 HP 與打過牠的攻擊不變', () => {
+    const s = newEnemy('slime', 1000, DEATH_TICKS);
+    const same = s;
+    const hit = newAttack(singleHit({ damage: 10, mp: 0 }));
+    strike(hit, s, 0);
+    const { hp } = s;
+    hurtEnemy(s, 1);
+    Object.assign(s, { x: 1700, y: 600, floor: 800, cool: s.cool.map(() => 77), wake: 9, pendingHurt: { vx: 5, ticks: 5 } });
+    resetEnemy(s, { x: 1000, facing: -1 });
+    expect(s).toBe(same);
+    expect(s).toMatchObject({ hp, x: 1000, y: 800, floor: 800, facing: -1, state: EnemyState.Idle, move: null, wake: 0, knockTicks: 0, pendingHurt: null });
+    expect(s.cool).toEqual(newEnemy('slime', 0, 0).cool);
+    expect(s.hitBy.has(hit)).toBe(true);
   });
 });

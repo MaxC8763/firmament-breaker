@@ -13,7 +13,7 @@ import { GROUND_Y, HERO, KO, KO_SFX, MUSIC, TICK_HZ, X_SPACING, ticks, type Enem
 import type { Enemy } from '../entities/Enemy';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { shadowOf } from '../entities/slimeKing';
-import { cutinProgress, heroView, HeroState, phaseOf, type Attack, type XMoveStats } from '../entities/heroLogic';
+import { cutinProgress, heroView, HeroState, phaseOf, webHero, type Attack, type XMoveStats } from '../entities/heroLogic';
 import type { Dialogue } from '../scenes/Dialogue';
 import type { GameOver } from '../scenes/GameOver';
 import type { Pause } from '../scenes/Pause';
@@ -65,6 +65,8 @@ export interface GameState {
     mp: number;
     /** 作弊鍵 3 的無敵 */
     invincible: boolean;
+    /** 被蛛網纏住；cuts＝已經砍了幾段 */
+    web: { on: boolean; cuts: number };
     /** A 的 cut-in 進行到哪（0～1）；不在 cut-in 是 null */
     cutin: number | null;
   };
@@ -95,7 +97,7 @@ export interface GameState {
   /** id＝這張地圖裡的編號，對得上長條劍氣的 hits；mimic＝異空擬體、owner＝生出它的異空柱的編號；outlined＝霸體的外框有沒有顯示、flash＝整隻正在閃什麼顏色、dazed＝頭上有星星在轉；
    * shadow＝泰山壓頂的影子（locked＝已經固定），沒有是 null；
    * frame＝顯示中的格名、lift＝小跳讓圖離地多高、bodyBottom＝身體判定框的下緣 */
-  enemies: { id: number; kind: string; mimic: boolean; owner: number | null; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null; angle: number; dazed: boolean; shadow: { x: number; locked: boolean } | null }[];
+  enemies: { id: number; kind: string; mimic: boolean; webbed: boolean; owner: number | null; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null; angle: number; dazed: boolean; shadow: { x: number; locked: boolean } | null }[];
   /** 地圖上還沒被吃掉的道具 */
   items: { kind: string; x: number; y: number }[];
   /** 居民：看著左邊還是右邊、頭上有沒有「SPACE」 */
@@ -150,6 +152,8 @@ export interface GameState {
   /** 進入這張地圖時的 HP／MP：死亡重來用 */
   entry: { hp: number; mp: number };
   doorOpen: boolean;
+  /** 門上面的字；沒有顯示是 null */
+  doorHint: string | null;
   /** 關卡完成畫面 */
   complete: boolean;
   /** 對話中正在顯示的那一句與選項；沒有是 null */
@@ -176,6 +180,13 @@ export interface GameState {
   contactHits: number;
   /** 必殺技的靜止中 */
   frozen: boolean;
+  /** 最後走過的安全位置（平地是入口）；returning＝正在送回去，經過幾個 tick */
+  safe: { x: number; y: number };
+  returning: number | null;
+  /** 礦山的機關走到第幾個 tick */
+  caveT: number;
+  /** 移動平台現在的位置 */
+  movers: { x: number; top: number; w: number }[];
   /** 頭目戰：狀態、血條上的名字（沒有血條是空字串）、目前左右能走到哪 */
   fight: { state: string; name: string } | null;
   /** 打倒頭目的演出：過了幾個 tick（1/60 秒）、還有幾個淡出中的招式；沒有在演是 null */
@@ -225,10 +236,18 @@ interface Tools {
   placeBoss(x: number): void;
   /** 直接進這一關第 map 張地圖（0 起算）的入口，HP／MP 沒給就照目前的 */
   enter(map: number, hp?: number, mp?: number): void;
+  /** 礦山的機關直接跳到第 t 個 tick */
+  setCaveT(t: number): void;
   /** 把主角放到 (x, y)（腳底；y 沒給就是地面） */
   placeHero(x: number, y?: number): void;
   /** 在 x 放一隻敵人：每種怪物不用等地圖排好就能單獨測；mimic＝異空擬體 */
-  spawn(kind: EnemyKind, x: number, mimic?: boolean): void;
+  spawn(kind: EnemyKind, x: number, mimic?: boolean, y?: number): void;
+  /** 拿掉場上所有的敵人 */
+  clearEnemies(): void;
+  /** 主角被黏網打中 */
+  webHero(): void;
+  /** 把第 i 隻敵人放到礦山的 (x, y)；原點不變 */
+  placeEnemy(i: number, x: number, y: number): void;
   /** 播一段對話：畫面不用等走到那個人面前就能單獨看 */
   say(talk: Talk): void;
   /** 敵人出不出招：關掉時重甲兵不揮擊、砲手不射擊、森林怪物不出招，場景重來就恢復 */
@@ -467,6 +486,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
           hp: hero.logic.hp,
           mp: hero.logic.mp,
           invincible: hero.logic.invincible,
+          web: { on: hero.logic.web.on, cuts: hero.logic.web.cuts },
           cutin: cutinProgress(hero.logic),
         },
         cutinView: {
@@ -493,6 +513,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
           id: idOf(e),
           kind: e.logic.kind,
           mimic: e.logic.mimic,
+          webbed: e.logic.webbed,
           owner: e.owner ? idOf(e.owner) : null,
           x: e.x,
           y: e.y,
@@ -552,6 +573,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         map: scene.entry.map,
         entry: { hp: scene.entry.hp, mp: scene.entry.mp },
         doorOpen: scene.isDoorOpen(),
+        doorHint: scene.doorHint.visible ? scene.doorHint.text : null,
         complete: scene.complete,
         paused: scene.scene.isPaused(),
         pauseMenu: scene.scene.isActive('Pause') ? (scene.scene.get('Pause') as Pause).view() : null,
@@ -565,6 +587,10 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         xMoveLog: [...xMoveLog],
         contactHits: scene.contactHits,
         frozen: scene.frozen,
+        safe: scene.safe,
+        caveT: scene.caveT,
+        movers: scene.rails.map(({ ledge }) => ({ ...ledge })),
+        returning: scene.returning?.t ?? null,
         fight: scene.fight && { state: scene.fight.state, name: scene.bossName.text },
         ko: scene.ko && { t: scene.ko.t, shots: scene.ko.shots.length },
         koSound: koSound(scene),
@@ -590,8 +616,21 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     },
     placeBoss: (x) => scene.fight!.boss.body.reset(x, GROUND_Y),
     enter: (map, hp = hero.logic.hp, mp = hero.logic.mp) => void scene.scene.restart({ ...scene.entry, map, hp, mp }),
+    setCaveT: (t) => void (scene.caveT = t),
     placeHero: (x, y = GROUND_Y) => hero.body.reset(x, y),
-    spawn: (kind, x, mimic) => void scene.addEnemy(kind, x, mimic),
+    spawn: (kind, x, mimic, y) => void scene.addEnemy(kind, x, mimic, y),
+    clearEnemies: () => {
+      for (const e of scene.enemies) e.destroy();
+      scene.enemies = [];
+    },
+    webHero: () => void webHero(hero.logic),
+    placeEnemy: (i, x, y) => {
+      const e = scene.enemies[i];
+      const { home } = e;
+      e.home = { ...home };
+      e.placeAt(x, y);
+      e.home = home;
+    },
     say: (talk) => scene.say(talk),
     enemyAttacks: (on) => void (scene.enemyAttacks = on),
     readyAttacks: () => scene.enemies.forEach(({ logic }) => logic.cool.fill(0)),

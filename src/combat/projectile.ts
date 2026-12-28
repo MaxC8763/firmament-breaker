@@ -1,5 +1,6 @@
 // 發射物：由邏輯每個 tick 移動，碰撞用判定框自己算；不 import phaser
 import { newAttack, type AttackInstance } from './attack';
+import { slide } from './terrain';
 import { overlaps, toWorld, touches, type Area, type Box, type Rect } from './hitbox';
 
 /** 彈丸：穿過單向平台。沒有 vy、g 的水平直線飛，有的走拋物線 */
@@ -40,22 +41,26 @@ export function reflect(p: Projectile): void {
 /**
  * 一個 tick：往前移動，再依序看撞牆、被反射（mirrors：旋風刀的斬擊與暴風圈）、被主角其他的攻擊碰到（cuts：只消除）、碰到主角。
  * 被消除不是打中敵人：不經過攻擊實例，不回 MP、不停頓。碰到主角時要不要消失由呼叫端決定（主角無敵就穿過去）。
+ * bounds.solids＝礦山的岩石：碰到哪一面都算撞牆，停在邊上。
  * frozen＝必殺技的靜止中：敵方的彈丸不動，主角的攻擊照樣碰得到。被反射的彈丸照樣飛、不再被反射或消除，打中敵人由呼叫端判斷
  */
 export function stepProjectile(
   p: Projectile,
   shape: Omit<Rect, 'type'>,
-  bounds: { left: number; right: number; bottom?: number },
+  bounds: { left: number; right: number; bottom?: number; solids?: Box[] },
   hero: Box,
   cuts: Area[],
   frozen = false,
   mirrors: Area[] = [],
 ): ProjectileResult {
   if (!frozen || p.attack) {
-    p.x += p.vx;
     const { vy = 0, g = 0 } = p;
-    p.y += vy + g / 2;
+    const from = toWorld(shape, p.x, p.y, Math.sign(p.vx) || 1);
+    const step = slide(from, p.vx, vy + g / 2, bounds.solids ?? []);
+    p.x += step.dx;
+    p.y += step.dy;
     p.vy = vy + g;
+    if (step.left || step.right || step.up || step.down) return 'wall';
   }
   const box = toWorld(shape, p.x, p.y, Math.sign(p.vx) || 1);
   if (box.left <= bounds.left || box.right >= bounds.right) return 'wall';
