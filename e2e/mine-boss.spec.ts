@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { ENEMIES } from '../src/data/tuning';
 import { shotPath } from './env';
 import { pressOnce, ready, rec, retry, shoot, shootFailure, state, until, untilRec, watch, xxx } from './helpers';
 
@@ -27,6 +28,23 @@ async function fight(page: Page, { boss, hero, y = FLOOR, attacks = false }: { b
   await game(page, `placeHero(${hero}, ${y})`);
   if (attacks) await game(page, 'enemyAttacks(true)');
 }
+
+test('深淵巨蛛進場到一半按 Esc：馬上站在定位開戰，腳跟著身體一起過去', async ({ page }) => {
+  await ready(page, '?stage=mine-1&map=4');
+  await game(page, 'enemyAttacks(false)');
+  await page.keyboard.down('ArrowRight');
+  await until(page, "s.entrance && s.enemies[0].abyss.phase === 'enter' && s.enemies[0].x < 2400");
+  await page.keyboard.up('ArrowRight');
+  const { tick } = await state(page);
+  await skipEntrance(page);
+  const s = await state(page);
+  // 從頭走完要將近 280 個 tick
+  expect(s.tick - tick).toBeLessThan(120);
+  const { x, abyss } = s.enemies[0];
+  expect(x - s.hero.x).toBeLessThan(ENEMIES.abyss_spider.enter.to + 1);
+  for (const f of abyss!.feet) expect(Math.abs(f.x - x)).toBeLessThan(650);
+  await shoot(page, { path: shotPath('abyss-skip') });
+});
 
 test('深淵巨蛛進場：走到一個地方就停住，牠從畫面外一步一震地走進來，走到定位才有音樂、名字與血條；之後鏡頭跟著主角', async ({ page }) => {
   await ready(page, '?stage=mine-1&map=4');
