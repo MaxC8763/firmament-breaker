@@ -45,8 +45,6 @@ const { beam } = SUPER_A;
 /** 彈丸；kind＝誰射的，決定圖與判定框 */
 type Bullet = { p: Projectile; kind: 'gunner' | 'poison_slime' | 'mine_spider'; sprite: Phaser.GameObjects.Sprite };
 
-/** 被反射的彈丸染成主角陣營的顏色；黏網不染 */
-const REFLECTED_TINT = 0xffe14d;
 /** 跟著關卡停住、換場時清掉的音效：暴風圈的循環風聲、長條劍氣的風聲、打倒頭目的音效（其他音效都很短，照常播完） */
 const STAGE_SOUNDS = ['storm', ...SFX_EVENTS.a_beam_wind.keys, ...KO_SFX];
 /** 集中線的物件名稱：開發模式用來找它 */
@@ -1818,9 +1816,6 @@ export class Stage extends Phaser.Scene {
       const result = stepProjectile(p, hitboxes.enemies[b.kind].bullet, bounds, heroBox, cuts, this.frozen, mirrors);
       if (result === 'reflect') {
         sprite.setFlipX(p.vx < 0);
-        if (b.kind !== 'mine_spider') sprite.setTint(REFLECTED_TINT);
-        // 酸液球本來就偏黃，乘上顏色看不出差別：改成整顆填滿
-        if (b.kind === 'poison_slime') sprite.setTintMode(Phaser.TintModes.FILL);
         this.sfx('reflect');
       }
       const hit = p.attack ? this.targets().find((e) => e.hurtboxes().some((box) => overlaps(this.bulletBox(b), box))) : undefined;
