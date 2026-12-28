@@ -178,6 +178,6 @@ export const MINE_1: MapData[] = [
     platforms: [plat(420, 1780, 240), plat(780, 1580, 240), plat(1860, 1580, 240), plat(2220, 1780, 240)],
     enemies: [{ kind: 'abyss_spider', x: 2520, y: 1980 }],
     items: [],
-    theme: THEME,
+    theme: { ...THEME, far: 'mine_nest_far' },
   },
 ];

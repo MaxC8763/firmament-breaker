@@ -807,7 +807,7 @@ const ABYSS_PARTS = [
   ['bite', [272, 256], [136, 120], abyssHead(38, true)],
   ['dizzy', [272, 256], [136, 120], abyssHead(18, false)],
   ['body', [608, 320], [304, 160], abyssBody()],
-  ['thigh', [96, 368], [48, 34], abyssLimb(280, 24, 19, 14)],
+  ['thigh', [128, 368], [64, 34], abyssLimb(280, 24, 19, 14)],
   ['shin', [128, 704], [64, 34], abyssLimb(650, 18, 13, 30, true)],
   ['claw', [160, 704], [80, 34], abyssLimb(650, 24, 30, 36, true)],
 ];

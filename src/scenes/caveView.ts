@@ -78,17 +78,12 @@ export function drawVents(scene: Phaser.Scene, vents: Vent[]): (t: number) => vo
     });
 }
 
-/** 巢穴的天花板垂下來的蛛絲：一條一條長短不一，最長的到離地 up 的高度，相鄰的之間再牽一條弧線 */
+/** 巢穴的天花板垂下來的蛛絲，最長的到離地 up 的高度。兩張左右相反、在中間接起來，超出去的被岩壁擋住 */
 function drawSilk(scene: Phaser.Scene, width: number, up: number, solids: Box[]) {
   const [top, floor] = [Math.max(...solids.filter((s) => s.top < 0).map((s) => s.bottom)), Math.min(...solids.filter((s) => s.top > up).map((s) => s.top))];
-  const g = scene.add.graphics();
-  const at = (i: number) => ({ x: 40 + i * 72 + 26 * Math.sin(i * 5.3), y: top + (floor - up - top) * (0.35 + 0.65 * Math.abs(Math.sin(i * 2.7))) });
-  for (let i = 0; at(i).x < width - 30; i++) {
-    const [a, b] = [at(i), at(i + 1)];
-    g.lineStyle(i % 3 === 0 ? 5 : 2.5, 0xcfd6e2, i % 3 === 0 ? 0.55 : 0.35).lineBetween(a.x, top, a.x + 10, a.y);
-    const y = top + (Math.min(a.y, b.y) - top) * 0.6;
-    new Phaser.Curves.QuadraticBezier(new Phaser.Math.Vector2(a.x + 5, y), new Phaser.Math.Vector2((a.x + b.x) / 2, y + 70), new Phaser.Math.Vector2(b.x + 5, y)).draw(g, 12);
-  }
+  // 圖裡最長的一條到 955
+  const scale = (floor - up - top) / 955;
+  for (const side of [1, -1]) scene.add.image(width / 2, top, 'mine_nest_silk', 'web').setOrigin(0, 0).setScale(scale * side, scale);
 }
 
 /** 蜘蛛要掉下來的地方：地上的影子，與上面飄下來的絲 */
