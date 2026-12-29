@@ -66,7 +66,8 @@ export function drawVents(scene: Phaser.Scene, vents: Vent[]): (t: number) => vo
   const views = vents.map(({ x, y, dir }) => {
     // 三股並排，蓋滿傷人的寬度
     const smoke = [-1, 1, 0].map((s) => scene.add.image(s * 28, 0, 'mine_smoke', 'smoke_0').setOrigin(0.5, SMOKE_BASE).setScale(SCALE.smoke).setFlipX(s < 0));
-    const crack = scene.add.image(0, 0, 'mine_hazards', 'vent_rest').setOrigin(0.5, BASE).setScale(SCALE.vent);
+    // 石頭往岩石裡埋：圖的兩側比最低點高，牆的岩面又高低不平，貼著表面放會露出縫
+    const crack = scene.add.image(0, dir === 'up' ? 14 : 28, 'mine_hazards', 'vent_rest').setOrigin(0.5, BASE).setScale(SCALE.vent);
     scene.add.container(x, y, [...smoke, crack]).setAngle({ up: 0, right: 90, left: -90 }[dir]).setDepth(5);
     return { smoke, crack };
   });
