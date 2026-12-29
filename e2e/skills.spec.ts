@@ -1018,7 +1018,7 @@ test('畫面內有敵人時按 S：出手格放出飛劍，在畫面內的敵人
 });
 
 test('畫面內只有一隻敵人：飛劍刺中後穿過去、折返再刺，來回刺同一隻，每一下都有刺擊音效', async ({ page }) => {
-  // 第 1 張的入口：畫面裡只有 1600 那隻小兵，HP 120、每刺一下 40，要刺 3 下。第 1 下穿過去、轉向閃十字光的那一幀定格截圖。
+  // 第 1 張的入口：畫面裡只有 1600 那隻小兵，HP 120、每刺一下 60，要刺 2 下。第 1 下穿過去、轉向閃十字光的那一幀定格截圖。
   // 飛劍只在轉向那個 tick 停在轉向點，畫面忙的時候一幀會跑兩個 tick，會取樣不到；十字閃光出在轉向點、會留在畫面上一陣子，所以看閃光
   await pressOnce(page, 'Backquote', '!s.devShown');
   await pressOnce(page, '1', 's.hero.mp === 300');
@@ -1056,7 +1056,7 @@ test('畫面內只有一隻敵人：飛劍刺中後穿過去、折返再刺，�
   const r = await rec(page);
   console.log(`畫面裡 ${r.inView} 隻，飛劍來回刺了 ${r.hits} 下，刺擊音效播了 ${r.stabs} 次`);
   expect(r.inView).toBe(1);
-  expect(r.hits).toBe(3);
+  expect(r.hits).toBe(Math.ceil(ENEMIES.grunt.hp / SUPER_S.damage));
   // 同一隻來回刺，兩下之間只隔幾個 tick，還是每一下都要聽得到
   expect(r.stabs).toBe(r.hits);
   expect(r.right).toBe(true);

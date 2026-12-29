@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { SUPER_S } from '../data/tuning';
+import { ENEMIES, SUPER_S, TICK_HZ, ticks } from '../data/tuning';
 import { handPoint, newSword, nextTarget, stepSword, type Sword, type SwordEvent, type SwordRule, type SwordTarget } from './sword';
 
 const HAND = { x: 0, y: 0 };
@@ -64,6 +64,21 @@ describe('御劍術的飛劍', () => {
     const { hits } = run(newSword(0, 0, 1, [a, b, c]));
     expect(hits.slice(0, 4).map((h) => h.t)).toEqual([a, b, a, b]);
     expect(hits.slice(1).every((h, i) => h.t !== hits[i].t)).toBe(true);
+  });
+
+  test('五隻一般雜兵（HP 120）散在兩側：一次御劍術就全部打倒', () => {
+    const foes = [300, 600, 850, -400, -700].map((x) => ({ ...target(x), hp: ENEMIES.mine_spider.hp }));
+    const s = newSword(0, 0, 1, foes);
+    const rule = { speed: SUPER_S.speed / TICK_HZ, overshoot: SUPER_S.overshoot, maxHits: SUPER_S.maxHits, maxTicks: ticks(SUPER_S.maxMs) };
+    let e: SwordEvent;
+    do {
+      e = stepSword(s, HAND, rule);
+      if (e !== 'hit') continue;
+      s.last!.hp -= SUPER_S.damage;
+      s.last!.dying = s.last!.hp <= 0;
+    } while (e !== 'home' && e !== 'abort');
+    expect(e).toBe('home');
+    expect(foes.map((f) => f.dying)).toEqual(Array(5).fill(true));
   });
 
   test('名單裡的敵人都死了：不再攻擊，穿過去之後飛回手上', () => {
