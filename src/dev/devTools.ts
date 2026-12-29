@@ -277,6 +277,8 @@ interface Tools {
   oneTickPerFrame(on: boolean): void;
   /** 要不要畫面：關掉時邏輯照跑、不算繪，沒有 GPU 的瀏覽器測試才跑得到 60 fps */
   render(on: boolean): void;
+  /** 顯示或藏起光影；換地圖之後又是顯示的 */
+  showMood(on: boolean): void;
 }
 
 declare global {
@@ -298,9 +300,10 @@ const musicState = (scene: Phaser.Scene): GameState['music'] =>
 
 const cameraView = ({ zoom, worldView: v }: Phaser.Cameras.Scene2D.Camera) => ({ zoom, view: { left: v.left, right: v.right, top: v.top, bottom: v.bottom } });
 
+const moodParts = (scene: Stage) => scene.children.list.filter((o) => o.name === MOOD_NAME) as (Phaser.GameObjects.Image | Phaser.GameObjects.Container)[];
 const moodView = (scene: Stage): GameState['mood'] => {
   const { list } = scene.children;
-  const all = list.filter((o) => o.name === MOOD_NAME) as (Phaser.GameObjects.Image | Phaser.GameObjects.Container)[];
+  const all = moodParts(scene);
   const counts: Record<string, number> = {};
   for (const o of all) if ('texture' in o && o.visible) counts[o.texture.key] = (counts[o.texture.key] ?? 0) + 1;
   // list 照畫的順序排（算繪前依 depth 穩定排序）
@@ -683,6 +686,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
       e.flash();
     }),
     render: renderSwitch(scene.game),
+    showMood: (on) => moodParts(scene).forEach((o) => o.setVisible(on)),
     oneTickPerFrame,
   };
 }

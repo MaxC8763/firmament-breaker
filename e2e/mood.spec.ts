@@ -23,7 +23,7 @@ for (const { name, query, kinds, shadow } of REGIONS)
     expect(Object.keys(mood.counts).sort()).toEqual(kinds);
     expect(mood.behind).toBe(true);
     expect(mood.shadows > 0).toBe(shadow);
-    if (name !== 'test') await shoot(page, { path: shotPath(`mood-${name}`) });
+    if (name !== 'test') await shoot(page, { path: shotPath(`mood-${name}`), mood: true });
   });
 
 test('光影：史萊姆王與深淵巨蛛腳下沒有陰影，只有主角的；地上的影子只會是落點的預告', async ({ page }) => {
