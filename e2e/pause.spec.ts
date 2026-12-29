@@ -103,6 +103,7 @@ for (const key of ['z', 'Enter']) test(`按 ${key} 選「回到大地圖」：�
 const BOSSES = [
   ['forest-1', 3, '角兔頭目', '我最喜歡吃角兔燒烤了。', '……不過仔細想想，牠們好像確實很有理由對我們發火耶。'],
   ['forest-2', 3, '異空角兔頭目', '這應該也是那些奇怪的柱子製造出來的吧。保留了角兔頭目的體型和速度，還能自行溶解後從死角攻擊。', '得在這些東西學會複製更厲害的生物前全部處理掉。'],
+  ['mine-1', 4, '深淵巨蛛', '大型的敵人我打過不少，', '只要別挑在攻擊時這麼做就好。'],
   ['forest-3', 1, '史萊姆王', '雖然在現在凶暴的史萊姆很罕見，但據說史萊姆原本就是很麻煩的東西。', '最後這些攻擊性低但繁殖能力強的史萊姆跑到野外，反而讓原本的史萊姆滅絕了。'],
 ] as const;
 
@@ -129,7 +130,7 @@ for (const [stage, map, name, first, last] of BOSSES)
       await page.keyboard.press('ArrowDown');
       await until(page, `s.pauseMenu.option !== '${option}'`);
       if (tab === '地區簡介') {
-        expect((await menu(page)).text).toMatch(/^邂逅之森薩爾吉亞鎮外，/);
+        expect((await menu(page)).text).toMatch(stage === 'mine-1' ? /^蠱毒礦山/ : /^邂逅之森薩爾吉亞鎮外，/);
         await shoot(page, { path: shotPath(`pause-region-${stage}`) });
       }
     }
@@ -138,6 +139,11 @@ for (const [stage, map, name, first, last] of BOSSES)
     expect(text.endsWith(last)).toBe(true);
     // 圖真的載入了
     await page.waitForFunction(() => (document.querySelector('.pause .foe img') as HTMLImageElement).naturalWidth > 200);
+    // 整隻都在橫幅裡
+    const [img, banner] = await Promise.all(['.pause .foe img', '.pause .foe'].map(async (s) => (await page.locator(s).boundingBox())!));
+    expect(img.x).toBeGreaterThan(banner.x);
+    expect(img.x + img.width).toBeLessThan(banner.x + banner.width);
+    expect(img.y).toBeGreaterThanOrEqual(banner.y);
     await shoot(page, { path: shotPath(`pause-boss-${stage}`) });
   });
 

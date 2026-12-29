@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { Manifest } from '../data/manifest';
 import { pausePages, type PausePage } from '../data/pausePages';
 import type { PAUSE_SFX } from '../data/tuning';
+import { abyssPortrait } from './abyssPortrait';
 import './pause.css';
 import { onKey, SOUND_EVENT, type Stage } from './Stage';
 
@@ -82,10 +83,11 @@ export class Pause extends Phaser.Scene {
         .map((c) => `<div class="row"><div>${keys(c.keys)}</div><b>${c.name}</b><span>${c.text}</span>${c.cost ? `<small>消耗 <bdi>${c.cost} MP</bdi></small>` : ''}</div>`)
         .join('');
     const { title, image, text, foe } = page.story;
-    // 頭目的圖從遊戲的圖集裡取出待機的第一張
+    // 頭目的圖從遊戲的圖集裡取出待機的第一張；深淵巨蛛是分開的部件，要先拼起來
     const idle = `enemies/${foe}/idle`;
-    const { groups }: Manifest = this.cache.json.get('manifest');
-    const portrait = foe ? `<img src="${this.textures.getBase64(groups[idle].atlas, `${idle}/idle_00`)}" alt="">` : '';
+    const manifest: Manifest = this.cache.json.get('manifest');
+    const image64 = () => (foe === 'abyss_spider' ? abyssPortrait(this.textures, manifest) : this.textures.getBase64(manifest.groups[idle].atlas, `${idle}/idle_00`));
+    const portrait = foe ? `<img src="${image64()}" alt="">` : '';
     return `<div class="${foe ? 'banner foe' : 'banner'}" style="background-image: url(${IMAGES[`../../assets/backgrounds/${image}.png`]})">${portrait}<h2>${title}</h2></div>${divs(text, 'p')}`;
   }
 
