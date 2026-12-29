@@ -141,7 +141,7 @@ async function finishWith(page: Page, play: string) {
       if (!boss || boss.frame.includes('/death')) r.fell ??= s.ko.t;
       if (s.ko.t > 18) r.left = Math.max(r.left ?? 0, s.ko.shots + s.waves.length + s.storms.length + s.beams.length + (s.sword ? 1 : 0));
       r.cutin = r.cutin || s.cutinView.visible;
-      r.sounds = Object.fromEntries(Object.entries(s.sounds).filter(([k]) => /^ko_|void_melt/.test(k)).map(([k, v]) => [k, v.length]));
+      r.sounds = Object.fromEntries(Object.entries(s.sounds).filter(([k]) => /^ko_|^spider_|void_melt/.test(k)).map(([k, v]) => [k, v.length]));
     } else if (r.sounds) r.done = true;
   `);
   // 要逐個 tick 看的都看完了，剩下的照一般速度跑，機器慢的時候才不會等很久

@@ -66,7 +66,8 @@ export function drawVents(scene: Phaser.Scene, vents: Vent[]): (t: number) => vo
   const views = vents.map(({ x, y, dir }) => {
     // 三股並排，蓋滿傷人的寬度
     const smoke = [-1, 1, 0].map((s) => scene.add.image(s * 28, 0, 'mine_smoke', 'smoke_0').setOrigin(0.5, SMOKE_BASE).setScale(SCALE.smoke).setFlipX(s < 0));
-    const crack = scene.add.image(0, 0, 'mine_hazards', 'vent_rest').setOrigin(0.5, BASE).setScale(SCALE.vent);
+    // 石頭往岩石裡埋：圖的兩側比最低點高，牆的岩面又高低不平，貼著表面放會露出縫
+    const crack = scene.add.image(0, dir === 'up' ? 14 : 28, 'mine_hazards', 'vent_rest').setOrigin(0.5, BASE).setScale(SCALE.vent);
     scene.add.container(x, y, [...smoke, crack]).setAngle({ up: 0, right: 90, left: -90 }[dir]).setDepth(5);
     return { smoke, crack };
   });
@@ -89,17 +90,44 @@ function drawSilk(scene: Phaser.Scene, width: number, up: number, solids: Box[])
   for (const side of [1, -1]) scene.add.image(width / 2, top, 'mine_nest_silk', 'web').setOrigin(0, 0).setScale(scale * side, scale);
 }
 
-/** 蜘蛛要掉下來的地方：地上的影子，與上面飄下來的絲 */
-export function dropShadow(scene: Phaser.Scene, x: number, y: number) {
-  const silk = [-34, 8, 40].map((dx, i) => scene.add.rectangle(dx, -260 - i * 70, 4, 46, 0xe8ecf4));
-  return scene.add.container(x, y, [scene.add.ellipse(0, 0, 210, 30, 0x14061f), ...silk]).setAlpha(0);
+/**
+ * 有東西要從天花板掉下來時，先飄下來的蛛絲：scale＝圖的縮放，from＝最低的那條從離地多高開始飄，
+ * spots＝每一條離落點多遠、比最低的那條再高多少
+ */
+const SILK = {
+  spider: { scale: 0.45, from: 250, spots: [[-66, 130], [2, 0], [64, 220]] },
+  boss: { scale: 0.75, from: 420, spots: [[-330, 260], [-215, 40], [-110, 330], [5, 120], [120, 380], [225, 0], [335, 210]] },
+};
+type SilkKind = keyof typeof SILK;
+const silkImages = (scene: Phaser.Scene, kind: SilkKind) => SILK[kind].spots.map((_, i) => scene.add.image(0, 0, 'floating_silk', `${i % 3}`).setScale(SILK[kind].scale));
+/** 飄到第幾成（0～1）：一邊往下一邊左右搖，出現與落地時淡 */
+function floatSilk(images: Phaser.GameObjects.Image[], kind: SilkKind, u: number) {
+  const { scale, from, spots } = SILK[kind];
+  images.forEach((s, i) => {
+    const [dx, up] = spots[i];
+    const sway = Math.sin(u * 7 + i * 2.1);
+    s.setPosition(dx + 9 * sway, -(from + up) * (1 - u) - 90 * scale).setRotation(0.16 * sway).setAlpha(Math.min(1, u * 6, (1 - u) * 5));
+  });
 }
+
+/** 蜘蛛要掉下來的地方：地上的影子，與上面飄下來的絲 */
+export const dropShadow = (scene: Phaser.Scene, x: number, y: number) =>
+  scene.add.container(x, y, [scene.add.ellipse(0, 0, 210, 30, 0x14061f).setAlpha(0), ...silkImages(scene, 'spider')]);
 /** u＝離掉下來還有多近（0～1） */
 export function showDrop(view: Phaser.GameObjects.Container, u: number) {
-  view.setAlpha(0.3 + 0.55 * u);
-  const [shadow, ...silk] = view.list as Phaser.GameObjects.Shape[];
-  shadow.setScale(0.5 + 0.5 * u);
-  silk.forEach((s, i) => s.setY((-260 - i * 70) * (1 - u)).setAlpha(1 - u * 0.6));
+  const [shadow, ...silk] = view.list as [Phaser.GameObjects.Ellipse, ...Phaser.GameObjects.Image[]];
+  shadow.setAlpha(0.3 + 0.55 * u).setScale(0.5 + 0.5 * u);
+  floatSilk(silk, 'spider', u);
+}
+
+/** 深淵巨蛛自己要落下來的地方，更大、撒得更寬的蛛絲。回傳的函式照離落下還有多近（0～1）擺，null＝沒有要落下 */
+export function drawBossSilk(scene: Phaser.Scene): (u: number | null, x: number, y: number) => void {
+  const silk = silkImages(scene, 'boss');
+  const view = scene.add.container(0, 0, silk).setDepth(1).setVisible(false);
+  return (u, x, y) => {
+    view.setVisible(u !== null).setPosition(x, y);
+    if (u !== null) floatSilk(silk, 'boss', u);
+  };
 }
 
 /** from～to 裡沒有被 covers 蓋住的幾段 */

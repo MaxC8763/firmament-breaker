@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ENEMIES } from '../src/data/tuning';
 import { shotPath } from './env';
-import { pressOnce, ready, rec, retry, shoot, shootFailure, state, until, untilRec, watch, xxx } from './helpers';
+import { pressOnce, ready, rec, resumeGame, retry, shoot, shootFailure, shootFrozen, state, until, untilRec, watch, xxx } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
@@ -46,7 +46,33 @@ test('深淵巨蛛進場到一半按 Esc：馬上站在定位開戰，腳跟著�
   await shoot(page, { path: shotPath('abyss-skip') });
 });
 
-test('深淵巨蛛進場：走到一個地方就停住，牠從畫面外一步一震地走進來，走到定位才有音樂、名字與血條；之後鏡頭跟著主角', async ({ page }) => {
+for (const [name, from] of [['後仰蓄力', 5], ['咆哮到一半', 60], ['站回去', 120]] as const)
+  test(`深淵巨蛛${name}時按 Esc：半秒內開戰，吼聲停止，腳站在身體底下`, async ({ page }) => {
+    await ready(page, '?stage=mine-1&map=4&boss=1');
+    await game(page, 'enemyAttacks(false)');
+    await until(page, "s.fight.state === 'waiting' && s.hero.state === 'Idle'");
+    // 在網頁裡看到那一刻就按：不受來回的延遲影響
+    await watch(page, `
+      const { phase, t } = s.enemies[0].abyss;
+      if (phase === 'roar' && t >= ${from} && r.at === undefined) {
+        r.at = s.tick;
+        r.phase = [phase, t];
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27 }));
+        window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', code: 'Escape', keyCode: 27 }));
+      }
+      if (r.at !== undefined && s.fight.state === 'on') r.on ??= s.tick;
+      if (r.on && s.tick > r.on + 40 && !r.end) r.end = { rings: s.rings, sound: s.spiderSound, abyss: s.enemies[0].abyss, x: s.enemies[0].x, paused: s.paused, played: s.sounds.spider_intro?.length ?? 0 };
+    `);
+    await game(page, 'placeHero(700, 1980)');
+    await untilRec(page, 'r.end');
+    const r = await rec(page);
+    expect(r.on - r.at).toBeLessThan(30);
+    expect(r.end).toMatchObject({ rings: 0, sound: null, paused: false, abyss: { phase: 'stand' } });
+    expect(r.end.played).toBeLessThanOrEqual(1);
+    for (const f of r.end.abyss.feet) expect(Math.abs(f.x - r.end.x)).toBeLessThan(650);
+  });
+
+test('深淵巨蛛進場：走到一個地方就停住，牠從畫面外一步一震地走進來，走到定位咆哮，吼完才有音樂、名字與血條；之後鏡頭跟著主角', async ({ page }) => {
   await ready(page, '?stage=mine-1&map=4');
   await until(page, "s.fight.state === 'waiting' && s.fight.name === '' && s.hero.x === 240 && s.hero.state === 'Idle'");
   // 牠的腳最前面到腳底中心 550 px：開戰前整隻都在畫面外
@@ -55,23 +81,36 @@ test('深淵巨蛛進場：走到一個地方就停住，牠從畫面外一步�
     if (!s.entrance && !on) r.peek = Math.min(r.peek ?? 9999, b.x - 550 - s.camera.view.right);
     if (s.entrance) {
       r.from ??= s.tick;
-      if (b.abyss.phase === 'enter') {
-        r.gap ??= b.x - 550 - s.camera.view.right;
+      if (b.abyss.phase === 'enter' || b.abyss.phase === 'roar') {
         r.stood ??= s.hero.x;
         r.moved = Math.max(r.moved ?? 0, Math.abs(s.hero.x - r.stood));
+        r.hp = Math.min(r.hp ?? 9999, s.hero.hp);
         r.hud ||= s.fight.name !== '' || !!s.music.hundred_legs;
         r.quiet = Object.keys(s.music).length === 0;
+      }
+      if (b.abyss.phase === 'roar') {
+        r.roar ??= s.tick - b.abyss.t;
+        r.shook ||= s.shaking;
+        r.rings = Math.max(r.rings ?? 0, s.rings);
+        if (b.abyss.t > 45 && !r.frozen) { r.frozen = true; window.__game.pause(); }
+      }
+      if (b.abyss.phase === 'enter') {
+        r.gap ??= b.x - 550 - s.camera.view.right;
         if (s.shaking && !r.was) r.shakes = (r.shakes ?? 0) + 1;
         r.was = s.shaking;
         r.steps = s.sounds.large_monster_impact?.length;
       }
     }
-    if (on) r.to ??= s.tick;
+    if (on) { r.to ??= s.tick; r.left ??= s.rings; r.intro ??= s.sounds.spider_intro?.length; }
   `);
   await page.keyboard.press('3');
   await page.keyboard.down('ArrowRight');
   await until(page, 's.entrance && s.enemies[0].x < 1700');
   await shoot(page, { path: shotPath('abyss-enter') });
+  await shootFrozen(page, 'abyss-roar');
+  // 關卡停住會放開按著的鍵：重新按住
+  await page.keyboard.up('ArrowRight');
+  await page.keyboard.down('ArrowRight');
   await untilRec(page, 'r.to');
   const seen = await rec(page);
   expect(seen.peek).toBeGreaterThan(0);
@@ -81,6 +120,9 @@ test('深淵巨蛛進場：走到一個地方就停住，牠從畫面外一步�
   expect(seen.hud).toBe(false);
   expect(seen.quiet).toBe(true);
   expect([seen.shakes, seen.steps]).toEqual([5, 5]);
+  expect(seen).toMatchObject({ hp: 1000, shook: true, intro: 1, rings: 4, left: 0 });
+  // 吼約 2.4 秒；開戰的那一刻是每幀看一次，多留幾個 tick
+  expect(Math.abs(seen.to - seen.roar - 144)).toBeLessThan(12);
   expect((seen.to - seen.from) / 60).toBeGreaterThan(4);
   await until(page, "s.fight.state === 'on' && s.fight.name === '深淵巨蛛' && s.music.hundred_legs?.state === 'playing' && !s.music.silken_fumes");
   await until(page, 's.hero.x > 1500 && s.camera.view.left > 300');
@@ -136,11 +178,21 @@ test('深淵巨蛛的斜咬：站著不動扣 120，頭停在低處時從地上�
 test('深淵巨蛛的重踏：抬起前半身再踩下，站在底下扣 250、畫面震動，只扣一次', async ({ page }) => {
   await fight(page, { boss: 1500, hero: 1300, attacks: true });
   await phase(page, 'raise');
-  await watch(page, "if (s.shaking) r.shake = true; if (s.enemies[0].abyss.phase === 'stand') r.done = true; r.hp = Math.min(r.hp ?? 9999, r.done ? 9999 : s.hero.hp); if (s.enemies[0].abyss.phase === 'planted') r.planted = true;");
+  await watch(page, "if (s.shaking) r.shake = true; r.clear = r.frozen && !s.dust.length; if (!r.frozen && s.dust[0]?.t >= 8) { r.frozen = true; window.__game.pause(); } if (s.enemies[0].abyss.phase === 'stand') r.done = true; r.hp = Math.min(r.hp ?? 9999, r.done ? 9999 : s.hero.hp); if (s.enemies[0].abyss.phase === 'planted') r.planted = true;");
   await until(page, 's.tick % 50 > 40');
   await shoot(page, { path: shotPath('abyss-stomp-windup') });
-  await untilRec(page, 'r.planted && r.shake && r.hp === 750');
+  // 塵一出來就定格，機器慢的時候才不會看之前就散完了
+  await untilRec(page, 'r.planted && r.shake && r.hp === 750 && r.frozen');
   await shoot(page, { path: shotPath('abyss-stomp') });
+  // 塵在前腳踩下的地方，不擋住主角；關卡停住時跟著停，之後散完就沒有了
+  const { dust, enemies: [{ x, facing }] } = await state(page);
+  expect(dust).toHaveLength(1);
+  expect(dust[0]).toMatchObject({ width: 300, behindHero: true });
+  expect(dust[0].x).toBeCloseTo(x + facing * 405, 0);
+  await page.waitForTimeout(100);
+  expect((await state(page)).dust).toEqual(dust);
+  await resumeGame(page);
+  await untilRec(page, 'r.clear');
 });
 
 test('深淵巨蛛破甲：趴在地上不動，碰到不受傷，地面的三段斬每一段都打得中；時間到站起來', async ({ page }) => {
@@ -172,10 +224,16 @@ test('深淵巨蛛的天花板落蛛：蹲下、跳到畫面外打不到，影�
     const b = s.enemies.find((e) => e.abyss);
     if (!b) return;
     (r.phases ??= []).at(-1) === b.abyss.phase || r.phases.push(b.abyss.phase);
+    // 影子和塵都只出現一下子：一出現就定格，機器慢的時候才不會錯過
+    const hold = (name, now) => { if (now && !r[name]) { r[name] = true; window.__game.pause(); } };
+    hold('dropping', s.hero.x === 2300 && s.drops.length);
+    hold('dusty', s.dust.some((d) => d.width === 900 && d.t >= 8));
     r.most = Math.max(r.most ?? 0, s.enemies.length - 1);
     if (s.drops.length) r.drop = s.drops[0].y;
     for (const e of s.enemies) if (!e.abyss && e.y === 1580) r.onLedge = true;
     if (b.abyss.phase === 'drum') r.high = b.y;
+    (r.silk ??= {})[b.abyss.phase] = s.bossSilk;
+    for (const d of s.dust) (r.dust ??= {})[d.width] ??= b.abyss.phase;
     if (b.abyss.phase === 'plunge' || b.abyss.phase === 'landed') r.hp = Math.min(r.hp ?? 9999, s.hero.hp);
   `);
   await page.keyboard.press('3');
@@ -184,20 +242,25 @@ test('深淵巨蛛的天花板落蛛：蹲下、跳到畫面外打不到，影�
   await untilRec(page, 'r.drop && r.onLedge');
   expect((await rec(page)).drop).toBe(1580);
   await game(page, 'placeHero(2300, 1980)');
-  await phase(page, 'drum');
+  await untilRec(page, 'r.dropping');
   await shoot(page, { path: shotPath('abyss-drops') });
+  await resumeGame(page);
   await phase(page, 'aim');
   // 站到影子上等牠落下
   await page.keyboard.press('3');
   await game(page, 'placeHero(1440, 1980)');
   await game(page, 'setHp(1000)');
   await shoot(page, { path: shotPath('abyss-aim') });
-  await untilRec(page, 'r.phases.includes("landed")');
+  await untilRec(page, 'r.dusty');
   await shoot(page, { path: shotPath('abyss-landed') });
+  await resumeGame(page);
   await untilRec(page, 'r.phases.at(-1) === "stand"');
   const r = await rec(page);
   expect(r.phases.join()).toMatch(/center,crouch,leap,drum,aim,plunge,landed,stand/);
   expect(r.most).toBe(4);
+  // 只有落下之前才有蛛絲，落地就清掉
+  expect(r.silk).toMatchObject({ crouch: 0, drum: 0, aim: 7, plunge: 0, landed: 0, stand: 0 });
+  expect(r.dust[900]).toBe('landed');
   expect(r.high).toBe(FLOOR - 1220);
   expect(r.hp).toBeLessThanOrEqual(750);
 });
@@ -206,12 +269,16 @@ test('打倒深淵巨蛛：場上的蜘蛛一起倒下，鏡頭拉近牠；演�
   await fight(page, { boss: 1500, hero: 1200 });
   for (const x of [900, 2000]) await game(page, `spawn('mine_spider', ${x}, false, 1980)`);
   await until(page, 's.enemies.length === 3');
-  await watch(page, 'if (s.ko) { r.t = s.ko.t; if (s.ko.t > 60 && s.ko.t < 120) { r.view = s.camera.view; r.boss = s.enemies.find((e) => e.abyss)?.x; } if (s.ko.t > 120) r.left = s.enemies.filter((e) => !e.abyss && e.hp > 0).length; }');
+  await watch(page, 'if (s.ko && s.spiderSound === "playing" && !r.pressed) { r.pressed = true; for (const type of ["keydown", "keyup"]) window.dispatchEvent(new KeyboardEvent(type, { key: "Enter", code: "Enter", keyCode: 13 })); } if (s.ko) { r.sounds ??= [s.sounds.ko_creature?.length, s.sounds.spider_ko?.length]; r.t = s.ko.t; if (s.ko.t > 60 && s.ko.t < 120) { r.view = s.camera.view; r.boss = s.enemies.find((e) => e.abyss)?.x; } if (s.ko.t > 120) r.left = s.enemies.filter((e) => !e.abyss && e.hp > 0).length; }');
   await game(page, 'setBossHp(0)');
+  // 演出中暫停，叫聲跟著停。牠只叫 2 秒，所以一開始就在網頁裡按
+  await until(page, "s.paused && s.spiderSound === 'paused'");
+  await pressOnce(page, 'Escape', '!s.paused');
   await untilRec(page, 'r.view');
   await shoot(page, { path: shotPath('abyss-ko') });
   await until(page, "s.ko === null && s.doorOpen && s.enemies.length === 0 && s.music.silken_fumes?.state === 'playing'");
   const r = await rec(page);
+  expect(r.sounds).toEqual([1, 1]);
   expect(r.left).toBe(0);
   expect(r.view.bottom).toBeLessThanOrEqual(2160.5);
   expect(r.view.left).toBeLessThan(r.boss - 300);

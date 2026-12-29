@@ -96,6 +96,7 @@ test('三連泰山壓頂：影子固定的位置就是落點；在畫面外沒�
       if (s.beams.length) { r.beam = true; r.beamHits = (r.beamHits ?? 0) + s.beams[0].hits.length; }
     }
     if (e.frame.endsWith('slam_03') && r.lands.length < n) r.lands.push(e.x);
+    if (s.dust.length && s.dust.at(-1).t <= 1 && !(s.tick - r.dustT <= 1)) { (r.dust ??= []).push([s.dust.at(-1).x, s.dust.at(-1).width]); r.dustT = s.tick; }
     if (e.frame.endsWith('dizzy_00')) { r.done = true; r.sounds = s.sounds; r.bottom = e.bodyBottom; }
   `);
   await page.keyboard.press('1');
@@ -114,6 +115,7 @@ test('三連泰山壓頂：影子固定的位置就是落點；在畫面外沒�
   expect(r.bottom).toBeCloseTo((await state(page)).groundY, 0);
   expect(r.sounds.slime_king_jump).toHaveLength(3);
   expect(r.sounds.large_monster_impact).toHaveLength(3);
+  expect(r.dust).toEqual(r.lands.map((x: number) => [x, 620]));
 });
 
 test('半空中被打破霸體：掉回地面硬直，不再跳', async ({ page }) => {
@@ -143,7 +145,7 @@ test('史萊姆王的樣子：飛撲的四個階段、三連泰山壓頂的深�
   await shootWhen(page, 'c.shadow?.locked && c.y < 0', 'king-slam-lock');
   await game(page, 'placeHero(1200)');
   await shootWhen(page, "c.frame.endsWith('slam_02') && c.y > 500", 'king-slam-fall');
-  await shootWhen(page, "c.frame.endsWith('slam_03')", 'king-slam-land');
+  await shootWhen(page, "c.frame.endsWith('slam_03') && s.dust[0]?.t >= 8", 'king-slam-land');
   // 倒下只播一次：先開始取樣再按，一幀只跑一個 tick
   await game(page, 'oneTickPerFrame(true)');
   const death = shootWhen(page, "c.frame.endsWith('death_01')", 'king-death');

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { creditLine, creditLines, OWN, parseCsv } from '../src/data/credits.ts';
 import { STAGES } from '../src/data/maps.ts';
-import { FOREST, KO_SFX, MUSIC, PAUSE_SFX, SFX_EVENTS } from '../src/data/tuning.ts';
+import { FOREST, KO_SFX, MUSIC, PAUSE_SFX, SFX_EVENTS, SPIDER_SFX } from '../src/data/tuning.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const ASSETS = path.join(ROOT, 'assets');
@@ -58,6 +58,10 @@ describe('怪物的音效與音樂', () => {
 
   test('打倒頭目的四種音效在 assets/sfx/ 都有檔案', () => {
     for (const key of KO_SFX) expect(existsSync(path.join(ASSETS, 'sfx', `${key}.wav`)), key).toBe(true);
+  });
+
+  test('深淵巨蛛自己的音效在 assets/sfx/ 都有檔案', () => {
+    for (const key of SPIDER_SFX) expect(existsSync(path.join(ASSETS, 'sfx', `${key}.mp3`)), key).toBe(true);
   });
 
   test('暫停畫面的四個音效都有檔案，內容互不相同', () => {

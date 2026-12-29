@@ -2,13 +2,13 @@
 import type { Span } from '../combat/dash';
 import { toWorld, type Box, type Rect } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
-import { ENEMIES, ENEMY, TICK_HZ, ticks } from '../data/tuning';
+import { ENEMIES, ENEMY, TICK_HZ, ticks, type FoeSfx } from '../data/tuning';
 import { FRONT, pullFoot, standing, strideFeet, turned, walkFeet, type Foot, type Point } from './abyssLegs';
 import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyLogic';
 import { slideSpeed } from './forestLogic';
 
 const ABYSS = ENEMIES.abyss_spider;
-const { enter: ENTER, bite: BITE, stomp: STOMP, rain: RAIN } = ABYSS;
+const { enter: ENTER, roar: ROAR, bite: BITE, stomp: STOMP, rain: RAIN } = ABYSS;
 const { hurtbox: BODY, head: HEAD, foot: FOOT, plunge: PLUNGE } = hitboxes.enemies.abyss_spider;
 type Area = Omit<Rect, 'type'>;
 
@@ -20,10 +20,10 @@ export interface AbyssPose {
 }
 
 /**
- * enter＝進場；stand＝可以自由行動；back、lunge、low＝斜咬的後拉、咬下、頭停在低處；raise、slam、planted＝重踏的抬起、踩下、前腳停在地上；
+ * enter＝進場；roar＝走到定位後的咆哮；stand＝可以自由行動；back、lunge、low＝斜咬的後拉、咬下、頭停在低處；raise、slam、planted＝重踏的抬起、踩下、前腳停在地上；
  * center、crouch、leap、drum、aim、plunge、landed＝天花板落蛛的走到中央、蹲下蓄力、往上跳、敲天花板、影子固定、落下、落地；down＝趴倒；rise＝站起來
  */
-export type AbyssPhase = 'enter' | 'stand' | 'turn' | 'back' | 'lunge' | 'low' | 'raise' | 'slam' | 'planted' | 'center' | 'crouch' | 'leap' | 'drum' | 'aim' | 'plunge' | 'landed' | 'down' | 'rise';
+export type AbyssPhase = 'enter' | 'roar' | 'stand' | 'turn' | 'back' | 'lunge' | 'low' | 'raise' | 'slam' | 'planted' | 'center' | 'crouch' | 'leap' | 'drum' | 'aim' | 'plunge' | 'landed' | 'down' | 'rise';
 
 export interface Abyss {
   phase: AbyssPhase;
@@ -71,6 +71,11 @@ const STRETCHED = shifted(0, -40, 0);
 /** 起跳後身體離地這麼高，腳才離地：先看到腿整個蹬直 */
 const PUSH_OFF = 230;
 const DOWN = shifted(0, 325, 0);
+/** 咆哮：蓄力時往後仰、吼的時候頭衝到最前面 */
+const REARED = shifted(-50, -35, -11);
+const ROARING = shifted(135, 85, 13);
+/** 吼的時候近的前兩隻腳往後撐、遠的前腳往前撐，臉才不會被腳擋住 */
+const BRACE = [-330, -130, 0, 0, 60, 0, 0, 0];
 
 export const newAbyss = (x: number, y: number): Abyss => ({
   phase: 'stand', t: 0, pose: REST, from: REST, target: { x: 0, y: 0 },
@@ -101,6 +106,7 @@ function reaching(target: Point): AbyssPose {
 
 /** 每一段多長（毫秒）；沒列的是看狀況結束的 */
 const LENGTH: Partial<Record<AbyssPhase, number>> = {
+  roar: ROAR.windupMs + ROAR.pressMs + ROAR.holdMs + ROAR.riseMs,
   turn: ABYSS.turnMs,
   back: BITE.windupMs, lunge: BITE.lungeMs, low: BITE.holdMs,
   raise: STOMP.windupMs, slam: STOMP.downMs, planted: STOMP.holdMs,
@@ -122,12 +128,40 @@ export function walkIn(e: EnemyLogic, x: number): void {
   e.state = EnemyState.Walk;
 }
 
+/** 正在進場：走進來，或走到定位後的咆哮。還不能開戰 */
+export const entering = ({ abyss }: EnemyLogic): boolean => abyss?.phase === 'enter' || abyss?.phase === 'roar';
+
 /** 進場走到第幾步（從 0 開始）、這一步跨到幾成、踩下去之後幾個 tick */
 function strideOf({ t }: Abyss) {
   const [every, move] = [ticks(ENTER.stepMs), ticks(ENTER.moveMs)];
   const step = Math.floor((t - 1) / every);
   const into = t - step * every;
   return { step, u: Math.min(1, into / move), landed: into - move };
+}
+
+/** 咆哮的時間表：開始壓低頭、壓到底、吼完、站好，各在第幾個 tick */
+const [PRESS, HOLD, RISE, END] = [0, ROAR.pressMs, ROAR.pressMs + ROAR.holdMs, ROAR.pressMs + ROAR.holdMs + ROAR.riseMs].map((ms) => ticks(ROAR.windupMs + ms));
+
+/** 正在咆哮：張口之後第幾個 tick（還沒張口是負的）、吼聲多強（1 → 0.25，沒在吼是 0）、大顎有沒有張開；沒在咆哮是 null */
+export function roarOf({ phase, t }: Abyss): { t: number; level: number; open: boolean } | null {
+  if (phase !== 'roar') return null;
+  const level = t < PRESS || t >= RISE ? 0 : t < HOLD ? 1 : 1 - (0.75 * (t - HOLD)) / (RISE - HOLD);
+  return { t: t - PRESS, level, open: t >= PRESS && t < RISE + 6 };
+}
+
+/** 咆哮時嘴的位置（世界座標）：兩根獠牙中間 */
+export function roarMouth(e: EnemyLogic): Point {
+  const { x, y } = headOf(ROARING);
+  return { x: e.x + e.facing * (x + 40), y: e.y + y + 45 };
+}
+
+/** 咆哮第 t 個 tick 的姿勢 */
+function roarPose({ t, from }: Abyss): AbyssPose {
+  if (t < PRESS) return blend(from, REARED, 1 - (1 - t / PRESS) ** 2);
+  if (t < HOLD) return blend(REARED, ROARING, ((t - PRESS) / (HOLD - PRESS)) ** 2);
+  if (t < RISE) return shifted(ROARING.x + (t % 4 < 2 ? 4 : -4), ROARING.y + 5 * Math.sin(t / 3), ROARING.tilt);
+  const u = (t - RISE) / (END - RISE);
+  return blend(ROARING, REST, u * u * (3 - 2 * u));
 }
 
 /** 一招做完：回到站著，隔一下才出下一招 */
@@ -141,14 +175,14 @@ function finish(e: EnemyLogic): EnemyOutput {
 function stand(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyOutput {
   const a = e.abyss!;
   const ahead = e.facing * dx;
-  const attack = (i: number, phase: AbyssPhase, everyMs: number) => {
+  const attack = (i: number, phase: AbyssPhase, everyMs: number, sfx?: FoeSfx): EnemyOutput => {
     e.cool[i] = ticks(everyMs);
     enter(e, phase);
-    return { vx: 0 };
+    return { vx: 0, sfx };
   };
   if (mayAttack) {
     if (e.hp <= ABYSS.hp / 2 && a.alone && e.cool[2] === 0) return attack(2, 'center', RAIN.everyMs);
-    if (ahead >= STOMP.minRange && ahead <= STOMP.range && e.cool[1] === 0) return attack(1, 'raise', STOMP.everyMs);
+    if (ahead >= STOMP.minRange && ahead <= STOMP.range && e.cool[1] === 0) return attack(1, 'raise', STOMP.everyMs, STOMP.warnSfx);
     if (ahead >= BITE.minRange && ahead <= BITE.range && e.cool[0] === 0) return attack(0, 'back', BITE.everyMs);
   }
   const walk = (vx: number): EnemyOutput => {
@@ -185,7 +219,12 @@ export function tickAbyss(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyO
     const whole = a.target.x - a.start;
     a.t++;
     const { step, u, landed } = strideOf(a);
-    if (whole === 0 || step === ENTER.steps) return finish(e);
+    // 沒有路要走就是跳過了進場：連咆哮一起跳過
+    if (whole === 0) return finish(e);
+    if (step === ENTER.steps) {
+      enter(e, 'roar');
+      return { vx: 0 };
+    }
     // 跨步時身體跟著往前、稍微抬高；踩下去往下一沉
     a.pose = shifted(0, landed < 0 ? -18 * Math.sin(Math.PI * u) : 34 * Math.max(0, 1 - landed / 18), 0);
     const x = a.start + (whole * (step + u * u * (3 - 2 * u))) / ENTER.steps;
@@ -201,6 +240,10 @@ export function tickAbyss(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyO
   const u = a.phase === 'center' ? 0 : progress(a);
   const done = u >= 1;
   switch (a.phase) {
+    case 'roar':
+      if (done) return finish(e);
+      a.pose = roarPose(a);
+      return { vx: 0, ...(a.t === ticks(ROAR.soundMs) ? { sfx: ROAR.sfx } : {}) };
     case 'turn':
       if (a.t === Math.round(ticks(ABYSS.turnMs) / 2)) {
         e.facing = e.facing > 0 ? -1 : 1;
@@ -233,7 +276,7 @@ export function tickAbyss(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyO
       a.pose = blend(a.from, STOMPED, u * u);
       if (!done) return { vx: 0 };
       enter(e, 'planted');
-      return { vx: 0, wall: true, sfx: STOMP.sfx };
+      return { vx: 0, wall: true, sfx: STOMP.sfx, dust: { x: e.x + e.facing * STOMP.dust.x, y: a.ground, width: STOMP.dust.width } };
     case 'planted':
       return done ? finish(e) : { vx: 0 };
     case 'center': {
@@ -241,7 +284,7 @@ export function tickAbyss(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyO
       const rest = (a.room.left + a.room.right) / 2 - e.x;
       if (Math.abs(rest) >= 0.5) return { vx: slideSpeed(rest, RAIN.walkSpeed) };
       enter(e, 'crouch');
-      return { vx: 0 };
+      return { vx: 0, sfx: RAIN.warnSfx };
     }
     case 'crouch':
       // 前六成的時間沉下去，之後壓在最低處發抖
@@ -272,7 +315,7 @@ export function tickAbyss(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyO
     case 'plunge':
       if (!done) return { vx: 0, y: a.ground - RAIN.lift * (1 - u * u) };
       enter(e, 'landed');
-      return { vx: 0, y: a.ground, wall: true, sfx: STOMP.sfx };
+      return { vx: 0, y: a.ground, wall: true, sfx: STOMP.sfx, dust: { x: e.x, y: a.ground, width: RAIN.dustWidth } };
     case 'landed':
       a.pose = blend(a.pose, CROUCH, 0.4);
       return done ? finish(e) : { vx: 0 };
@@ -311,6 +354,9 @@ export function settleAbyss(e: EnemyLogic): void {
     const { step, u } = strideOf(a);
     const stride = (a.target.x - a.start) / ENTER.steps;
     strideFeet(a.feet, step % 2, standing(a.start + stride * (step + (step === ENTER.steps - 1 ? 1 : 1.5)), a.ground, e.facing), u);
+  } else if (a.phase === 'roar') {
+    const planted = standing(e.x, a.ground, e.facing);
+    walkFeet(a.feet, a.t < RISE ? planted.map(({ x, y }, i) => ({ x: x + e.facing * BRACE[i], y })) : planted);
   } else {
     walkFeet(a.feet, goal);
     if (a.phase === 'raise') for (const i of FRONT) pullFoot(a.feet[i], { x: e.x + e.facing * (i ? 620 : 560), y: a.ground - 600 }, 0.12);
@@ -321,6 +367,9 @@ export function settleAbyss(e: EnemyLogic): void {
 const at = (r: Area, x: number, y: number): Area => ({ x: r.x + x, y: r.y + y, w: r.w, h: r.h });
 const headArea = (pose: AbyssPose): Area => at(HEAD, headOf(pose).x, headOf(pose).y);
 const trunk = (pose: AbyssPose): Area[] => [at(BODY, pose.x, pose.y), headArea(pose)];
+
+/** 在天花板上等著落下：離落下還有多近（0～1）；沒有要落下是 null */
+export const aiming = (a: Abyss): number | null => (a.phase === 'aim' ? progress(a) : null);
 
 /** 打得到的範圍（相對腳底中心）：身體與頭，重踏之後還有停在地上的前腳。在畫面外的天花板上打不到 */
 export function abyssHurt({ abyss }: EnemyLogic): Area[] {

@@ -9,7 +9,7 @@ import type { Talk } from '../data/dialogue';
 import type { Manifest } from '../data/manifest';
 import { litCaps } from '../data/demo';
 import { FOOD_KEY, type Food } from '../data/food';
-import { GROUND_Y, HERO, KO, KO_SFX, MUSIC, TICK_HZ, X_SPACING, ticks, type EnemyKind } from '../data/tuning';
+import { GROUND_Y, HERO, KO, KO_SFX, MUSIC, SPIDER_SFX, TICK_HZ, X_SPACING, ticks, type EnemyKind } from '../data/tuning';
 import type { Enemy } from '../entities/Enemy';
 import { abyssHarm } from '../entities/abyssLogic';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
@@ -97,11 +97,15 @@ export interface GameState {
   };
   /** id＝這張地圖裡的編號，對得上長條劍氣的 hits；mimic＝異空擬體、owner＝生出它的異空柱的編號；outlined＝霸體的外框有沒有顯示、flash＝整隻正在閃什麼顏色、dazed＝頭上有星星在轉；
    * shadow＝泰山壓頂的影子（locked＝已經固定），沒有是 null；
-   * abyss＝深淵巨蛛正在做什麼、八隻腳踩在哪；
+   * abyss＝深淵巨蛛正在做什麼、做到第幾個 tick、八隻腳踩在哪；
    * frame＝顯示中的格名、lift＝小跳讓圖離地多高、bodyBottom＝身體判定框的下緣 */
-  enemies: { id: number; kind: string; mimic: boolean; webbed: boolean; owner: number | null; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null; angle: number; dazed: boolean; shadow: { x: number; locked: boolean } | null; abyss: { phase: string; feet: { x: number; y: number }[] } | null }[];
+  enemies: { id: number; kind: string; mimic: boolean; webbed: boolean; owner: number | null; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null; angle: number; dazed: boolean; shadow: { x: number; locked: boolean } | null; abyss: { phase: string; t: number; feet: { x: number; y: number }[] } | null }[];
+  /** 深淵巨蛛落下之前的蛛絲看得到幾條 */
+  bossSilk: number;
   /** 正要掉下來的蜘蛛：影子在哪 */
   drops: { x: number; y: number }[];
+  /** 重擊落地的揚塵；behindHero＝畫在主角後面 */
+  dust: { x: number; width: number; t: number; behindHero: boolean }[];
   /** 地圖上還沒被吃掉的道具 */
   items: { kind: string; x: number; y: number }[];
   /** 居民：看著左邊還是右邊、頭上有沒有「SPACE」 */
@@ -114,6 +118,10 @@ export interface GameState {
   tour: number | null;
   /** 頭目正在進場 */
   entrance: boolean;
+  /** 深淵巨蛛自己的音效有沒有在播 */
+  spiderSound: 'playing' | 'paused' | null;
+  /** 咆哮的霧圈看得到幾圈 */
+  rings: number;
   /** 跳躍挑戰的示範演到第幾個 tick、這一段哪幾個鍵帽亮著；沒在示範是 null */
   demo: { t: number; lit: boolean[] } | null;
   /** 換圖的淡出、淡入還在進行 */
@@ -534,16 +542,20 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
           outlined: e.outlined,
           dazed: e.dazed,
           shadow: shadowOf(e.logic),
-          abyss: e.logic.abyss && { phase: e.logic.abyss.phase, feet: e.logic.abyss.feet.map(({ x, y }) => ({ x, y })) },
+          abyss: e.logic.abyss && { phase: e.logic.abyss.phase, t: e.logic.abyss.t, feet: e.logic.abyss.feet.map(({ x, y }) => ({ x, y })) },
           flash: e.flashColor,
           angle: e.angle,
         })),
+        bossSilk: scene.children.list.flatMap((o) => (o instanceof Phaser.GameObjects.Container && o.visible && !scene.drops.some((d) => d.view === o) ? o.list : [])).filter((o) => o instanceof Phaser.GameObjects.Image && o.texture.key === 'floating_silk').length,
         drops: scene.drops.map(({ x, y }) => ({ x, y })),
+        dust: scene.dust.map(({ x, width, t, view }) => ({ x, width, t, behindHero: scene.children.getIndex(view) < scene.children.getIndex(scene.hero) })),
         npcs: scene.npcs.map((n) => ({ name: n.who.name, x: n.x, facing: n.flipX ? -1 : 1, hint: n.hint.visible })),
         exitHints: scene.exitHints.map((o) => o.visible),
         goalHint: !!scene.goalHint?.visible,
         tour: scene.tour && scene.tour.t,
         entrance: !!scene.entrance,
+        spiderSound: windState(SPIDER_SFX.flatMap((key) => scene.sound.getAll(key))),
+        rings: scene.children.list.filter((o) => o instanceof Phaser.GameObjects.Image && o.visible && o.texture.key.startsWith('mist_')).length,
         demo: scene.demo && { t: scene.demo.t, lit: litCaps(scene.demo.t - 1) },
         fading: scene.cameras.main.fadeEffect.isRunning,
         food: scene.registry.get(FOOD_KEY) ?? [],

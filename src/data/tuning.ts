@@ -210,7 +210,9 @@ export type Music = keyof typeof MUSIC_GAIN;
 export const MUSIC = Object.keys(MUSIC_GAIN) as Music[];
 
 /** 森林怪物出招的音效（assets/sfx/ 的檔名） */
-export type FoeSfx = 'slime_jump' | 'slime_spit' | 'monster_dash' | 'large_monster_dash' | 'large_monster_impact' | 'giant_slime_body_slam' | 'rabbit_chief_paw' | 'void_pillar_break' | 'void_emerge' | 'slime_king_jump';
+export type FoeSfx = 'slime_jump' | 'slime_spit' | 'monster_dash' | 'large_monster_dash' | 'large_monster_impact' | 'giant_slime_body_slam' | 'rabbit_chief_paw' | 'void_pillar_break' | 'void_emerge' | 'slime_king_jump' | (typeof SPIDER_SFX)[number];
+/** 深淵巨蛛自己的音效（assets/sfx/ 的檔名）：登場的咆哮、被打倒、重擊出手前的警告 */
+export const SPIDER_SFX = ['spider_intro', 'spider_ko', 'spider_warn'] as const;
 /** 原檔比其他音效大聲很多的，播放時調小（0～1）；沒列的照原音量 */
 export const SFX_GAIN: Partial<Record<string, number>> = { slime_king_jump: 0.35 };
 
@@ -305,9 +307,9 @@ export type ForestAttack = { minRange?: number; range: number; everyMs: number; 
   | { type: 'burst'; speed: number; bubbleMs: number; riseMs: number; pawSfx: FoeSfx; riseSfx: FoeSfx }
   /**
    * 連續泰山壓頂：預備是深蹲；trackMs 有幾項就跳幾次。每一跳：riseMs 內跳到離地 top（畫面外）→ 影子用最快 speed（px/s）跟著主角 trackMs
-   * → 影子固定 lockMs → fallMs 內落下（damage、landSfx）→ 停頓 landMs，最後一跳是暈住 recoverMs。在畫面外打不到，只有落下時傷人；每次起跳播 sfx
+   * → 影子固定 lockMs → fallMs 內落下（damage、landSfx）→ 停頓 landMs，最後一跳是暈住 recoverMs。在畫面外打不到，只有落下時傷人；每次起跳播 sfx、落地揚起 dustWidth 寬的塵
    */
-  | { type: 'slam'; riseMs: number; top: number; trackMs: number[]; speed: number; lockMs: number; fallMs: number; landMs: number; landSfx: FoeSfx }
+  | { type: 'slam'; riseMs: number; top: number; trackMs: number[]; speed: number; lockMs: number; fallMs: number; landMs: number; landSfx: FoeSfx; dustWidth: number }
   /** 吐球：拋物線飛 flyMs，落在主角的位置、至少 minPx 遠，最高點在出手點上方 peak；出手點在腳底前方 muzzleX、上方 muzzleY。damage 是球的傷害 */
   | { type: 'spit'; flyMs: number; peak: number; minPx: number; muzzleX: number; muzzleY: number }
 );
@@ -396,7 +398,7 @@ export const FOREST: Record<ForestKind, ForestFoe> = {
     gapMs: 1500,
     wakeMs: 1000,
     attacks: [
-      { type: 'slam', range: 2000, firstMs: 20_000, everyMs: 20_000, windupMs: 600, recoverMs: 1800, damage: 300, sfx: 'slime_king_jump', riseMs: 400, top: 1100, trackMs: [1000, 600, 600], speed: 900, lockMs: 900, fallMs: 300, landMs: 400, landSfx: 'large_monster_impact' },
+      { type: 'slam', range: 2000, firstMs: 20_000, everyMs: 20_000, windupMs: 600, recoverMs: 1800, damage: 300, sfx: 'slime_king_jump', riseMs: 400, top: 1100, trackMs: [1000, 600, 600], speed: 900, lockMs: 900, fallMs: 300, landMs: 400, landSfx: 'large_monster_impact', dustWidth: 620 },
       { type: 'leap', range: 700, everyMs: 3000, windupMs: 900, recoverMs: 1000, damage: 150, sfx: 'slime_king_jump', px: 640, height: 480, gravity: 1.5, aim: true, landSfx: 'giant_slime_body_slam', dazed: true },
     ],
   },
@@ -432,16 +434,19 @@ export const ENEMIES = {
    * 深淵巨蛛：站著時腳打不到也不傷人。speed＝走路與後退、margin＝身體中心離兩端的牆至少多遠、gapMs＝兩招之間至少隔多久、riseMs＝破甲結束站起來多久。
    * bite＝斜咬：後拉 windupMs，到第 lockMs 鎖定位置，lungeMs 咬下，頭停 holdMs；stomp＝重踏：抬起 windupMs、downMs 踩下，踩到 area（相對腳底中心）裡的才受傷，前腳停 holdMs；
    * rain＝天花板落蛛：HP 剩一半以下才用，走到中央、蹲下 crouchMs、leapMs 跳到離地 lift；敲 beats 下、每下隔 beatMs，每下在主角的 x 出現影子，warnMs 後礦坑蜘蛛從離地 dropFrom 以 dropSpeed 掉下來；
-   * 影子固定 aimMs 後 fallMs 落下，停 landMs
+   * 影子固定 aimMs 後 fallMs 落下，停 landMs、揚起 dustWidth 寬的塵
    */
   abyss_spider: {
     boss: '深淵巨蛛', nature: 'creature' as BossNature, hp: 2800, armorHits: 28, breakMs: 5000, breakStaggerMs: 5000,
     speed: 220, turnMs: 500, margin: 480, gapMs: 500, riseMs: 800, deathMs: 700,
     // 進場：從畫面外跨 steps 大步走到主角前方 to px；一步 stepMs，其中 moveMs 在跨，剩下的停著
     enter: { to: 650, steps: 5, stepMs: 1150, moveMs: 800, sfx: 'large_monster_impact' as FoeSfx },
+    // 走到定位後的咆哮：往後仰 windupMs、頭往前壓低 pressMs、停在低處吼 holdMs、站回去 riseMs；第 soundMs 播 sfx，最大聲的地方才對得上張口。
+    // ring＝嘴邊擴散的霧圈：每 every 個 tick 一圈，life 個 tick 內從半徑 from 往外 reach px 散完，最濃 alpha
+    roar: { windupMs: 300, pressMs: 150, holdMs: 1450, riseMs: 500, soundMs: 100, sfx: 'spider_intro' as FoeSfx, ring: { every: 8, life: 32, from: 60, reach: 1150, alpha: 0.3, color: 0xf1edff } },
     bite: { minRange: 250, range: 650, everyMs: 2500, windupMs: 600, lockMs: 400, lungeMs: 200, holdMs: 600, damage: 120, sfx: 'large_monster_dash' as FoeSfx },
-    stomp: { minRange: 30, range: 500, everyMs: 6000, windupMs: 900, downMs: 200, holdMs: 800, damage: 250, area: { x: 10, y: -200, w: 440, h: 200 }, sfx: 'large_monster_impact' as FoeSfx },
-    rain: { everyMs: 20_000, walkSpeed: 420, crouchMs: 700, leapMs: 500, lift: 1220, leapSfx: 'large_monster_dash' as FoeSfx, beats: 4, beatMs: 700, beatSfx: 'giant_slime_body_slam' as FoeSfx, warnMs: 600, dropFrom: 1000, dropSpeed: 1500, spiderDamage: 60, aimMs: 900, fallMs: 300, landMs: 1000, damage: 250 },
+    stomp: { warnSfx: 'spider_warn' as FoeSfx, minRange: 30, range: 500, everyMs: 6000, windupMs: 900, downMs: 200, holdMs: 800, damage: 250, area: { x: 10, y: -200, w: 440, h: 200 }, sfx: 'large_monster_impact' as FoeSfx, dust: { x: 405, width: 300 } },
+    rain: { warnSfx: 'spider_warn' as FoeSfx, everyMs: 20_000, walkSpeed: 420, crouchMs: 700, leapMs: 500, lift: 1220, leapSfx: 'large_monster_dash' as FoeSfx, beats: 4, beatMs: 700, beatSfx: 'giant_slime_body_slam' as FoeSfx, warnMs: 600, dropFrom: 1000, dropSpeed: 1500, spiderDamage: 60, aimMs: 900, fallMs: 300, landMs: 1000, damage: 250, dustWidth: 900 },
   },
   /** 練習用的木樁：打不壞，HP 每次被打都補滿；只會晃 */
   dummy: { hp: 9999, armorHits: 0, breakMs: 0, breakStaggerMs: 0, swayMs: 500, swayDeg: 7 },

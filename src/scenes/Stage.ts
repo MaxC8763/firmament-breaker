@@ -20,9 +20,9 @@ import { DEMO, DEMO_ROWS, demoFrame, litCaps, rowAt, TOUR_END, tourAt } from '..
 import { FOOD_KEY, take, type Food } from '../data/food';
 import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, MINE_DOOR, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, startOf, widthOf, type Entry, type MapData, type Platform, type StageData, type StageId } from '../data/maps';
 import { talkOf } from '../data/npcs';
-import { CAMERA, CAVE_FOLLOW_Y, DASH, bossOf, ENEMIES, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, VENT, WALL_SHAKE, WAVE, ticks, type EnemyKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
+import { CAMERA, CAVE_FOLLOW_Y, DASH, bossOf, ENEMIES, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SPIDER_SFX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, VENT, WALL_SHAKE, WAVE, ticks, type EnemyKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
-import { abyssProne, abyssSpan, walkIn, watchArena } from '../entities/abyssLogic';
+import { abyssProne, abyssSpan, aiming, entering, roarMouth, roarOf, walkIn, watchArena } from '../entities/abyssLogic';
 import { Enemy } from '../entities/Enemy';
 import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/enemyLogic';
 import { airborne, isForest, openingCool, spitBall } from '../entities/forestLogic';
@@ -35,8 +35,9 @@ import { direction, noButtons, snapFrame, TICK_MS, type Button, type InputFrame 
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
-import { drawCave, drawRails, drawVents, dropShadow, showDrop } from './caveView';
+import { drawBossSilk, drawCave, drawRails, drawVents, dropShadow, showDrop } from './caveView';
 import { keyHint, lightCaps } from './keyHint';
+import { drawDust, drawRings, DUST_TICKS } from './puffs';
 import { FADE_MS, fadeOut } from './Title';
 
 const HITBOXES = hitboxes as unknown as HitboxData;
@@ -45,8 +46,8 @@ const { beam } = SUPER_A;
 /** 彈丸；kind＝誰射的，決定圖與判定框 */
 type Bullet = { p: Projectile; kind: 'gunner' | 'poison_slime' | 'mine_spider'; sprite: Phaser.GameObjects.Sprite };
 
-/** 跟著關卡停住、換場時清掉的音效：暴風圈的循環風聲、長條劍氣的風聲、打倒頭目的音效（其他音效都很短，照常播完） */
-const STAGE_SOUNDS = ['storm', ...SFX_EVENTS.a_beam_wind.keys, ...KO_SFX];
+/** 跟著關卡停住、換場時清掉的音效：暴風圈的循環風聲、長條劍氣的風聲、打倒頭目的音效、深淵巨蛛自己的音效（其他音效都很短，照常播完） */
+const STAGE_SOUNDS = ['storm', ...SFX_EVENTS.a_beam_wind.keys, ...KO_SFX, ...SPIDER_SFX];
 /** 集中線的物件名稱：開發模式用來找它 */
 export const KO_LINES = 'ko_lines';
 /** 融化的動畫：哪一組圖、第一格畫成多高 */
@@ -262,6 +263,8 @@ export class Stage extends Phaser.Scene {
   beams: Beam[];
   /** 正要掉下來的蜘蛛：落在 (x, y)，影子出現了幾個 tick */
   drops: { x: number; y: number; t: number; view: Phaser.GameObjects.Container }[];
+  /** 重擊落地的揚塵：揚起來幾個 tick 了 */
+  dust: ({ x: number; width: number; t: number } & ReturnType<typeof drawDust>)[];
   sword: FlyingSword | null;
   /** 正在出的招和它的攻擊實例；換招時舊的實例結束。stopped＝這一招已經因為造成傷害停頓過 */
   private slash: { move: Attack; attack: AttackInstance; stopped: boolean } | null;
@@ -323,6 +326,10 @@ export class Stage extends Phaser.Scene {
   caveT: number;
   /** 噴口與毒煙；礦山才有 */
   private showVents: (t: number) => void;
+  /** 深淵巨蛛咆哮的霧圈；沒有牠的地圖不建 */
+  private showRings: ReturnType<typeof drawRings> | null;
+  /** 深淵巨蛛自己落下之前飄下來的蛛絲；一樣只有牠的地圖才有 */
+  private showSilk: ReturnType<typeof drawBossSilk> | null;
   /** 正在送回安全位置：經過幾個 tick、蓋住畫面的黑幕 */
   returning: { t: number; black: Phaser.GameObjects.Rectangle } | null;
   /** 礦山裡，主角腳下的單向平台；踩著岩石或在空中是 null */
@@ -384,6 +391,7 @@ export class Stage extends Phaser.Scene {
     this.hitSounds = [];
     this.beams = [];
     this.drops = [];
+    this.dust = [];
     this.sword = null;
     this.slash = null;
     this.hitstop = 0;
@@ -465,6 +473,8 @@ export class Stage extends Phaser.Scene {
     this.spawnKinds = spawnKinds(map.enemies);
     const boss = map.arena && this.enemies.find((e) => isBoss(e.logic.kind));
     if (boss) this.fight = { boss, state: 'waiting' };
+    this.showRings = boss?.logic.abyss ? drawRings(this) : null;
+    this.showSilk = boss?.logic.abyss ? drawBossSilk(this) : null;
     this.hero = new Hero(this, manifest);
     if (map.cave) this.hero.setPosition(this.safe.x, this.safe.y);
     if (this.entry.boss) this.hero.setX(map.arena!.start - 100);
@@ -819,6 +829,11 @@ export class Stage extends Phaser.Scene {
     }
     this.rails.forEach(({ ledge }, i) => this.railViews[i].setPosition(ledge.x, ledge.top));
     this.showVents(this.caveT);
+    const beast = this.fight?.boss.logic;
+    if (beast?.abyss) {
+      this.showRings!(roarOf(beast.abyss)?.t ?? null, roarMouth(beast));
+      this.showSilk!(aiming(beast.abyss), beast.x, beast.abyss.ground);
+    }
     this.drawHud();
     this.updateCutin();
     const open = this.isDoorOpen();
@@ -859,8 +874,9 @@ export class Stage extends Phaser.Scene {
     const spawns: [Enemy, number][] = [];
     const { cave } = this.map;
     if (cave) for (const e of this.enemies) if (isSpider(e.logic)) lookAround(e.logic, e, { y: this.hero.y, caught: this.hero.logic.web.on }, { solids: this.solids, platforms: this.map.platforms, crystals: this.crystals, safe: cave.safe });
-    for (const e of this.enemies) if (e.logic.abyss) watchArena(e.logic.abyss, { width: this.mapWidth, heroY: this.hero.y, alone: this.alone(e), asleep: this.waitingBoss(e) && e.logic.abyss.phase !== 'enter' });
+    for (const e of this.enemies) if (e.logic.abyss) watchArena(e.logic.abyss, { width: this.mapWidth, heroY: this.hero.y, alone: this.alone(e), asleep: this.waitingBoss(e) && !entering(e.logic) });
     this.tickDrops();
+    this.tickDust();
     const shooters = this.enemies.filter((e) => {
       const reach = e.attackBox();
       // 還沒開戰的頭目站在原地
@@ -869,8 +885,12 @@ export class Stage extends Phaser.Scene {
         : e.step(this.hero.x, this.enemyAttacks && (isPillar(e.logic) ? this.pillarActive(e) : reach === null || overlaps(reach, heroBox)), this.frozen);
       if (out.spawn !== undefined) spawns.push([e, out.spawn]);
       if (out.drop) this.addDrop();
+      if (out.dust) this.dust.push({ ...out.dust, t: 0, ...drawDust(this, out.dust, this.map.theme.ground, this.hero) });
       if (out.sfx) this.sfx(out.sfx);
       if (out.wall) this.cameras.main.shake(WALL_SHAKE.ms, WALL_SHAKE.intensity, true);
+      // 咆哮時一直震，跟著吼聲慢慢減弱
+      const roar = e.logic.abyss && roarOf(e.logic.abyss);
+      if (roar && roar.level > 0) this.cameras.main.shake(WALL_SHAKE.ms / 4, WALL_SHAKE.intensity * roar.level, true);
       return out.shoot && this.enemyAttacks;
     });
     for (const [pillar, n] of spawns) this.spawnMimic(pillar, n);
@@ -1009,6 +1029,16 @@ export class Stage extends Phaser.Scene {
     });
   }
 
+  /** 揚塵只是畫面，沒有判定；必殺技的靜止中一起停住 */
+  private tickDust() {
+    if (this.frozen) return;
+    this.dust = this.dust.filter((d) => {
+      d.show(++d.t);
+      if (d.t >= DUST_TICKS) d.view.destroy();
+      return d.t < DUST_TICKS;
+    });
+  }
+
   private clearDrops() {
     for (const d of this.drops) d.view.destroy();
     this.drops = [];
@@ -1116,6 +1146,7 @@ export class Stage extends Phaser.Scene {
     dropInputs(this.hero.logic);
     playMusic(this, undefined);
     this.playKey(koSfx(bossOf(this.fight!.boss.logic.kind).nature, this.finisher), KO.gain);
+    if (this.fight!.boss.logic.abyss) this.playKey('spider_ko', KO.gain);
     this.showHud(false);
   }
 
@@ -1225,7 +1256,7 @@ export class Stage extends Phaser.Scene {
   }
 
   /**
-   * 深淵巨蛛進場的一個 tick：音樂停下，等主角站定，牠才從畫面外一步一震地走進來。走到定位是 true。
+   * 深淵巨蛛進場的一個 tick：音樂停下，等主角站定，牠才從畫面外一步一震地走進來，走到定位咆哮。吼完是 true。
    * 主角停在 start 附近，牠站的地方還在畫面外
    */
   private enter(boss: Enemy): boolean {
@@ -1237,8 +1268,7 @@ export class Stage extends Phaser.Scene {
       this.pauseHint.setVisible(false);
       return false;
     }
-    const { phase } = boss.logic.abyss!;
-    if (phase === 'enter') return false;
+    if (entering(boss.logic)) return false;
     if (boss.x <= stop + 1) {
       this.endEntrance();
       return true;
@@ -1253,8 +1283,9 @@ export class Stage extends Phaser.Scene {
     this.pauseHint.setVisible(true);
   }
 
-  /** 跳過進場：牠直接站在定位，下一個 tick 開戰 */
+  /** 跳過進場與咆哮：牠直接站在定位，下一個 tick 開戰 */
   private skipEntrance() {
+    for (const key of SPIDER_SFX) this.sound.removeByKey(key);
     const { boss } = this.fight!;
     boss.placeAt(this.hero.x + ENEMIES.abyss_spider.enter.to, boss.y);
     walkIn(boss.logic, boss.x);
@@ -1630,9 +1661,9 @@ export class Stage extends Phaser.Scene {
     this.playKey(nextKey(this.variants, event), volume);
   }
 
-  /** 播 assets/sfx/ 的一個檔，volume 是 0～1（開發模式記下播了哪個檔、在哪個 tick）。打倒頭目的演出中只播擊破的音效 */
+  /** 播 assets/sfx/ 的一個檔，volume 是 0～1（開發模式記下播了哪個檔、在哪個 tick）。打倒頭目的演出中只播擊破的音效與巨蛛的叫聲 */
   private playKey(key: string, volume: number) {
-    if (this.ko && !(KO_SFX as readonly string[]).includes(key)) return;
+    if (this.ko && ![...KO_SFX, 'spider_ko'].includes(key)) return;
     this.sound.play(key, { volume });
     this.events.emit(SOUND_EVENT, key);
   }
