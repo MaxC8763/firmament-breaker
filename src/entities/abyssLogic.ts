@@ -149,6 +149,12 @@ export function roarOf({ phase, t }: Abyss): { t: number; level: number; open: b
   return { t: t - PRESS, level, open: t >= PRESS && t < RISE + 6 };
 }
 
+/** 咆哮時嘴的位置（世界座標）：兩根獠牙中間 */
+export function roarMouth(e: EnemyLogic): Point {
+  const { x, y } = headOf(ROARING);
+  return { x: e.x + e.facing * (x + 40), y: e.y + y + 45 };
+}
+
 /** 咆哮第 t 個 tick 的姿勢 */
 function roarPose({ t, from }: Abyss): AbyssPose {
   if (t < PRESS) return blend(from, REARED, 1 - (1 - t / PRESS) ** 2);

@@ -61,13 +61,13 @@ for (const [name, from] of [['後仰蓄力', 5], ['咆哮到一半', 60], ['站�
         window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', code: 'Escape', keyCode: 27 }));
       }
       if (r.at !== undefined && s.fight.state === 'on') r.on ??= s.tick;
-      if (r.on && s.tick > r.on + 40 && !r.end) r.end = { sound: s.spiderSound, abyss: s.enemies[0].abyss, x: s.enemies[0].x, paused: s.paused, played: s.sounds.spider_intro?.length ?? 0 };
+      if (r.on && s.tick > r.on + 40 && !r.end) r.end = { rings: s.rings, sound: s.spiderSound, abyss: s.enemies[0].abyss, x: s.enemies[0].x, paused: s.paused, played: s.sounds.spider_intro?.length ?? 0 };
     `);
     await game(page, 'placeHero(700, 1980)');
     await untilRec(page, 'r.end');
     const r = await rec(page);
     expect(r.on - r.at).toBeLessThan(30);
-    expect(r.end).toMatchObject({ sound: null, paused: false, abyss: { phase: 'stand' } });
+    expect(r.end).toMatchObject({ rings: 0, sound: null, paused: false, abyss: { phase: 'stand' } });
     expect(r.end.played).toBeLessThanOrEqual(1);
     for (const f of r.end.abyss.feet) expect(Math.abs(f.x - r.end.x)).toBeLessThan(650);
   });
@@ -91,6 +91,7 @@ test('深淵巨蛛進場：走到一個地方就停住，牠從畫面外一步�
       if (b.abyss.phase === 'roar') {
         r.roar ??= s.tick - b.abyss.t;
         r.shook ||= s.shaking;
+        r.rings = Math.max(r.rings ?? 0, s.rings);
       }
       if (b.abyss.phase === 'enter') {
         r.gap ??= b.x - 550 - s.camera.view.right;
@@ -99,7 +100,7 @@ test('深淵巨蛛進場：走到一個地方就停住，牠從畫面外一步�
         r.steps = s.sounds.large_monster_impact?.length;
       }
     }
-    if (on) { r.to ??= s.tick; r.intro ??= s.sounds.spider_intro?.length; }
+    if (on) { r.to ??= s.tick; r.left ??= s.rings; r.intro ??= s.sounds.spider_intro?.length; }
   `);
   await page.keyboard.press('3');
   await page.keyboard.down('ArrowRight');
@@ -116,7 +117,7 @@ test('深淵巨蛛進場：走到一個地方就停住，牠從畫面外一步�
   expect(seen.hud).toBe(false);
   expect(seen.quiet).toBe(true);
   expect([seen.shakes, seen.steps]).toEqual([5, 5]);
-  expect(seen).toMatchObject({ hp: 1000, shook: true, intro: 1 });
+  expect(seen).toMatchObject({ hp: 1000, shook: true, intro: 1, rings: 4, left: 0 });
   // 吼約 2.4 秒；開戰的那一刻是每幀看一次，多留幾個 tick
   expect(Math.abs(seen.to - seen.roar - 144)).toBeLessThan(12);
   expect((seen.to - seen.from) / 60).toBeGreaterThan(4);

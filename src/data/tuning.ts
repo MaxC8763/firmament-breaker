@@ -441,8 +441,9 @@ export const ENEMIES = {
     speed: 220, turnMs: 500, margin: 480, gapMs: 500, riseMs: 800, deathMs: 700,
     // 進場：從畫面外跨 steps 大步走到主角前方 to px；一步 stepMs，其中 moveMs 在跨，剩下的停著
     enter: { to: 650, steps: 5, stepMs: 1150, moveMs: 800, sfx: 'large_monster_impact' as FoeSfx },
-    // 走到定位後的咆哮：往後仰 windupMs、頭往前壓低 pressMs、停在低處吼 holdMs、站回去 riseMs；第 soundMs 播 sfx，最大聲的地方才對得上張口
-    roar: { windupMs: 300, pressMs: 150, holdMs: 1450, riseMs: 500, soundMs: 100, sfx: 'spider_intro' as FoeSfx },
+    // 走到定位後的咆哮：往後仰 windupMs、頭往前壓低 pressMs、停在低處吼 holdMs、站回去 riseMs；第 soundMs 播 sfx，最大聲的地方才對得上張口。
+    // ring＝嘴邊擴散的霧圈：每 every 個 tick 一圈，life 個 tick 內從半徑 from 往外 reach px 散完，最濃 alpha
+    roar: { windupMs: 300, pressMs: 150, holdMs: 1450, riseMs: 500, soundMs: 100, sfx: 'spider_intro' as FoeSfx, ring: { every: 8, life: 32, from: 60, reach: 1150, alpha: 0.3, color: 0xf1edff } },
     bite: { minRange: 250, range: 650, everyMs: 2500, windupMs: 600, lockMs: 400, lungeMs: 200, holdMs: 600, damage: 120, sfx: 'large_monster_dash' as FoeSfx },
     stomp: { minRange: 30, range: 500, everyMs: 6000, windupMs: 900, downMs: 200, holdMs: 800, damage: 250, area: { x: 10, y: -200, w: 440, h: 200 }, sfx: 'large_monster_impact' as FoeSfx },
     rain: { everyMs: 20_000, walkSpeed: 420, crouchMs: 700, leapMs: 500, lift: 1220, leapSfx: 'large_monster_dash' as FoeSfx, beats: 4, beatMs: 700, beatSfx: 'giant_slime_body_slam' as FoeSfx, warnMs: 600, dropFrom: 1000, dropSpeed: 1500, spiderDamage: 60, aimMs: 900, fallMs: 300, landMs: 1000, damage: 250 },
