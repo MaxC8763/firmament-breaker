@@ -290,7 +290,7 @@ export const MOODS = {
     edge: { color: 0x04060f, alpha: 0.85 },
     halo: { color: 0xbfe2ff, alpha: 0.2, r: 350, up: 120 },
     motes: { colors: [0x9fe8ff, 0xd9b8ff], alpha: 0.8 },
-    shadow: 0.55,
+    shadow: 0.5,
   },
   forest_void: {
     fog: { color: 0xff9a7a, far: 0.4, mid: 0.3 },
@@ -299,8 +299,12 @@ export const MOODS = {
     edge: { color: 0x1c0716, alpha: 0.8 },
     halo: { color: 0xffd9c4, alpha: 0.16, r: 350, up: 120 },
     motes: { colors: [0xff7a55, 0xffc08a], alpha: 0.9 },
-    shadow: 0.55,
+    shadow: 0.5,
   },
+  /** 明亮的森林：只有光束與遠近 */
+  forest: { fog: { color: 0xfff6c8, far: 0.6, mid: 0.5 }, shafts: { color: 0xfff0b0, alpha: 0.3 } },
+  /** 城鎮：維持清爽，只讓人站在地上 */
+  salgia: { shadow: 0.4 },
 } satisfies Record<string, Mood>;
 /** 會發光的擺設：光暈的中心離底部中心多遠、半徑、多亮 */
 export const PROP_GLOWS: Partial<Record<string, { color: number; r: number; alpha: number; x: number; up: number }>> = {

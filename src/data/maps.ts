@@ -151,7 +151,7 @@ export const MAPS: MapData[] = [
   },
 ];
 
-const FOREST_THEME: Theme = { far: 'forest_far', mid: 'forest_mid', ground: 'common_grass', painted: true };
+const FOREST_THEME: Theme = { far: 'forest_far', mid: 'forest_mid', ground: 'common_grass', painted: true, mood: 'forest' };
 
 /** 被異空影響的森林：同一套圖混入紅黑色 */
 const FOREST_VOID_THEME: Theme = { far: 'forest_void_far', mid: 'forest_void_mid', ground: 'forest_void', props: 'forest_void_props', painted: true, mood: 'forest_void' };
@@ -371,7 +371,7 @@ const SALGIA: MapData[] = [
     platforms: [],
     enemies: [],
     items: [],
-    theme: { far: 'salgia_far', mid: 'salgia_mid', ground: 'salgia', painted: true },
+    theme: { far: 'salgia_far', mid: 'salgia_mid', ground: 'salgia', painted: true, mood: 'salgia' },
     // 旅店 → 藥草舖 → 廣場的井、烤肉攤、長椅 → 民房
     decor: [
       ['inn', 480],
@@ -398,7 +398,7 @@ const SALGIA_PRACTICE: MapData[] = [
     platforms: [],
     enemies: [{ kind: 'dummy', x: 1100 }],
     items: [],
-    theme: { far: 'salgia_far', mid: 'salgia_mid', ground: 'salgia', painted: true },
+    theme: { far: 'salgia_far', mid: 'salgia_mid', ground: 'salgia', painted: true, mood: 'salgia' },
     decor: [
       ['house_blue', 330],
       ['lamp', 640],

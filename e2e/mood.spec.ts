@@ -9,6 +9,10 @@ test.afterEach(shootFailure);
 const REGIONS = [
   { name: 'mine', query: '?stage=mine-1&map=1', kinds: ['mood_edge', 'mood_flat', 'mood_fog', 'mood_glow'], shadow: true },
   { name: 'forest-void', query: '?stage=forest-3&map=1', kinds: ['mood_edge', 'mood_flat', 'mood_fog', 'mood_glow', 'mood_shaft'], shadow: true },
+  { name: 'forest', query: '?stage=forest-1&map=2', kinds: ['mood_fog', 'mood_shaft'], shadow: false },
+  { name: 'jump', query: '?stage=salgia-jump&map=1', kinds: ['mood_fog', 'mood_shaft'], shadow: false },
+  { name: 'salgia', query: '?stage=salgia&map=1', kinds: [], shadow: true },
+  { name: 'practice', query: '?stage=salgia-practice&map=1', kinds: [], shadow: true },
   { name: 'test', query: '?stage=test', kinds: [], shadow: false },
 ];
 for (const { name, query, kinds, shadow } of REGIONS)
@@ -19,7 +23,7 @@ for (const { name, query, kinds, shadow } of REGIONS)
     expect(Object.keys(mood.counts).sort()).toEqual(kinds);
     expect(mood.behind).toBe(true);
     expect(mood.shadows > 0).toBe(shadow);
-    if (kinds.length) await shoot(page, { path: shotPath(`mood-${name}`) });
+    if (name !== 'test') await shoot(page, { path: shotPath(`mood-${name}`) });
   });
 
 test('光影：史萊姆王與深淵巨蛛腳下沒有陰影，只有主角的；地上的影子只會是落點的預告', async ({ page }) => {

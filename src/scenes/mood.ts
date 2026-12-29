@@ -56,10 +56,15 @@ function fade(grad: CanvasGradient, curve: (u: number) => number) {
 }
 /** 開遊戲時畫一次，整個遊戲共用 */
 export function paintMood(textures: Phaser.Textures.TextureManager) {
-  // 柔邊的圓：光暈、光點、陰影都用它
+  // 柔邊的圓：光暈、光點都用它
   paint(textures, 'mood_glow', 256, 256, (g) => {
     g.fillStyle = fade(g.createRadialGradient(128, 128, 0, 128, 128, 128), (u) => (1 - u) ** 2);
     g.fillRect(0, 0, 256, 256);
+  });
+  // 腳下的陰影：中間實、邊緣柔
+  paint(textures, 'mood_shadow', 128, 128, (g) => {
+    g.fillStyle = fade(g.createRadialGradient(64, 64, 0, 64, 64, 64), (u) => 1 - u ** 2);
+    g.fillRect(0, 0, 128, 128);
   });
   // 往下越來越濃的霧
   paint(textures, 'mood_fog', 8, 256, (g) => {
@@ -166,12 +171,12 @@ export function drawMood(scene: Phaser.Scene, map: MapData): (delta: number, her
     }
     if (shadow === undefined) return;
     const now = standing();
-    while (shadows.length < now.length) shadows.add(scene.add.image(0, 0, 'mood_glow').setTint(0x0a0a20));
+    while (shadows.length < now.length) shadows.add(scene.add.image(0, 0, 'mood_shadow').setTint(0x0a0a20));
     (shadows.list as Phaser.GameObjects.Image[]).forEach((image, i) => {
       const s = now[i];
       const seen = s && shadowAt(s.height);
       image.setVisible(!!seen && seen.alpha > 0);
-      if (seen) image.setPosition(s.x, s.ground - 2).setDisplaySize(s.width * seen.scale, 34 * seen.scale).setAlpha(shadow * seen.alpha * s.alpha);
+      if (seen) image.setPosition(s.x, s.ground).setDisplaySize(s.width * seen.scale, 30 * seen.scale).setAlpha(shadow * seen.alpha * s.alpha);
     });
   };
 }

@@ -1942,11 +1942,11 @@ export class Stage extends Phaser.Scene {
     const bodies = [this.hero, ...this.enemies.filter((e) => e.visible && e.hittable && e.logic.kind !== 'slime_king')];
     for (const o of bodies) if (o.body.blocked.down) this.stoodAt.set(o, o.y);
     return [
-      ...this.npcs.map((n) => ({ x: n.x, ground: n.y, width: n.displayWidth * 1.1, height: 0, alpha: 1 })),
+      ...this.npcs.map((n) => ({ x: n.x, ground: n.y, width: n.displayWidth + 50, height: 0, alpha: 1 })),
       ...bodies.flatMap((o) => {
         const ground = this.stoodAt.get(o);
         if (ground === undefined) return [];
-        return [{ x: o.x, ground, width: o === this.hero ? 180 : o.body.width * 1.5, height: ground - o.y + (o instanceof Enemy ? o.lift : 0), alpha: o === this.hero ? 1 : o.alpha }];
+        return [{ x: o.x, ground, width: o === this.hero ? 190 : o.body.width + 90, height: ground - o.y + (o instanceof Enemy ? o.lift : 0), alpha: o === this.hero ? 1 : o.alpha }];
       }),
     ];
   }

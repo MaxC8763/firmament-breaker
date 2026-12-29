@@ -46,10 +46,14 @@ describe('腳下的陰影', () => {
   });
 });
 
-test('礦山與紅黑森林有整套光影，測試關沒有', () => {
+test('礦山與紅黑森林有整套光影，邂逅之森只有霧與光束，城鎮只有陰影，測試關沒有', () => {
   const moods = (id: keyof typeof STAGES) => [...new Set(STAGES[id].maps.map((m) => m.theme.mood))];
   expect(moods('mine-1')).toEqual(['mine']);
   expect(moods('forest-3')).toEqual(['forest_void']);
+  for (const id of ['forest-1', 'forest-2', 'salgia-jump'] as const) expect(moods(id)).toEqual(['forest']);
+  for (const id of ['salgia', 'salgia-practice'] as const) expect(moods(id)).toEqual(['salgia']);
   expect(moods('test')).toEqual([undefined]);
+  expect(Object.keys(MOODS.forest).sort()).toEqual(['fog', 'shafts']);
+  expect(Object.keys(MOODS.salgia)).toEqual(['shadow']);
   for (const id of ['mine', 'forest_void'] as const) expect(Object.keys(MOODS[id])).toEqual(expect.arrayContaining(['fog', 'grade', 'edge', 'halo', 'motes', 'shadow']));
 });
