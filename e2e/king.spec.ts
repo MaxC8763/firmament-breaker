@@ -96,7 +96,7 @@ test('三連泰山壓頂：影子固定的位置就是落點；在畫面外沒�
       if (s.beams.length) { r.beam = true; r.beamHits = (r.beamHits ?? 0) + s.beams[0].hits.length; }
     }
     if (e.frame.endsWith('slam_03') && r.lands.length < n) r.lands.push(e.x);
-    if (s.dust.length && s.dust.at(-1).t <= 1 && r.dustT !== s.tick - 1) { (r.dust ??= []).push([s.dust.at(-1).x, s.dust.at(-1).width]); r.dustT = s.tick; }
+    if (s.dust.length && s.dust.at(-1).t <= 1 && !(s.tick - r.dustT <= 1)) { (r.dust ??= []).push([s.dust.at(-1).x, s.dust.at(-1).width]); r.dustT = s.tick; }
     if (e.frame.endsWith('dizzy_00')) { r.done = true; r.sounds = s.sounds; r.bottom = e.bodyBottom; }
   `);
   await page.keyboard.press('1');

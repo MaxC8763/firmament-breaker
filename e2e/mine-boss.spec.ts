@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ENEMIES } from '../src/data/tuning';
 import { shotPath } from './env';
-import { pressOnce, ready, rec, resumeGame, retry, shoot, shootFailure, state, until, untilRec, watch, xxx } from './helpers';
+import { pressOnce, ready, rec, resumeGame, retry, shoot, shootFailure, shootFrozen, state, until, untilRec, watch, xxx } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
@@ -92,6 +92,7 @@ test('深淵巨蛛進場：走到一個地方就停住，牠從畫面外一步�
         r.roar ??= s.tick - b.abyss.t;
         r.shook ||= s.shaking;
         r.rings = Math.max(r.rings ?? 0, s.rings);
+        if (b.abyss.t > 45 && !r.frozen) { r.frozen = true; window.__game.pause(); }
       }
       if (b.abyss.phase === 'enter') {
         r.gap ??= b.x - 550 - s.camera.view.right;
@@ -106,8 +107,10 @@ test('深淵巨蛛進場：走到一個地方就停住，牠從畫面外一步�
   await page.keyboard.down('ArrowRight');
   await until(page, 's.entrance && s.enemies[0].x < 1700');
   await shoot(page, { path: shotPath('abyss-enter') });
-  await until(page, "s.enemies[0].abyss.phase === 'roar' && s.enemies[0].abyss.t > 45");
-  await shoot(page, { path: shotPath('abyss-roar') });
+  await shootFrozen(page, 'abyss-roar');
+  // 關卡停住會放開按著的鍵：重新按住
+  await page.keyboard.up('ArrowRight');
+  await page.keyboard.down('ArrowRight');
   await untilRec(page, 'r.to');
   const seen = await rec(page);
   expect(seen.peek).toBeGreaterThan(0);
@@ -221,6 +224,10 @@ test('深淵巨蛛的天花板落蛛：蹲下、跳到畫面外打不到，影�
     const b = s.enemies.find((e) => e.abyss);
     if (!b) return;
     (r.phases ??= []).at(-1) === b.abyss.phase || r.phases.push(b.abyss.phase);
+    // 影子和塵都只出現一下子：一出現就定格，機器慢的時候才不會錯過
+    const hold = (name, now) => { if (now && !r[name]) { r[name] = true; window.__game.pause(); } };
+    hold('dropping', s.hero.x === 2300 && s.drops.length);
+    hold('dusty', s.dust.some((d) => d.width === 900 && d.t >= 8));
     r.most = Math.max(r.most ?? 0, s.enemies.length - 1);
     if (s.drops.length) r.drop = s.drops[0].y;
     for (const e of s.enemies) if (!e.abyss && e.y === 1580) r.onLedge = true;
@@ -235,16 +242,18 @@ test('深淵巨蛛的天花板落蛛：蹲下、跳到畫面外打不到，影�
   await untilRec(page, 'r.drop && r.onLedge');
   expect((await rec(page)).drop).toBe(1580);
   await game(page, 'placeHero(2300, 1980)');
-  await until(page, 's.drops.length > 0');
+  await untilRec(page, 'r.dropping');
   await shoot(page, { path: shotPath('abyss-drops') });
+  await resumeGame(page);
   await phase(page, 'aim');
   // 站到影子上等牠落下
   await page.keyboard.press('3');
   await game(page, 'placeHero(1440, 1980)');
   await game(page, 'setHp(1000)');
   await shoot(page, { path: shotPath('abyss-aim') });
-  await until(page, 's.dust.some((d) => d.width === 900 && d.t >= 8)');
+  await untilRec(page, 'r.dusty');
   await shoot(page, { path: shotPath('abyss-landed') });
+  await resumeGame(page);
   await untilRec(page, 'r.phases.at(-1) === "stand"');
   const r = await rec(page);
   expect(r.phases.join()).toMatch(/center,crouch,leap,drum,aim,plunge,landed,stand/);
