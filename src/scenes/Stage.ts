@@ -37,7 +37,7 @@ import type { Dialogue, DialogueData } from './Dialogue';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
 import { drawBossSilk, drawCave, drawRails, drawVents, dropShadow, showDrop } from './caveView';
 import { keyHint, lightCaps } from './keyHint';
-import { drawRings } from './puffs';
+import { drawDust, drawRings, DUST_TICKS } from './puffs';
 import { FADE_MS, fadeOut } from './Title';
 
 const HITBOXES = hitboxes as unknown as HitboxData;
@@ -263,6 +263,8 @@ export class Stage extends Phaser.Scene {
   beams: Beam[];
   /** 正要掉下來的蜘蛛：落在 (x, y)，影子出現了幾個 tick */
   drops: { x: number; y: number; t: number; view: Phaser.GameObjects.Container }[];
+  /** 重擊落地的揚塵：揚起來幾個 tick 了 */
+  dust: ({ x: number; width: number; t: number } & ReturnType<typeof drawDust>)[];
   sword: FlyingSword | null;
   /** 正在出的招和它的攻擊實例；換招時舊的實例結束。stopped＝這一招已經因為造成傷害停頓過 */
   private slash: { move: Attack; attack: AttackInstance; stopped: boolean } | null;
@@ -389,6 +391,7 @@ export class Stage extends Phaser.Scene {
     this.hitSounds = [];
     this.beams = [];
     this.drops = [];
+    this.dust = [];
     this.sword = null;
     this.slash = null;
     this.hitstop = 0;
@@ -873,6 +876,7 @@ export class Stage extends Phaser.Scene {
     if (cave) for (const e of this.enemies) if (isSpider(e.logic)) lookAround(e.logic, e, { y: this.hero.y, caught: this.hero.logic.web.on }, { solids: this.solids, platforms: this.map.platforms, crystals: this.crystals, safe: cave.safe });
     for (const e of this.enemies) if (e.logic.abyss) watchArena(e.logic.abyss, { width: this.mapWidth, heroY: this.hero.y, alone: this.alone(e), asleep: this.waitingBoss(e) && !entering(e.logic) });
     this.tickDrops();
+    this.tickDust();
     const shooters = this.enemies.filter((e) => {
       const reach = e.attackBox();
       // 還沒開戰的頭目站在原地
@@ -881,6 +885,7 @@ export class Stage extends Phaser.Scene {
         : e.step(this.hero.x, this.enemyAttacks && (isPillar(e.logic) ? this.pillarActive(e) : reach === null || overlaps(reach, heroBox)), this.frozen);
       if (out.spawn !== undefined) spawns.push([e, out.spawn]);
       if (out.drop) this.addDrop();
+      if (out.dust) this.dust.push({ ...out.dust, t: 0, ...drawDust(this, out.dust, this.map.theme.ground, this.hero) });
       if (out.sfx) this.sfx(out.sfx);
       if (out.wall) this.cameras.main.shake(WALL_SHAKE.ms, WALL_SHAKE.intensity, true);
       // 咆哮時一直震，跟著吼聲慢慢減弱
@@ -1021,6 +1026,16 @@ export class Stage extends Phaser.Scene {
       Object.assign(e.logic, { falling: true, floor: Infinity });
       e.body.setVelocityY(rain.dropSpeed);
       return false;
+    });
+  }
+
+  /** 揚塵只是畫面，沒有判定；必殺技的靜止中一起停住 */
+  private tickDust() {
+    if (this.frozen) return;
+    this.dust = this.dust.filter((d) => {
+      d.show(++d.t);
+      if (d.t >= DUST_TICKS) d.view.destroy();
+      return d.t < DUST_TICKS;
     });
   }
 

@@ -104,6 +104,8 @@ export interface GameState {
   bossSilk: number;
   /** 正要掉下來的蜘蛛：影子在哪 */
   drops: { x: number; y: number }[];
+  /** 重擊落地的揚塵；behindHero＝畫在主角後面 */
+  dust: { x: number; width: number; t: number; behindHero: boolean }[];
   /** 地圖上還沒被吃掉的道具 */
   items: { kind: string; x: number; y: number }[];
   /** 居民：看著左邊還是右邊、頭上有沒有「SPACE」 */
@@ -546,6 +548,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         })),
         bossSilk: scene.children.list.flatMap((o) => (o instanceof Phaser.GameObjects.Container && o.visible && !scene.drops.some((d) => d.view === o) ? o.list : [])).filter((o) => o instanceof Phaser.GameObjects.Image && o.texture.key === 'floating_silk').length,
         drops: scene.drops.map(({ x, y }) => ({ x, y })),
+        dust: scene.dust.map(({ x, width, t, view }) => ({ x, width, t, behindHero: scene.children.getIndex(view) < scene.children.getIndex(scene.hero) })),
         npcs: scene.npcs.map((n) => ({ name: n.who.name, x: n.x, facing: n.flipX ? -1 : 1, hint: n.hint.visible })),
         exitHints: scene.exitHints.map((o) => o.visible),
         goalHint: !!scene.goalHint?.visible,

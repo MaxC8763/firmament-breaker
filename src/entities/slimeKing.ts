@@ -30,7 +30,7 @@ export function tickSlam(e: EnemyLogic, a: Slam, dx: number): EnemyOutput | null
     m.phase = NEXT[m.phase as keyof typeof NEXT];
     m.t = 0;
     if (m.phase === 'fall') e.swingHit = false;
-    if (m.phase === 'land') return { vx: 0, wall: true, sfx: a.landSfx };
+    if (m.phase === 'land') return { vx: 0, wall: true, sfx: a.landSfx, dust: { x: e.x, y: GROUND_Y, width: a.dustWidth } };
   }
   return place(e, a, dx);
 }

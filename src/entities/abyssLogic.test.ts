@@ -19,6 +19,7 @@ class Fight {
   sounds: string[] = [];
   drops: number[] = [];
   shakes = 0;
+  dust: string[] = [];
   alone = true;
   attacks = true;
   /** 主角被打中之後的無敵還剩幾個 tick */
@@ -45,6 +46,7 @@ class Fight {
       if (this.a.phase !== was) this.phases.push(this.a.phase);
       if (out.drop) this.drops.push(this.hero.x);
       if (out.wall) this.shakes++;
+      if (out.dust) this.dust.push(`${this.a.phase} ${this.a.t} ${out.dust.x} ${out.dust.y} ${out.dust.width}`);
       if (out.sfx) this.sounds.push(out.sfx);
       this.x = this.logic.x += out.vx / TICK_HZ;
       if (out.y !== undefined) [this.logic.y, this.vy] = [out.y, 0];
@@ -365,6 +367,20 @@ describe('深淵巨蛛', () => {
     expect(heard.filter((h) => h === 'raise 0')).toHaveLength(times('raise'));
     expect(heard.filter((h) => h === 'crouch 0')).toHaveLength(times('crouch'));
     expect(heard).toHaveLength(times('raise') + times('crouch'));
+  });
+
+  test('揚塵：重踏踩下、從天花板落下的那個 tick 各一次，在打到的地面正中間；跳上去、敲天花板沒有', () => {
+    const f = new Fight(1000, { x: 1150, y: GROUND });
+    f.until('planted').until('stand');
+    expect(f.dust).toEqual([`planted 0 1405 ${GROUND} 300`]);
+    const left = new Fight(1500, { x: 1350, y: GROUND }, -1);
+    left.until('planted').until('stand');
+    expect(left.dust).toEqual([`planted 0 1095 ${GROUND} 300`]);
+    const rain = new Fight(700, { x: 500, y: GROUND });
+    rain.logic.hp = 1000;
+    rain.run(1);
+    rain.until('stand');
+    expect(rain.dust).toEqual([`landed 0 ${WIDTH / 2} ${GROUND} 900`]);
   });
 
   test('重踏的震動不傷人：站在落點外面沒事', () => {

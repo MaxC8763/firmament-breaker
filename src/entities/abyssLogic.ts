@@ -276,7 +276,7 @@ export function tickAbyss(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyO
       a.pose = blend(a.from, STOMPED, u * u);
       if (!done) return { vx: 0 };
       enter(e, 'planted');
-      return { vx: 0, wall: true, sfx: STOMP.sfx };
+      return { vx: 0, wall: true, sfx: STOMP.sfx, dust: { x: e.x + e.facing * STOMP.dust.x, y: a.ground, width: STOMP.dust.width } };
     case 'planted':
       return done ? finish(e) : { vx: 0 };
     case 'center': {
@@ -315,7 +315,7 @@ export function tickAbyss(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyO
     case 'plunge':
       if (!done) return { vx: 0, y: a.ground - RAIN.lift * (1 - u * u) };
       enter(e, 'landed');
-      return { vx: 0, y: a.ground, wall: true, sfx: STOMP.sfx };
+      return { vx: 0, y: a.ground, wall: true, sfx: STOMP.sfx, dust: { x: e.x, y: a.ground, width: RAIN.dustWidth } };
     case 'landed':
       a.pose = blend(a.pose, CROUCH, 0.4);
       return done ? finish(e) : { vx: 0 };

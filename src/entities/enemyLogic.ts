@@ -96,7 +96,7 @@ export interface EnemyLogic extends Target {
   pendingHurt: { vx: number; ticks: number } | null;
 }
 
-/** 一個 tick 的結果：水平速度；vy＝這個 tick 起跳的垂直速度（沒給就照重力）；y＝腳底直接放在這個高度，不照重力；shoot＝這個 tick 該生成彈丸（砲手到了發射格、毒液史萊姆吐球）；wall＝長衝刺在這個 tick 撞牆、泰山壓頂落地，畫面要震動；spawn＝異空柱在這個 tick 生第幾隻（0 起算）；drop＝巨蛛敲了一下天花板；sfx＝這個 tick 要播的音效 */
+/** 一個 tick 的結果：水平速度；vy＝這個 tick 起跳的垂直速度（沒給就照重力）；y＝腳底直接放在這個高度，不照重力；shoot＝這個 tick 該生成彈丸（砲手到了發射格、毒液史萊姆吐球）；wall＝長衝刺在這個 tick 撞牆、泰山壓頂落地，畫面要震動；spawn＝異空柱在這個 tick 生第幾隻（0 起算）；drop＝巨蛛敲了一下天花板；sfx＝這個 tick 要播的音效；dust＝重擊在這個 tick 打到地面，揚塵的中心與打到的寬度 */
 export interface EnemyOutput {
   vx: number;
   vy?: number;
@@ -106,6 +106,7 @@ export interface EnemyOutput {
   spawn?: number;
   drop?: boolean;
   sfx?: FoeSfx;
+  dust?: { x: number; y: number; width: number };
 }
 
 export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?: ArtGroup, charge?: ArtGroup, stun?: ArtGroup): EnemyLogic => ({

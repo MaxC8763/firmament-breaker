@@ -191,6 +191,16 @@ describe('三連泰山壓頂', () => {
     expect(log).toEqual(Array(JUMPS).fill(['rise slime_king_jump', 'land large_monster_impact 震動']).flat());
   });
 
+  test('揚塵：每次落地的那個 tick 一次，就在牠腳下', () => {
+    const e = crouch(2300);
+    const log: string[] = [];
+    while (e.state === EnemyState.Attack) {
+      const { dust } = step(e, 2300);
+      if (dust) log.push(`${phase(e)} ${dust.width} ${dust.x === e.x} ${dust.y === e.floor}`);
+    }
+    expect(log).toEqual(Array(JUMPS).fill('land 620 true true'));
+  });
+
   test('顯示的圖：深蹲 → 拉長 → 墜落 → 砸扁，第三跳之後換成暈眩', () => {
     const e = crouch(2300);
     const seen: string[] = [];
