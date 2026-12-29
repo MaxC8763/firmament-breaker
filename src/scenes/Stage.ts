@@ -1125,6 +1125,7 @@ export class Stage extends Phaser.Scene {
     dropInputs(this.hero.logic);
     playMusic(this, undefined);
     this.playKey(koSfx(bossOf(this.fight!.boss.logic.kind).nature, this.finisher), KO.gain);
+    if (this.fight!.boss.logic.abyss) this.playKey('spider_ko', KO.gain);
     this.showHud(false);
   }
 
@@ -1639,9 +1640,9 @@ export class Stage extends Phaser.Scene {
     this.playKey(nextKey(this.variants, event), volume);
   }
 
-  /** 播 assets/sfx/ 的一個檔，volume 是 0～1（開發模式記下播了哪個檔、在哪個 tick）。打倒頭目的演出中只播擊破的音效 */
+  /** 播 assets/sfx/ 的一個檔，volume 是 0～1（開發模式記下播了哪個檔、在哪個 tick）。打倒頭目的演出中只播擊破的音效與巨蛛的叫聲 */
   private playKey(key: string, volume: number) {
-    if (this.ko && !(KO_SFX as readonly string[]).includes(key)) return;
+    if (this.ko && ![...KO_SFX, 'spider_ko'].includes(key)) return;
     this.sound.play(key, { volume });
     this.events.emit(SOUND_EVENT, key);
   }

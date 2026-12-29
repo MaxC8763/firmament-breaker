@@ -348,6 +348,25 @@ describe('深淵巨蛛', () => {
     expect(f.hits).toHaveLength(1);
   });
 
+  test('警告聲：重踏舉起前腳、落蛛蹲下的第一個 tick 各播一次；斜咬、走到正中央不播', () => {
+    const f = new Fight(1500, { x: 1800, y: GROUND });
+    f.logic.hp = ABYSS.hp / 2;
+    const heard: string[] = [];
+    f.run(3600, () => {
+      if (f.sounds.includes('spider_warn')) heard.push(`${f.a.phase} ${f.a.t}`);
+      f.sounds = [];
+      // 遠近輪流站，三招都看得到
+      f.hero.x = f.logic.x + f.logic.facing * (f.phases.length % 8 < 4 ? 300 : 600);
+    });
+    const times = (phase: string) => f.phases.filter((p) => p === phase).length;
+    expect(times('raise')).toBeGreaterThan(1);
+    expect(times('back')).toBeGreaterThan(1);
+    expect(times('crouch')).toBeGreaterThan(1);
+    expect(heard.filter((h) => h === 'raise 0')).toHaveLength(times('raise'));
+    expect(heard.filter((h) => h === 'crouch 0')).toHaveLength(times('crouch'));
+    expect(heard).toHaveLength(times('raise') + times('crouch'));
+  });
+
   test('重踏的震動不傷人：站在落點外面沒事', () => {
     const f = new Fight(1000, { x: 1000 + 490, y: GROUND });
     f.logic.cool[0] = 1000;

@@ -2,7 +2,7 @@
 import type { Span } from '../combat/dash';
 import { toWorld, type Box, type Rect } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
-import { ENEMIES, ENEMY, TICK_HZ, ticks } from '../data/tuning';
+import { ENEMIES, ENEMY, TICK_HZ, ticks, type FoeSfx } from '../data/tuning';
 import { FRONT, pullFoot, standing, strideFeet, turned, walkFeet, type Foot, type Point } from './abyssLegs';
 import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyLogic';
 import { slideSpeed } from './forestLogic';
@@ -175,14 +175,14 @@ function finish(e: EnemyLogic): EnemyOutput {
 function stand(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyOutput {
   const a = e.abyss!;
   const ahead = e.facing * dx;
-  const attack = (i: number, phase: AbyssPhase, everyMs: number) => {
+  const attack = (i: number, phase: AbyssPhase, everyMs: number, sfx?: FoeSfx): EnemyOutput => {
     e.cool[i] = ticks(everyMs);
     enter(e, phase);
-    return { vx: 0 };
+    return { vx: 0, sfx };
   };
   if (mayAttack) {
     if (e.hp <= ABYSS.hp / 2 && a.alone && e.cool[2] === 0) return attack(2, 'center', RAIN.everyMs);
-    if (ahead >= STOMP.minRange && ahead <= STOMP.range && e.cool[1] === 0) return attack(1, 'raise', STOMP.everyMs);
+    if (ahead >= STOMP.minRange && ahead <= STOMP.range && e.cool[1] === 0) return attack(1, 'raise', STOMP.everyMs, STOMP.warnSfx);
     if (ahead >= BITE.minRange && ahead <= BITE.range && e.cool[0] === 0) return attack(0, 'back', BITE.everyMs);
   }
   const walk = (vx: number): EnemyOutput => {
@@ -284,7 +284,7 @@ export function tickAbyss(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyO
       const rest = (a.room.left + a.room.right) / 2 - e.x;
       if (Math.abs(rest) >= 0.5) return { vx: slideSpeed(rest, RAIN.walkSpeed) };
       enter(e, 'crouch');
-      return { vx: 0 };
+      return { vx: 0, sfx: RAIN.warnSfx };
     }
     case 'crouch':
       // 前六成的時間沉下去，之後壓在最低處發抖

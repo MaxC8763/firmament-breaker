@@ -245,12 +245,16 @@ test('打倒深淵巨蛛：場上的蜘蛛一起倒下，鏡頭拉近牠；演�
   await fight(page, { boss: 1500, hero: 1200 });
   for (const x of [900, 2000]) await game(page, `spawn('mine_spider', ${x}, false, 1980)`);
   await until(page, 's.enemies.length === 3');
-  await watch(page, 'if (s.ko) { r.t = s.ko.t; if (s.ko.t > 60 && s.ko.t < 120) { r.view = s.camera.view; r.boss = s.enemies.find((e) => e.abyss)?.x; } if (s.ko.t > 120) r.left = s.enemies.filter((e) => !e.abyss && e.hp > 0).length; }');
+  await watch(page, 'if (s.ko && s.spiderSound === "playing" && !r.pressed) { r.pressed = true; for (const type of ["keydown", "keyup"]) window.dispatchEvent(new KeyboardEvent(type, { key: "Enter", code: "Enter", keyCode: 13 })); } if (s.ko) { r.sounds ??= [s.sounds.ko_creature?.length, s.sounds.spider_ko?.length]; r.t = s.ko.t; if (s.ko.t > 60 && s.ko.t < 120) { r.view = s.camera.view; r.boss = s.enemies.find((e) => e.abyss)?.x; } if (s.ko.t > 120) r.left = s.enemies.filter((e) => !e.abyss && e.hp > 0).length; }');
   await game(page, 'setBossHp(0)');
+  // 演出中暫停，叫聲跟著停。牠只叫 2 秒，所以一開始就在網頁裡按
+  await until(page, "s.paused && s.spiderSound === 'paused'");
+  await pressOnce(page, 'Escape', '!s.paused');
   await untilRec(page, 'r.view');
   await shoot(page, { path: shotPath('abyss-ko') });
   await until(page, "s.ko === null && s.doorOpen && s.enemies.length === 0 && s.music.silken_fumes?.state === 'playing'");
   const r = await rec(page);
+  expect(r.sounds).toEqual([1, 1]);
   expect(r.left).toBe(0);
   expect(r.view.bottom).toBeLessThanOrEqual(2160.5);
   expect(r.view.left).toBeLessThan(r.boss - 300);
