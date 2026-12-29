@@ -3,7 +3,8 @@ import { overlaps, toWorld } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import { ENEMIES, ENEMY, GRAVITY, HERO, TICK_HZ, ticks } from '../data/tuning';
 import { FRONT, kneeAt, LEGS, standing } from './abyssLegs';
-import { abyssHarm, abyssHurt, abyssSpan, bodyPoint, headOf, placeAbyss, walkIn, watchArena } from './abyssLogic';
+import { layout } from './abyssLayout';
+import { abyssHarm, abyssHurt, abyssSpan, bodyPoint, headOf, placeAbyss, roarOf, walkIn, watchArena } from './abyssLogic';
 import { EnemyState, hurtEnemy, newEnemy, tickEnemy } from './enemyLogic';
 
 const ABYSS = ENEMIES.abyss_spider;
@@ -15,6 +16,7 @@ class Fight {
   vy = 0;
   hits: { damage: number; attack: boolean }[] = [];
   phases: string[] = [];
+  sounds: string[] = [];
   drops: number[] = [];
   shakes = 0;
   alone = true;
@@ -43,6 +45,7 @@ class Fight {
       if (this.a.phase !== was) this.phases.push(this.a.phase);
       if (out.drop) this.drops.push(this.hero.x);
       if (out.wall) this.shakes++;
+      if (out.sfx) this.sounds.push(out.sfx);
       this.x = this.logic.x += out.vx / TICK_HZ;
       if (out.y !== undefined) [this.logic.y, this.vy] = [out.y, 0];
       else {
@@ -144,6 +147,73 @@ describe('深淵巨蛛', () => {
     // 走完的時候，腳都在站得住的地方附近
     standing(f.x, GROUND, -1).forEach((p, i) => expect(Math.abs(p.x - f.a.feet[i].x)).toBeLessThan(150));
     expect(f.hits).toEqual([]);
+  });
+
+  /** 剛走到定位、開始咆哮的巨蛛；主角站在牠前面 */
+  const arrived = () => {
+    const f = new Fight(2520, { x: 640, y: GROUND }, -1);
+    walkIn(f.logic, 1290);
+    return f.until('roar');
+  };
+
+  test('進場走到定位後咆哮一聲：約 2.4 秒，聲音只播一次，不傷人；做完才站著', () => {
+    const f = arrived();
+    f.sounds = [];
+    let n = 0;
+    while (f.a.phase === 'roar' && n < 600) {
+      f.run(1);
+      n++;
+    }
+    expect(Math.abs(n - ticks(2400))).toBeLessThanOrEqual(3);
+    expect(f.a.phase).toBe('stand');
+    expect(f.sounds).toEqual(['spider_intro']);
+    expect(f.hits).toEqual([]);
+    expect(f.x).toBeCloseTo(1290, 0);
+  });
+
+  test('咆哮：先往後仰，再把頭壓低、張開大顎；震動慢慢減弱到停；臉不會被近的腿擋住', () => {
+    const f = arrived();
+    const levels: number[] = [];
+    const heads: number[] = [];
+    f.run(ticks(2400) - 1, () => {
+      const { level, open } = roarOf(f.a)!;
+      levels.push(level);
+      heads.push(headOf(f.a.pose).y);
+      if (level > 0) expect(open).toBe(true);
+      if (level === 0 || f.a.t < ticks(600)) return;
+      // 頭的中心到每一節近的腿，都比頭的半徑遠
+      const { legs, head } = layout(f.logic, f.logic.facing, f.a.pose, f.a.feet);
+      for (const { thigh, shin } of legs.slice(0, 4))
+        for (const [part, length] of [[thigh, 280], [shin, 650]] as const)
+          for (let k = 0; k <= 1; k += 0.05) {
+            const down = length * part.scaleY * k;
+            expect(Math.hypot(part.x - Math.sin(part.rotation) * down - head.x, part.y + Math.cos(part.rotation) * down - head.y)).toBeGreaterThan(75);
+          }
+    });
+    expect(Math.min(...heads.slice(0, 18))).toBeLessThan(-440);
+    expect(Math.max(...heads)).toBeGreaterThan(-340);
+    const loud = levels.filter((l) => l > 0);
+    expect(loud[0]).toBe(1);
+    for (let i = 1; i < loud.length; i++) expect(loud[i]).toBeLessThanOrEqual(loud[i - 1]);
+    expect(levels[0]).toBe(0);
+    expect(levels.at(-1)).toBe(0);
+  });
+
+  test('咆哮到哪裡都可以跳過：下一個 tick 就站著，腳回到身體底下', () => {
+    for (const t of [3, 10, 22, 60, 120, 140]) {
+      const f = arrived().run(t);
+      placeAbyss(f.a, f.x, GROUND, -1);
+      walkIn(f.logic, f.logic.x);
+      f.sounds = [];
+      f.run(1);
+      expect(f.a.phase).toBe('stand');
+      expect(roarOf(f.a)).toBeNull();
+      f.attacks = false;
+      f.run(40);
+      expect(f.sounds).toEqual([]);
+      expect(Math.abs(f.a.pose.y)).toBeLessThan(2);
+      standing(f.x, GROUND, -1).forEach((p, i) => expect(Math.abs(p.x - f.a.feet[i].x)).toBeLessThan(150));
+    }
   });
 
   test('頭一直長在身體前端：不管出哪一招，離身體都一樣遠', () => {

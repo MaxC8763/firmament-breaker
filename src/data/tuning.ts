@@ -210,7 +210,9 @@ export type Music = keyof typeof MUSIC_GAIN;
 export const MUSIC = Object.keys(MUSIC_GAIN) as Music[];
 
 /** 森林怪物出招的音效（assets/sfx/ 的檔名） */
-export type FoeSfx = 'slime_jump' | 'slime_spit' | 'monster_dash' | 'large_monster_dash' | 'large_monster_impact' | 'giant_slime_body_slam' | 'rabbit_chief_paw' | 'void_pillar_break' | 'void_emerge' | 'slime_king_jump';
+export type FoeSfx = 'slime_jump' | 'slime_spit' | 'monster_dash' | 'large_monster_dash' | 'large_monster_impact' | 'giant_slime_body_slam' | 'rabbit_chief_paw' | 'void_pillar_break' | 'void_emerge' | 'slime_king_jump' | (typeof SPIDER_SFX)[number];
+/** 深淵巨蛛自己的音效（assets/sfx/ 的檔名）：登場的咆哮 */
+export const SPIDER_SFX = ['spider_intro'] as const;
 /** 原檔比其他音效大聲很多的，播放時調小（0～1）；沒列的照原音量 */
 export const SFX_GAIN: Partial<Record<string, number>> = { slime_king_jump: 0.35 };
 
@@ -439,6 +441,8 @@ export const ENEMIES = {
     speed: 220, turnMs: 500, margin: 480, gapMs: 500, riseMs: 800, deathMs: 700,
     // 進場：從畫面外跨 steps 大步走到主角前方 to px；一步 stepMs，其中 moveMs 在跨，剩下的停著
     enter: { to: 650, steps: 5, stepMs: 1150, moveMs: 800, sfx: 'large_monster_impact' as FoeSfx },
+    // 走到定位後的咆哮：往後仰 windupMs、頭往前壓低 pressMs、停在低處吼 holdMs、站回去 riseMs；第 soundMs 播 sfx，最大聲的地方才對得上張口
+    roar: { windupMs: 300, pressMs: 150, holdMs: 1450, riseMs: 500, soundMs: 100, sfx: 'spider_intro' as FoeSfx },
     bite: { minRange: 250, range: 650, everyMs: 2500, windupMs: 600, lockMs: 400, lungeMs: 200, holdMs: 600, damage: 120, sfx: 'large_monster_dash' as FoeSfx },
     stomp: { minRange: 30, range: 500, everyMs: 6000, windupMs: 900, downMs: 200, holdMs: 800, damage: 250, area: { x: 10, y: -200, w: 440, h: 200 }, sfx: 'large_monster_impact' as FoeSfx },
     rain: { everyMs: 20_000, walkSpeed: 420, crouchMs: 700, leapMs: 500, lift: 1220, leapSfx: 'large_monster_dash' as FoeSfx, beats: 4, beatMs: 700, beatSfx: 'giant_slime_body_slam' as FoeSfx, warnMs: 600, dropFrom: 1000, dropSpeed: 1500, spiderDamage: 60, aimMs: 900, fallMs: 300, landMs: 1000, damage: 250 },

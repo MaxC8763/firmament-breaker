@@ -20,9 +20,9 @@ import { DEMO, DEMO_ROWS, demoFrame, litCaps, rowAt, TOUR_END, tourAt } from '..
 import { FOOD_KEY, take, type Food } from '../data/food';
 import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, MINE_DOOR, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, startOf, widthOf, type Entry, type MapData, type Platform, type StageData, type StageId } from '../data/maps';
 import { talkOf } from '../data/npcs';
-import { CAMERA, CAVE_FOLLOW_Y, DASH, bossOf, ENEMIES, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, VENT, WALL_SHAKE, WAVE, ticks, type EnemyKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
+import { CAMERA, CAVE_FOLLOW_Y, DASH, bossOf, ENEMIES, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SPIDER_SFX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, VENT, WALL_SHAKE, WAVE, ticks, type EnemyKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
-import { abyssProne, abyssSpan, walkIn, watchArena } from '../entities/abyssLogic';
+import { abyssProne, abyssSpan, entering, roarOf, walkIn, watchArena } from '../entities/abyssLogic';
 import { Enemy } from '../entities/Enemy';
 import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/enemyLogic';
 import { airborne, isForest, openingCool, spitBall } from '../entities/forestLogic';
@@ -46,7 +46,7 @@ const { beam } = SUPER_A;
 type Bullet = { p: Projectile; kind: 'gunner' | 'poison_slime' | 'mine_spider'; sprite: Phaser.GameObjects.Sprite };
 
 /** 跟著關卡停住、換場時清掉的音效：暴風圈的循環風聲、長條劍氣的風聲、打倒頭目的音效（其他音效都很短，照常播完） */
-const STAGE_SOUNDS = ['storm', ...SFX_EVENTS.a_beam_wind.keys, ...KO_SFX];
+const STAGE_SOUNDS = ['storm', ...SFX_EVENTS.a_beam_wind.keys, ...KO_SFX, ...SPIDER_SFX];
 /** 集中線的物件名稱：開發模式用來找它 */
 export const KO_LINES = 'ko_lines';
 /** 融化的動畫：哪一組圖、第一格畫成多高 */
@@ -859,7 +859,7 @@ export class Stage extends Phaser.Scene {
     const spawns: [Enemy, number][] = [];
     const { cave } = this.map;
     if (cave) for (const e of this.enemies) if (isSpider(e.logic)) lookAround(e.logic, e, { y: this.hero.y, caught: this.hero.logic.web.on }, { solids: this.solids, platforms: this.map.platforms, crystals: this.crystals, safe: cave.safe });
-    for (const e of this.enemies) if (e.logic.abyss) watchArena(e.logic.abyss, { width: this.mapWidth, heroY: this.hero.y, alone: this.alone(e), asleep: this.waitingBoss(e) && e.logic.abyss.phase !== 'enter' });
+    for (const e of this.enemies) if (e.logic.abyss) watchArena(e.logic.abyss, { width: this.mapWidth, heroY: this.hero.y, alone: this.alone(e), asleep: this.waitingBoss(e) && !entering(e.logic) });
     this.tickDrops();
     const shooters = this.enemies.filter((e) => {
       const reach = e.attackBox();
@@ -871,6 +871,9 @@ export class Stage extends Phaser.Scene {
       if (out.drop) this.addDrop();
       if (out.sfx) this.sfx(out.sfx);
       if (out.wall) this.cameras.main.shake(WALL_SHAKE.ms, WALL_SHAKE.intensity, true);
+      // 咆哮時一直震，跟著吼聲慢慢減弱
+      const roar = e.logic.abyss && roarOf(e.logic.abyss);
+      if (roar && roar.level > 0) this.cameras.main.shake(WALL_SHAKE.ms / 4, WALL_SHAKE.intensity * roar.level, true);
       return out.shoot && this.enemyAttacks;
     });
     for (const [pillar, n] of spawns) this.spawnMimic(pillar, n);
@@ -1225,7 +1228,7 @@ export class Stage extends Phaser.Scene {
   }
 
   /**
-   * 深淵巨蛛進場的一個 tick：音樂停下，等主角站定，牠才從畫面外一步一震地走進來。走到定位是 true。
+   * 深淵巨蛛進場的一個 tick：音樂停下，等主角站定，牠才從畫面外一步一震地走進來，走到定位咆哮。吼完是 true。
    * 主角停在 start 附近，牠站的地方還在畫面外
    */
   private enter(boss: Enemy): boolean {
@@ -1237,8 +1240,7 @@ export class Stage extends Phaser.Scene {
       this.pauseHint.setVisible(false);
       return false;
     }
-    const { phase } = boss.logic.abyss!;
-    if (phase === 'enter') return false;
+    if (entering(boss.logic)) return false;
     if (boss.x <= stop + 1) {
       this.endEntrance();
       return true;
@@ -1253,8 +1255,9 @@ export class Stage extends Phaser.Scene {
     this.pauseHint.setVisible(true);
   }
 
-  /** 跳過進場：牠直接站在定位，下一個 tick 開戰 */
+  /** 跳過進場與咆哮：牠直接站在定位，下一個 tick 開戰 */
   private skipEntrance() {
+    for (const key of SPIDER_SFX) this.sound.removeByKey(key);
     const { boss } = this.fight!;
     boss.placeAt(this.hero.x + ENEMIES.abyss_spider.enter.to, boss.y);
     walkIn(boss.logic, boss.x);

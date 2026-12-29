@@ -3,6 +3,7 @@ import type { Manifest } from '../data/manifest';
 import { ARMOR_FX } from '../data/tuning';
 import { FAR_LEGS, FAR_TINT, layout, NEAR_LEGS, shinOf, type Placed } from './abyssLayout';
 import { LEGS } from './abyssLegs';
+import { roarOf } from './abyssLogic';
 import { EnemyState, type EnemyLogic } from './enemyLogic';
 
 /** 近的四條腿畫在主角前面，從底下跑過去才像穿過牠 */
@@ -74,7 +75,7 @@ export class AbyssBody {
       put(this.legs[i].shin, shin, tint);
     });
     put(this.trunk, trunk, null);
-    const mouth = phase === 'down' ? 'dizzy' : phase === 'back' || phase === 'lunge' ? 'bite' : 'idle';
+    const mouth = phase === 'down' ? 'dizzy' : phase === 'back' || phase === 'lunge' || roarOf(e.abyss!)?.open ? 'bite' : 'idle';
     for (const o of [this.head.image, this.head.edge]) o.setFrame(`enemies/abyss_spider/${mouth}/${mouth}_00`, false, false);
     put(this.head, head, null);
     for (const v of this.views) v.setAlpha(e.state === EnemyState.Death ? Math.min(1, e.ticks / FADE_TICKS) : 1);

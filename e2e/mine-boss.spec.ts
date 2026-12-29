@@ -46,7 +46,33 @@ test('深淵巨蛛進場到一半按 Esc：馬上站在定位開戰，腳跟著�
   await shoot(page, { path: shotPath('abyss-skip') });
 });
 
-test('深淵巨蛛進場：走到一個地方就停住，牠從畫面外一步一震地走進來，走到定位才有音樂、名字與血條；之後鏡頭跟著主角', async ({ page }) => {
+for (const [name, from] of [['後仰蓄力', 5], ['咆哮到一半', 60], ['站回去', 120]] as const)
+  test(`深淵巨蛛${name}時按 Esc：半秒內開戰，吼聲停止，腳站在身體底下`, async ({ page }) => {
+    await ready(page, '?stage=mine-1&map=4&boss=1');
+    await game(page, 'enemyAttacks(false)');
+    await until(page, "s.fight.state === 'waiting' && s.hero.state === 'Idle'");
+    // 在網頁裡看到那一刻就按：不受來回的延遲影響
+    await watch(page, `
+      const { phase, t } = s.enemies[0].abyss;
+      if (phase === 'roar' && t >= ${from} && r.at === undefined) {
+        r.at = s.tick;
+        r.phase = [phase, t];
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27 }));
+        window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', code: 'Escape', keyCode: 27 }));
+      }
+      if (r.at !== undefined && s.fight.state === 'on') r.on ??= s.tick;
+      if (r.on && s.tick > r.on + 40 && !r.end) r.end = { sound: s.spiderSound, abyss: s.enemies[0].abyss, x: s.enemies[0].x, paused: s.paused, played: s.sounds.spider_intro?.length ?? 0 };
+    `);
+    await game(page, 'placeHero(700, 1980)');
+    await untilRec(page, 'r.end');
+    const r = await rec(page);
+    expect(r.on - r.at).toBeLessThan(30);
+    expect(r.end).toMatchObject({ sound: null, paused: false, abyss: { phase: 'stand' } });
+    expect(r.end.played).toBeLessThanOrEqual(1);
+    for (const f of r.end.abyss.feet) expect(Math.abs(f.x - r.end.x)).toBeLessThan(650);
+  });
+
+test('深淵巨蛛進場：走到一個地方就停住，牠從畫面外一步一震地走進來，走到定位咆哮，吼完才有音樂、名字與血條；之後鏡頭跟著主角', async ({ page }) => {
   await ready(page, '?stage=mine-1&map=4');
   await until(page, "s.fight.state === 'waiting' && s.fight.name === '' && s.hero.x === 240 && s.hero.state === 'Idle'");
   // 牠的腳最前面到腳底中心 550 px：開戰前整隻都在畫面外
@@ -55,23 +81,32 @@ test('深淵巨蛛進場：走到一個地方就停住，牠從畫面外一步�
     if (!s.entrance && !on) r.peek = Math.min(r.peek ?? 9999, b.x - 550 - s.camera.view.right);
     if (s.entrance) {
       r.from ??= s.tick;
-      if (b.abyss.phase === 'enter') {
-        r.gap ??= b.x - 550 - s.camera.view.right;
+      if (b.abyss.phase === 'enter' || b.abyss.phase === 'roar') {
         r.stood ??= s.hero.x;
         r.moved = Math.max(r.moved ?? 0, Math.abs(s.hero.x - r.stood));
+        r.hp = Math.min(r.hp ?? 9999, s.hero.hp);
         r.hud ||= s.fight.name !== '' || !!s.music.hundred_legs;
         r.quiet = Object.keys(s.music).length === 0;
+      }
+      if (b.abyss.phase === 'roar') {
+        r.roar ??= s.tick - b.abyss.t;
+        r.shook ||= s.shaking;
+      }
+      if (b.abyss.phase === 'enter') {
+        r.gap ??= b.x - 550 - s.camera.view.right;
         if (s.shaking && !r.was) r.shakes = (r.shakes ?? 0) + 1;
         r.was = s.shaking;
         r.steps = s.sounds.large_monster_impact?.length;
       }
     }
-    if (on) r.to ??= s.tick;
+    if (on) { r.to ??= s.tick; r.intro ??= s.sounds.spider_intro?.length; }
   `);
   await page.keyboard.press('3');
   await page.keyboard.down('ArrowRight');
   await until(page, 's.entrance && s.enemies[0].x < 1700');
   await shoot(page, { path: shotPath('abyss-enter') });
+  await until(page, "s.enemies[0].abyss.phase === 'roar' && s.enemies[0].abyss.t > 45");
+  await shoot(page, { path: shotPath('abyss-roar') });
   await untilRec(page, 'r.to');
   const seen = await rec(page);
   expect(seen.peek).toBeGreaterThan(0);
@@ -81,6 +116,9 @@ test('深淵巨蛛進場：走到一個地方就停住，牠從畫面外一步�
   expect(seen.hud).toBe(false);
   expect(seen.quiet).toBe(true);
   expect([seen.shakes, seen.steps]).toEqual([5, 5]);
+  expect(seen).toMatchObject({ hp: 1000, shook: true, intro: 1 });
+  // 吼約 2.4 秒；開戰的那一刻是每幀看一次，多留幾個 tick
+  expect(Math.abs(seen.to - seen.roar - 144)).toBeLessThan(12);
   expect((seen.to - seen.from) / 60).toBeGreaterThan(4);
   await until(page, "s.fight.state === 'on' && s.fight.name === '深淵巨蛛' && s.music.hundred_legs?.state === 'playing' && !s.music.silken_fumes");
   await until(page, 's.hero.x > 1500 && s.camera.view.left > 300');
