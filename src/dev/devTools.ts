@@ -14,6 +14,7 @@ import type { Enemy } from '../entities/Enemy';
 import { abyssHarm } from '../entities/abyssLogic';
 import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
 import { shadowOf } from '../entities/slimeKing';
+import { MOOD_NAME } from '../scenes/mood';
 import { cutinProgress, heroView, HeroState, phaseOf, webHero, type Attack, type XMoveStats } from '../entities/heroLogic';
 import type { Dialogue } from '../scenes/Dialogue';
 import type { GameOver } from '../scenes/GameOver';
@@ -104,6 +105,8 @@ export interface GameState {
   bossSilk: number;
   /** 正要掉下來的蜘蛛：影子在哪 */
   drops: { x: number; y: number }[];
+  /** 這張地圖的光影：每一種圖看得到幾張、腳下有幾個陰影；behind＝全部畫在門與所有角色後面 */
+  mood: { counts: Record<string, number>; shadows: number; behind: boolean };
   /** 重擊落地的揚塵；behindHero＝畫在主角後面 */
   dust: { x: number; width: number; t: number; behindHero: boolean }[];
   /** 地圖上還沒被吃掉的道具 */
@@ -274,6 +277,8 @@ interface Tools {
   oneTickPerFrame(on: boolean): void;
   /** 要不要畫面：關掉時邏輯照跑、不算繪，沒有 GPU 的瀏覽器測試才跑得到 60 fps */
   render(on: boolean): void;
+  /** 顯示或藏起光影；換地圖之後又是顯示的 */
+  showMood(on: boolean): void;
 }
 
 declare global {
@@ -294,6 +299,21 @@ const musicState = (scene: Phaser.Scene): GameState['music'] =>
   Object.fromEntries(MUSIC.flatMap((key) => scene.sound.getAll(key).filter((s) => !s.pendingRemove).map((s) => [key, { state: windState([s]), seek: (s as Phaser.Sound.WebAudioSound).seek }])));
 
 const cameraView = ({ zoom, worldView: v }: Phaser.Cameras.Scene2D.Camera) => ({ zoom, view: { left: v.left, right: v.right, top: v.top, bottom: v.bottom } });
+
+const moodParts = (scene: Stage) => scene.children.list.filter((o) => o.name === MOOD_NAME) as (Phaser.GameObjects.Image | Phaser.GameObjects.Container)[];
+const moodView = (scene: Stage): GameState['mood'] => {
+  const { list } = scene.children;
+  const all = moodParts(scene);
+  const counts: Record<string, number> = {};
+  for (const o of all) if ('texture' in o && o.visible) counts[o.texture.key] = (counts[o.texture.key] ?? 0) + 1;
+  // list 照畫的順序排（算繪前依 depth 穩定排序）
+  const front = Math.min(...[scene.door, scene.hero, ...scene.enemies, ...scene.npcs].map((o) => list.indexOf(o)));
+  return {
+    counts,
+    shadows: all.flatMap((o) => ('list' in o ? (o.list as Phaser.GameObjects.Image[]) : [])).filter((s) => s.visible).length,
+    behind: all.every((o) => o.depth === 0 && list.indexOf(o) < front),
+  };
+};
 
 const lineView = ({ children, ko }: Stage) => {
   const lines = children.getByName(KO_LINES) as Phaser.GameObjects.Graphics | null;
@@ -548,6 +568,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         })),
         bossSilk: scene.children.list.flatMap((o) => (o instanceof Phaser.GameObjects.Container && o.visible && !scene.drops.some((d) => d.view === o) ? o.list : [])).filter((o) => o instanceof Phaser.GameObjects.Image && o.texture.key === 'floating_silk').length,
         drops: scene.drops.map(({ x, y }) => ({ x, y })),
+        mood: moodView(scene),
         dust: scene.dust.map(({ x, width, t, view }) => ({ x, width, t, behindHero: scene.children.getIndex(view) < scene.children.getIndex(scene.hero) })),
         npcs: scene.npcs.map((n) => ({ name: n.who.name, x: n.x, facing: n.flipX ? -1 : 1, hint: n.hint.visible })),
         exitHints: scene.exitHints.map((o) => o.visible),
@@ -665,6 +686,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
       e.flash();
     }),
     render: renderSwitch(scene.game),
+    showMood: (on) => moodParts(scene).forEach((o) => o.setVisible(on)),
     oneTickPerFrame,
   };
 }

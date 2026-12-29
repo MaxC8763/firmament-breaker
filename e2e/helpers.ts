@@ -11,12 +11,17 @@ export async function ready(page: Page, query = '?stage=test') {
   await page.evaluate(() => (window as any).__game.render(false));
 }
 
-/** 截圖：打開算繪，等兩幀確定畫過了再拍，拍完關掉 */
-export async function shoot(page: Page, options: Parameters<Page['screenshot']>[0] = {}) {
-  await page.evaluate(() => new Promise<void>((done) => {
-    (window as any).__game.render(true);
+/**
+ * 截圖：打開算繪，等兩幀確定畫過了再拍，拍完關掉。CI 沒有顯示卡，蓋滿畫面的光影會讓每一幀慢三倍，
+ * 所以平常拍照先藏起來；mood＝這支測試要看光影。留作紀錄的截圖一律有光影
+ */
+export async function shoot(page: Page, { mood = false, ...options }: Parameters<Page['screenshot']>[0] & { mood?: boolean } = {}) {
+  await page.evaluate((mood) => new Promise<void>((done) => {
+    const game = (window as any).__game;
+    game.showMood?.(mood);
+    game.render(true);
     requestAnimationFrame(() => requestAnimationFrame(() => done()));
-  }));
+  }), mood || !!process.env.SAVE_SCREENSHOTS);
   const png = await page.screenshot(options);
   await page.evaluate(() => (window as any).__game.render(false));
   return png;

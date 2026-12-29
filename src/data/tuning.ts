@@ -270,6 +270,48 @@ export const ENEMY = {
  */
 export const ARMOR_FX = { color: 0xffe45c, outlinePx: 3, flashMs: 150 };
 
+/**
+ * 一套背景的光影，沒給的就不畫。fog＝霧，蓋在遠景、中景上各多濃；shafts＝斜射的光束；grade＝背景乘上的顏色；edge＝暗角；
+ * halo＝主角背後的柔光，中心離腳底 up；motes＝光點；shadow＝腳下的陰影多濃
+ */
+export interface Mood {
+  fog?: { color: number; far: number; mid: number };
+  shafts?: { color: number; alpha: number };
+  grade?: number;
+  edge?: { color: number; alpha: number };
+  halo?: { color: number; alpha: number; r: number; up: number };
+  motes?: { colors: number[]; alpha: number };
+  shadow?: number;
+}
+export const MOODS = {
+  mine: {
+    fog: { color: 0x6fa3b8, far: 0.4, mid: 0.2 },
+    grade: 0xb4bcd6,
+    edge: { color: 0x04060f, alpha: 0.85 },
+    halo: { color: 0xbfe2ff, alpha: 0.2, r: 350, up: 120 },
+    motes: { colors: [0x9fe8ff, 0xd9b8ff], alpha: 0.8 },
+    shadow: 0.5,
+  },
+  forest_void: {
+    fog: { color: 0xff9a7a, far: 0.4, mid: 0.3 },
+    shafts: { color: 0xff9c70, alpha: 0.32 },
+    grade: 0xcdb2bc,
+    edge: { color: 0x1c0716, alpha: 0.8 },
+    halo: { color: 0xffd9c4, alpha: 0.16, r: 350, up: 120 },
+    motes: { colors: [0xff7a55, 0xffc08a], alpha: 0.9 },
+    shadow: 0.5,
+  },
+  /** 明亮的森林：只有光束與遠近 */
+  forest: { fog: { color: 0xfff6c8, far: 0.6, mid: 0.5 }, shafts: { color: 0xfff0b0, alpha: 0.3 } },
+  /** 城鎮：維持清爽，只讓人站在地上 */
+  salgia: { shadow: 0.4 },
+} satisfies Record<string, Mood>;
+/** 會發光的擺設：光暈的中心離底部中心多遠、半徑、多亮 */
+export const PROP_GLOWS: Partial<Record<string, { color: number; r: number; alpha: number; x: number; up: number }>> = {
+  lamp: { color: 0xffb45a, r: 330, alpha: 0.6, x: 25, up: 95 },
+  mushrooms: { color: 0x64f0d8, r: 260, alpha: 0.4, x: 0, up: 60 },
+};
+
 /** 長衝刺撞牆：畫面震動多久、幅度（畫面大小的幾倍） */
 export const WALL_SHAKE = { ms: 250, intensity: 0.006 };
 
