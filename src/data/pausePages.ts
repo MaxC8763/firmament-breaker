@@ -23,7 +23,7 @@ export type PausePage = { tab: '操作說明'; controls: Control[] } | { tab: '�
 const CONTROLS: Control[] = [
   { keys: '← →', name: '移動', text: '按住方向鍵向左或向右走。' },
   { keys: '← ← 或 → →', name: '跑步', text: '快速連按同方向兩次，第二次按住不放。' },
-  { keys: 'Z', name: '跳躍', text: '在地面按下跳躍鍵起跳。' },
+  { keys: 'Z', name: '跳躍', text: '在地面按下跳躍鍵起跳，長按能跳更高。' },
   { keys: 'Z Z', name: '二段跳', text: '起跳後，在空中再按一次跳躍鍵。' },
   { keys: '↓ + Z', name: '穿越平台', text: '站在單向平台上，按住下鍵再跳躍即可落下。' },
   { keys: 'X', name: '普通攻擊', text: '連續按下可使出最多三段斬擊。' },
