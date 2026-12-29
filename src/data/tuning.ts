@@ -134,7 +134,7 @@ export const SUPER_A = {
    * 長條劍氣：斬擊的判定開始之前 preRollMs 生成（先出現風眼），從判定開始造成傷害 lifeMs，傷害結束時施放也結束；
    * 收尾的畫面照時間表再播完，不造成傷害。對同一個敵人最多 maxHits 段、每段間隔 intervalMs；多段攻擊不停頓
    */
-  beam: { preRollMs: 100, lifeMs: 900, maxHits: 15, intervalMs: 60, damage: 40, mp: 3 },
+  beam: { preRollMs: 100, lifeMs: 900, maxHits: 15, intervalMs: 60, damage: 80, mp: 3 },
 };
 
 /**
@@ -143,8 +143,8 @@ export const SUPER_A = {
  */
 export const SUPER_S = {
   cost: 200,
-  /** 每刺中一下 */
-  damage: 40,
+  /** 每刺中一下：HP 120 的雜兵兩下就倒，一次 10 下清得掉 5 隻 */
+  damage: 60,
   mp: 5,
   hitstopMs: 50,
   maxHits: 10,
