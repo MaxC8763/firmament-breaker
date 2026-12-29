@@ -1,7 +1,7 @@
 // 每一關的小地圖與關卡流程：座標是世界座標，地面 y＝GROUND_Y，地圖兩端是牆，入口在左端、門在右端
 import { MINE_1, type Cave } from './mine';
 import { JUMP_NPCS, PRACTICE_NPCS, SALGIA_NPCS, type Npc } from './npcs';
-import { GROUND_Y, HERO, WORLD_WIDTH, type EnemyKind, type Music } from './tuning';
+import { GROUND_Y, HERO, WORLD_WIDTH, type EnemyKind, type MOODS, type Music } from './tuning';
 
 /** 單向平台：只有上緣擋得住，從下面跳得上去。x 是左緣、top 是上緣的 y，寬是一個地板方格（240）的倍數 */
 export interface Platform {
@@ -24,6 +24,8 @@ export interface Theme {
   painted?: true;
   /** 擺設用哪一張圖；沒給就是 forest_props */
   props?: string;
+  /** 光、霧與陰影用哪一套；沒給就沒有 */
+  mood?: keyof typeof MOODS;
 }
 
 /** forest_props.png 的擺設，由左到右、由上到下（每格 512×512） */
@@ -152,7 +154,7 @@ export const MAPS: MapData[] = [
 const FOREST_THEME: Theme = { far: 'forest_far', mid: 'forest_mid', ground: 'common_grass', painted: true };
 
 /** 被異空影響的森林：同一套圖混入紅黑色 */
-const FOREST_VOID_THEME: Theme = { far: 'forest_void_far', mid: 'forest_void_mid', ground: 'forest_void', props: 'forest_void_props', painted: true };
+const FOREST_VOID_THEME: Theme = { far: 'forest_void_far', mid: 'forest_void_mid', ground: 'forest_void', props: 'forest_void_props', painted: true, mood: 'forest_void' };
 
 /** 邂逅之森第一關 */
 const FOREST_1: MapData[] = [

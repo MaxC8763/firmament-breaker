@@ -4,6 +4,7 @@ import type { Box } from '../combat/hitbox';
 import type { Rail } from '../combat/mover';
 import { PLATFORM_THICKNESS, type MapData } from '../data/maps';
 import type { Vent } from '../data/mine';
+import { drawFog } from './mood';
 
 /** 圖在遊戲裡的縮放：晶刺縮到和傷人的範圍差不多高，毒煙縮到傷人的長度 */
 const SCALE = { rock: 0.5, wall: 0.35, fill: 0.7, platform: 0.4, crystal: 0.27, vent: 0.5, smoke: 0.34, prop: 0.45 };
@@ -190,8 +191,10 @@ export function drawCave(scene: Phaser.Scene, map: MapData, solids: Box[]) {
   const cave = map.cave!;
   // 遠處的岩壁：捲動慢一半，看得出自己在移動
   scene.add.tileSprite(0, 0, map.width! / 2 + width, cave.height / 2 + height, map.theme.far).setOrigin(0).setScrollFactor(0.5);
+  drawFog(scene, map, 'far');
   // 坑木架從天花板撐到地板；調暗一點，才不會搶過前面的角色
   for (const [x, top, bottom] of cave.beams) scene.add.image(x, bottom, map.theme.mid).setOrigin(0.5, 1).setScale((bottom - top) / 1024).setTint(0x9a9a9a);
+  drawFog(scene, map, 'mid');
   if (cave.silk) drawSilk(scene, map.width!, cave.silk, solids);
   drawRock(scene, solids);
   for (const p of map.platforms) scene.add.image(p.x, p.top, 'mine_platform', `${p.w}`).setOrigin(0).setScale(SCALE.platform);

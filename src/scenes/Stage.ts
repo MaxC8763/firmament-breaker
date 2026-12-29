@@ -37,6 +37,7 @@ import type { Dialogue, DialogueData } from './Dialogue';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
 import { drawBossSilk, drawCave, drawRails, drawVents, dropShadow, showDrop } from './caveView';
 import { keyHint, lightCaps } from './keyHint';
+import { drawFog, drawMood, drawShafts, type Standing } from './mood';
 import { drawDust, drawRings, DUST_TICKS } from './puffs';
 import { FADE_MS, fadeOut } from './Title';
 
@@ -295,7 +296,7 @@ export class Stage extends Phaser.Scene {
   exitHints: Phaser.GameObjects.Container[];
   /** 終點的野莓上面的「SPACE」 */
   goalHint: Phaser.GameObjects.Text | null;
-  private door: Phaser.GameObjects.Image;
+  door: Phaser.GameObjects.Image;
   /** 礦坑的門；不是礦山就沒有 */
   doorHint: Phaser.GameObjects.Text;
   /** 第一關起點的三行操作提示；其他地圖是空的 */
@@ -332,6 +333,8 @@ export class Stage extends Phaser.Scene {
   private showSilk: ReturnType<typeof drawBossSilk> | null;
   /** 正在送回安全位置：經過幾個 tick、蓋住畫面的黑幕 */
   returning: { t: number; black: Phaser.GameObjects.Rectangle } | null;
+  /** 主角、敵人最後站過的高度：腳下的陰影留在那裡 */
+  private readonly stoodAt = new WeakMap<object, number>();
   /** 礦山裡，主角腳下的單向平台；踩著岩石或在空中是 null */
   private heroLedge: Platform | null;
   /** 這張地圖的頭目戰：waiting＝主角還沒走進場地，頭目不行動也打不到；沒有頭目的地圖是 null */
@@ -430,6 +433,11 @@ export class Stage extends Phaser.Scene {
     this.physics.disableUpdate();
 
     this.railViews = drawRails(this, this.rails);
+    // 光影畫在門、道具與所有角色後面。對話中、關卡完成後也照樣動
+    const showMood = drawMood(this, map);
+    const onDrawn = (_time: number, delta: number) => showMood(delta, this.hero, () => this.standing());
+    this.events.on(Phaser.Scenes.Events.POST_UPDATE, onDrawn);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off(Phaser.Scenes.Events.POST_UPDATE, onDrawn));
     this.showVents = drawVents(this, map.cave?.vents ?? []);
     const { manifest } = this;
     // 第一關起點的路牌上方：開頭用得到的三個操作，畫在角色後面，跟著地圖捲動。技能等有 MP 才放得出來，留給操作說明
@@ -1926,6 +1934,23 @@ export class Stage extends Phaser.Scene {
     return { width: width / this.zoom, top: height - height / this.zoom };
   }
 
+  /**
+   * 腳下有陰影的：主角、居民、敵人。地面記最後站過的高度，跳起來時陰影留在那裡變淡。
+   * 史萊姆王與深淵巨蛛沒有：牠們地上的影子是落點的預告，混在一起會看錯
+   */
+  private standing(): Standing[] {
+    const bodies = [this.hero, ...this.enemies.filter((e) => e.visible && e.hittable && e.logic.kind !== 'slime_king')];
+    for (const o of bodies) if (o.body.blocked.down) this.stoodAt.set(o, o.y);
+    return [
+      ...this.npcs.map((n) => ({ x: n.x, ground: n.y, width: n.displayWidth * 1.1, height: 0, alpha: 1 })),
+      ...bodies.flatMap((o) => {
+        const ground = this.stoodAt.get(o);
+        if (ground === undefined) return [];
+        return [{ x: o.x, ground, width: o === this.hero ? 180 : o.body.width * 1.5, height: ground - o.y + (o instanceof Enemy ? o.lift : 0), alpha: o === this.hero ? 1 : o.alpha }];
+      }),
+    ];
+  }
+
   /** 右上角的按鍵提示：離右邊和 HP 條離左邊一樣遠。字寬每台電腦不同，先畫再靠右 */
   private cornerHint(key: string, text: string) {
     const hint = keyHint(this, 0, HUD.hpY, [key], text).setScrollFactor(0).setDepth(900);
@@ -1956,9 +1981,12 @@ export class Stage extends Phaser.Scene {
     const imageHeight = (key: string) => this.textures.get(key).getSourceImage().height;
     const back = this.add.tileSprite(left(0.5), sky, span(0.5), GROUND_Y - sky, far).setOrigin(0).setScrollFactor(0.5, 1).setTileScale(painted ? (GROUND_Y - sky) / imageHeight(far) : BACKDROP.farScale);
     if (farTint !== undefined) back.setTint(farTint);
+    drawFog(this, map, 'far');
     const midScale = painted ? (GROUND_Y - sky) / imageHeight(mid) : BACKDROP.midScale;
     const midHeight = imageHeight(mid) * midScale;
     this.add.tileSprite(left(0.75), GROUND_Y - midHeight, span(0.75), midHeight, mid).setOrigin(0).setScrollFactor(0.75, 1).setTileScale(midScale).setTint(midTint ?? 0xffffff);
+    drawFog(this, map, 'mid');
+    drawShafts(this, map, { left: left(0.75), top: sky, width: span(0.75) });
 
     if (painted) {
       const { groundScale, groundSurface, tuft, platformScale, platformSurface, propScale, propBase } = PAINTED;

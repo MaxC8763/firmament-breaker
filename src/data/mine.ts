@@ -48,7 +48,7 @@ const vent = (x: number, y: number, dir: Vent['dir']): Vent => ({ x, y, dir });
 const safe = (x1: number, x2: number, y: number): SafeSpot => ({ x1, x2, y });
 const spider = (x: number, y: number) => ({ kind: 'mine_spider' as const, x, y });
 const plat = (x: number, top: number, w: number): Platform => ({ x, top, w });
-const THEME: MapData['theme'] = { far: 'mine_far', mid: 'mine_mid', ground: 'mine', painted: true };
+const THEME: MapData['theme'] = { far: 'mine_far', mid: 'mine_mid', ground: 'mine', painted: true, mood: 'mine' };
 
 /** 蠱毒礦山第一關 */
 export const MINE_1: MapData[] = [
