@@ -106,6 +106,24 @@ test('往下穿之後馬上二段跳：落下時照樣踩得住同一個平台',
   expect(Math.abs(landed.y - p.top)).toBeLessThan(1);
 });
 
+test('從平台衝出裂空刃：照原本的高度直飛，踩得住對面一樣高的平台', async ({ page }) => {
+  const [, from, to] = MAPS[0].platforms;
+  expect(from.top).toBe(to.top);
+  await pressOnce(page, '4', 's.enemies.length === 0');
+  await pressOnce(page, '1', 's.hero.mp >= 100');
+  await game(page, `placeHero(${from.x + from.w - 60}, ${from.top})`);
+  await until(page, `s.hero.state === 'Idle' && Math.abs(s.hero.y - ${from.top}) < 1`);
+  await watch(page, 'r.low = Math.max(r.low ?? 0, s.hero.y); if (s.hero.move) r.dashed = true;');
+  await page.keyboard.press('c');
+  await untilRec(page, 'r.dashed');
+  await until(page, "s.hero.state === 'Idle'");
+  const { hero } = await state(page);
+  expect(hero.x).toBeGreaterThan(to.x);
+  expect(Math.abs(hero.y - to.top)).toBeLessThan(0.1);
+  // 途中沒有往下掉（離開地面的那個 tick 最多差不到 1 px）
+  expect((await rec(page)).low).toBeLessThan(to.top + 1);
+});
+
 test('清光第 1 張（作弊鍵 4）→ 門打開 → 站到門前按 ↑ → 進第 2 張，HP／MP 和離開時一樣', async ({ page }) => {
   await shootMap(page, 'level-map1');
   expect((await state(page)).doorOpen).toBe(false);

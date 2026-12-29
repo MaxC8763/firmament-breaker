@@ -445,7 +445,7 @@ export class Stage extends Phaser.Scene {
       this.entry.stage === FIRST_STAGE && this.entry.map === 0
         ? [
             keyHint(this, 354, 483, ['←', '→'], '移動（連按兩下：跑步）'),
-            keyHint(this, 414, 552, ['Z'], '跳躍（空中再按一次：二段跳）'),
+            keyHint(this, 414, 552, ['Z'], '跳躍（長按跳更高，空中再按：二段跳）'),
             keyHint(this, 414, 621, ['X'], '攻擊（連按：三段斬）'),
           ]
         : [];
