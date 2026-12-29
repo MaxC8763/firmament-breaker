@@ -86,6 +86,8 @@ export interface Attack {
   queuedJump: boolean;
   /** 裂空刃判定期間的速度（沿著面向，px/s）：判定開始時照落點算 */
   dashV?: number;
+  /** 裂空刃從地面衝出平台邊緣的那個 tick（照 t 算） */
+  leftAt?: number;
   /** 突刺中按了 C 或 X（slash，和按下時按著的方向）：不碰到敵人的那個 tick 就停下 */
   stop?: { slash: boolean; dir: number } | null;
   /** 空中出招、收招中落地：剩下的收招在地面繼續，顯示落地格 */
@@ -671,6 +673,13 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
     h.carryVx = 0;
     touchDown(h);
   }
+  const airDash = a.air && !a.landed;
+  if (a.move === 'c_dash' && !airDash && !input.onGround && a.t < swingTicks(h.moves['hero/c_dash'])) {
+    // 地面的裂空刃衝出平台邊緣：從這裡起就是空中的裂空刃，照原本的高度直飛
+    takeoff(h, 0);
+    h.state = HeroState.Attack;
+    Object.assign(a, { air: true, landed: false, leftAt: a.t });
+  }
   // 接劍：第一次看到飛劍回到手上，從這個 tick 起顯示接住格
   if (a.move === 's_catch' && input.swordHome) a.homeAt ??= a.t;
   if (a.move === 'c_dash') {
@@ -866,14 +875,15 @@ function xMove(h: HeroLogic, input: HeroInput, lunge: number, carry: number, inA
 
 /**
  * 裂空刃：預備與收招不動；判定期間（突刺）照落點等速移動，速度在判定開始時算好。
- * 空中出的：預備與突刺期間不受重力、不往下掉，收招期間照一般重力下落
+ * 空中的（包括從地面衝出平台邊緣的）：預備與突刺期間不受重力、不往下掉，收招期間照一般重力下落
  */
 function dashOutput(h: HeroLogic, input: HeroInput, g: ArtGroup, frame: ArtFrame | undefined): HeroOutput {
   const a = h.attack!;
   const active = frame?.phase === 'active';
   if (active && a.dashV === undefined) a.dashV = (input.dashReach(h.facing) / phaseTicks(g, ['active'])) * TICK_HZ;
   const vx = active ? h.facing * a.dashV! : 0;
-  if (a.air && !a.landed && frame?.phase !== 'recovery') return { vx, vy: 0, gravity: false };
+  // 離開地面的那個 tick 已經被重力往下帶了一步，補回來：不然對面一樣高的平台會踩不到、撞在邊上
+  if (a.air && !a.landed && frame?.phase !== 'recovery') return { vx, vy: a.t === a.leftAt ? -GRAVITY / TICK_HZ : 0, gravity: false };
   return { vx, vy: null, gravity: true };
 }
 

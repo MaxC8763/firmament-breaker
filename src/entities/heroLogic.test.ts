@@ -1459,6 +1459,25 @@ describe('C 裂空刃', () => {
     expect(move(w)).toBe('c_dash');
   });
 
+  test('地面 C 衝出平台邊緣：高度不變、衝完全程，收招才往下掉；那次離地還有二段跳和空中 C', () => {
+    const w = new World();
+    w.y = w.floorY = -400;
+    dashed(5, w);
+    w.floorY = 0;
+    // 離開地面的那個 tick 才知道腳下空了，下一個 tick 就回到原本的高度
+    w.step();
+    while (phaseOf(w.h) === 'active') {
+      w.step();
+      if (phaseOf(w.h) === 'active') expect(w.y).toBeCloseTo(-400);
+    }
+    expect(w.x).toBeCloseTo(DASH.distance);
+    w.step();
+    expect(w.y).toBeGreaterThan(-400);
+    while (w.h.state === HeroState.Attack) w.step();
+    expect(w.x).toBeCloseTo(DASH.distance);
+    expect(w.h).toMatchObject({ state: HeroState.Air, doubleJumped: false, airDashUsed: false, airSpeed: HERO.walkSpeed });
+  });
+
   test('X 的收招可被 C 取消：收招中按 C 馬上發動', () => {
     const w = new World();
     w.h.mp = 100;
