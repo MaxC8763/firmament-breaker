@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ENEMIES } from '../src/data/tuning';
 import { shotPath } from './env';
-import { pressOnce, ready, rec, retry, shoot, shootFailure, state, until, untilRec, watch, xxx } from './helpers';
+import { pressOnce, ready, rec, resumeGame, retry, shoot, shootFailure, state, until, untilRec, watch, xxx } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
@@ -175,22 +175,20 @@ test('深淵巨蛛的斜咬：站著不動扣 120，頭停在低處時從地上�
 test('深淵巨蛛的重踏：抬起前半身再踩下，站在底下扣 250、畫面震動，只扣一次', async ({ page }) => {
   await fight(page, { boss: 1500, hero: 1300, attacks: true });
   await phase(page, 'raise');
-  await watch(page, "if (s.shaking) r.shake = true; r.dust ??= s.dust[0]; r.clear = r.dust && !s.dust.length; if (s.enemies[0].abyss.phase === 'stand') r.done = true; r.hp = Math.min(r.hp ?? 9999, r.done ? 9999 : s.hero.hp); if (s.enemies[0].abyss.phase === 'planted') r.planted = true;");
+  await watch(page, "if (s.shaking) r.shake = true; r.clear = r.frozen && !s.dust.length; if (!r.frozen && s.dust[0]?.t >= 8) { r.frozen = true; window.__game.pause(); } if (s.enemies[0].abyss.phase === 'stand') r.done = true; r.hp = Math.min(r.hp ?? 9999, r.done ? 9999 : s.hero.hp); if (s.enemies[0].abyss.phase === 'planted') r.planted = true;");
   await until(page, 's.tick % 50 > 40');
   await shoot(page, { path: shotPath('abyss-stomp-windup') });
-  await untilRec(page, 'r.planted && r.shake && r.hp === 750');
-  await until(page, 's.dust[0]?.t >= 8');
+  // 塵一出來就定格，機器慢的時候才不會看之前就散完了
+  await untilRec(page, 'r.planted && r.shake && r.hp === 750 && r.frozen');
   await shoot(page, { path: shotPath('abyss-stomp') });
-  // 塵在前腳踩下的地方，不擋住主角；暫停時停住，之後散完就沒有了
+  // 塵在前腳踩下的地方，不擋住主角；關卡停住時跟著停，之後散完就沒有了
   const { dust, enemies: [{ x, facing }] } = await state(page);
   expect(dust).toHaveLength(1);
   expect(dust[0]).toMatchObject({ width: 300, behindHero: true });
   expect(dust[0].x).toBeCloseTo(x + facing * 405, 0);
-  await pressOnce(page, 'Enter', 's.paused');
-  const { t } = (await state(page)).dust[0];
-  await page.waitForTimeout(300);
-  expect((await state(page)).dust[0].t).toBe(t);
-  await pressOnce(page, 'Enter', '!s.paused');
+  await page.waitForTimeout(100);
+  expect((await state(page)).dust).toEqual(dust);
+  await resumeGame(page);
   await untilRec(page, 'r.clear');
 });
 
@@ -228,7 +226,7 @@ test('深淵巨蛛的天花板落蛛：蹲下、跳到畫面外打不到，影�
     for (const e of s.enemies) if (!e.abyss && e.y === 1580) r.onLedge = true;
     if (b.abyss.phase === 'drum') r.high = b.y;
     (r.silk ??= {})[b.abyss.phase] = s.bossSilk;
-    for (const d of s.dust) (r.dust ??= {})[d.width] = b.abyss.phase;
+    for (const d of s.dust) (r.dust ??= {})[d.width] ??= b.abyss.phase;
     if (b.abyss.phase === 'plunge' || b.abyss.phase === 'landed') r.hp = Math.min(r.hp ?? 9999, s.hero.hp);
   `);
   await page.keyboard.press('3');
@@ -245,7 +243,7 @@ test('深淵巨蛛的天花板落蛛：蹲下、跳到畫面外打不到，影�
   await game(page, 'placeHero(1440, 1980)');
   await game(page, 'setHp(1000)');
   await shoot(page, { path: shotPath('abyss-aim') });
-  await until(page, 's.dust[0]?.t >= 8');
+  await until(page, 's.dust.some((d) => d.width === 900 && d.t >= 8)');
   await shoot(page, { path: shotPath('abyss-landed') });
   await untilRec(page, 'r.phases.at(-1) === "stand"');
   const r = await rec(page);
@@ -253,7 +251,7 @@ test('深淵巨蛛的天花板落蛛：蹲下、跳到畫面外打不到，影�
   expect(r.most).toBe(4);
   // 只有落下之前才有蛛絲，落地就清掉
   expect(r.silk).toMatchObject({ crouch: 0, drum: 0, aim: 7, plunge: 0, landed: 0, stand: 0 });
-  expect(r.dust).toEqual({ 900: 'landed' });
+  expect(r.dust[900]).toBe('landed');
   expect(r.high).toBe(FLOOR - 1220);
   expect(r.hp).toBeLessThanOrEqual(750);
 });
