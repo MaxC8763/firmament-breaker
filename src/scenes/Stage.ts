@@ -22,7 +22,7 @@ import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, MINE_DOOR, nextEntry, 
 import { talkOf } from '../data/npcs';
 import { CAMERA, CAVE_FOLLOW_Y, DASH, bossOf, ENEMIES, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SPIDER_SFX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, VENT, WALL_SHAKE, WAVE, ticks, type EnemyKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
-import { abyssProne, abyssSpan, entering, roarMouth, roarOf, walkIn, watchArena } from '../entities/abyssLogic';
+import { abyssProne, abyssSpan, aiming, entering, roarMouth, roarOf, walkIn, watchArena } from '../entities/abyssLogic';
 import { Enemy } from '../entities/Enemy';
 import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/enemyLogic';
 import { airborne, isForest, openingCool, spitBall } from '../entities/forestLogic';
@@ -35,7 +35,7 @@ import { direction, noButtons, snapFrame, TICK_MS, type Button, type InputFrame 
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
-import { drawCave, drawRails, drawVents, dropShadow, showDrop } from './caveView';
+import { drawBossSilk, drawCave, drawRails, drawVents, dropShadow, showDrop } from './caveView';
 import { keyHint, lightCaps } from './keyHint';
 import { drawRings } from './puffs';
 import { FADE_MS, fadeOut } from './Title';
@@ -326,6 +326,8 @@ export class Stage extends Phaser.Scene {
   private showVents: (t: number) => void;
   /** 深淵巨蛛咆哮的霧圈；沒有牠的地圖不建 */
   private showRings: ReturnType<typeof drawRings> | null;
+  /** 深淵巨蛛自己落下之前飄下來的蛛絲；一樣只有牠的地圖才有 */
+  private showSilk: ReturnType<typeof drawBossSilk> | null;
   /** 正在送回安全位置：經過幾個 tick、蓋住畫面的黑幕 */
   returning: { t: number; black: Phaser.GameObjects.Rectangle } | null;
   /** 礦山裡，主角腳下的單向平台；踩著岩石或在空中是 null */
@@ -469,6 +471,7 @@ export class Stage extends Phaser.Scene {
     const boss = map.arena && this.enemies.find((e) => isBoss(e.logic.kind));
     if (boss) this.fight = { boss, state: 'waiting' };
     this.showRings = boss?.logic.abyss ? drawRings(this) : null;
+    this.showSilk = boss?.logic.abyss ? drawBossSilk(this) : null;
     this.hero = new Hero(this, manifest);
     if (map.cave) this.hero.setPosition(this.safe.x, this.safe.y);
     if (this.entry.boss) this.hero.setX(map.arena!.start - 100);
@@ -824,7 +827,10 @@ export class Stage extends Phaser.Scene {
     this.rails.forEach(({ ledge }, i) => this.railViews[i].setPosition(ledge.x, ledge.top));
     this.showVents(this.caveT);
     const beast = this.fight?.boss.logic;
-    if (beast) this.showRings?.(roarOf(beast.abyss!)?.t ?? null, roarMouth(beast));
+    if (beast?.abyss) {
+      this.showRings!(roarOf(beast.abyss)?.t ?? null, roarMouth(beast));
+      this.showSilk!(aiming(beast.abyss), beast.x, beast.abyss.ground);
+    }
     this.drawHud();
     this.updateCutin();
     const open = this.isDoorOpen();

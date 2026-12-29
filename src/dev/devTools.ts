@@ -100,6 +100,8 @@ export interface GameState {
    * abyss＝深淵巨蛛正在做什麼、做到第幾個 tick、八隻腳踩在哪；
    * frame＝顯示中的格名、lift＝小跳讓圖離地多高、bodyBottom＝身體判定框的下緣 */
   enemies: { id: number; kind: string; mimic: boolean; webbed: boolean; owner: number | null; x: number; y: number; state: string; frame: string; lift: number; bodyBottom: number; facing: number; hp: number; armor: { left: number; max: number; broken: number }; outlined: boolean; flash: number | null; angle: number; dazed: boolean; shadow: { x: number; locked: boolean } | null; abyss: { phase: string; t: number; feet: { x: number; y: number }[] } | null }[];
+  /** 深淵巨蛛落下之前的蛛絲看得到幾條 */
+  bossSilk: number;
   /** 正要掉下來的蜘蛛：影子在哪 */
   drops: { x: number; y: number }[];
   /** 地圖上還沒被吃掉的道具 */
@@ -542,6 +544,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
           flash: e.flashColor,
           angle: e.angle,
         })),
+        bossSilk: scene.children.list.flatMap((o) => (o instanceof Phaser.GameObjects.Container && o.visible && !scene.drops.some((d) => d.view === o) ? o.list : [])).filter((o) => o instanceof Phaser.GameObjects.Image && o.texture.key === 'floating_silk').length,
         drops: scene.drops.map(({ x, y }) => ({ x, y })),
         npcs: scene.npcs.map((n) => ({ name: n.who.name, x: n.x, facing: n.flipX ? -1 : 1, hint: n.hint.visible })),
         exitHints: scene.exitHints.map((o) => o.visible),

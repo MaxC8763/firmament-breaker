@@ -215,6 +215,7 @@ test('深淵巨蛛的天花板落蛛：蹲下、跳到畫面外打不到，影�
     if (s.drops.length) r.drop = s.drops[0].y;
     for (const e of s.enemies) if (!e.abyss && e.y === 1580) r.onLedge = true;
     if (b.abyss.phase === 'drum') r.high = b.y;
+    (r.silk ??= {})[b.abyss.phase] = s.bossSilk;
     if (b.abyss.phase === 'plunge' || b.abyss.phase === 'landed') r.hp = Math.min(r.hp ?? 9999, s.hero.hp);
   `);
   await page.keyboard.press('3');
@@ -223,7 +224,7 @@ test('深淵巨蛛的天花板落蛛：蹲下、跳到畫面外打不到，影�
   await untilRec(page, 'r.drop && r.onLedge');
   expect((await rec(page)).drop).toBe(1580);
   await game(page, 'placeHero(2300, 1980)');
-  await phase(page, 'drum');
+  await until(page, 's.drops.length > 0');
   await shoot(page, { path: shotPath('abyss-drops') });
   await phase(page, 'aim');
   // 站到影子上等牠落下
@@ -237,6 +238,8 @@ test('深淵巨蛛的天花板落蛛：蹲下、跳到畫面外打不到，影�
   const r = await rec(page);
   expect(r.phases.join()).toMatch(/center,crouch,leap,drum,aim,plunge,landed,stand/);
   expect(r.most).toBe(4);
+  // 只有落下之前才有蛛絲，落地就清掉
+  expect(r.silk).toMatchObject({ crouch: 0, drum: 0, aim: 7, plunge: 0, landed: 0, stand: 0 });
   expect(r.high).toBe(FLOOR - 1220);
   expect(r.hp).toBeLessThanOrEqual(750);
 });

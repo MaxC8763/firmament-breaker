@@ -368,6 +368,9 @@ const at = (r: Area, x: number, y: number): Area => ({ x: r.x + x, y: r.y + y, w
 const headArea = (pose: AbyssPose): Area => at(HEAD, headOf(pose).x, headOf(pose).y);
 const trunk = (pose: AbyssPose): Area[] => [at(BODY, pose.x, pose.y), headArea(pose)];
 
+/** 在天花板上等著落下：離落下還有多近（0～1）；沒有要落下是 null */
+export const aiming = (a: Abyss): number | null => (a.phase === 'aim' ? progress(a) : null);
+
 /** 打得到的範圍（相對腳底中心）：身體與頭，重踏之後還有停在地上的前腳。在畫面外的天花板上打不到 */
 export function abyssHurt({ abyss }: EnemyLogic): Area[] {
   const a = abyss!;

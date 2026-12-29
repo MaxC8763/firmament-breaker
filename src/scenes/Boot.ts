@@ -68,6 +68,7 @@ export class Boot extends Phaser.Scene {
     cut('mine_smoke', Object.fromEntries([0, 1, 2, 3].map((i) => [`smoke_${i}`, [i * 384, 0, 384, 1024]])));
     // 左右兩端各裁掉一點：原圖的邊緣有模糊的髒點
     cut('mine_nest_silk', { web: [40, 0, 1456, 1024] });
+    cut('floating_silk', { 0: [0, 0, 96, 180], 1: [96, 0, 96, 180], 2: [192, 0, 96, 180] });
     for (const key of ['common_grass_platform', 'forest_void_platform', 'mine_platform']) cut(key, { 480: [168, 197, 1200, 120], 240: [468, 709, 600, 120] });
     // 六格的擺設
     const six = (key: string, names: readonly string[]) => cut(key, Object.fromEntries(names.map((n, i) => [n, [(i % 3) * 512, Math.floor(i / 3) * 512, 512, 512]])));
