@@ -62,6 +62,32 @@ test('打開、換頁換選項、按 Z、離開各有自己的音效，每一下
   expect(await played()).toEqual([1, 1, 0, 0]);
 });
 
+for (const keys of [['z', 'x'], ['z', 'Escape'], ['x', 'z']]) test(`選「回到大地圖」時同時按 ${keys.join(' 和 ')}：只有先按到的那一個算數`, async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await ready(page, '?stage=forest-1');
+  await until(page, 's.tick > 5');
+  await pressOnce(page, 'Enter', 's.paused');
+  await pressOnce(page, 'ArrowDown', "s.pauseMenu.option === '回到大地圖'");
+  const { tick } = await state(page);
+  // 在網頁裡同一刻按下：兩個鍵之間，遊戲來不及換場景
+  await page.evaluate((keys) => {
+    const code: Record<string, number> = { z: 90, x: 88, Escape: 27 };
+    for (const type of ['keydown', 'keyup']) for (const key of keys) window.dispatchEvent(new KeyboardEvent(type, { key, code: key, keyCode: code[key] }));
+  }, keys);
+  if (keys[0] === 'z') {
+    await until(page, 's.worldMap?.selected === 0');
+    expect(errors).toEqual([]);
+    // 遊戲停住的時候，大地圖的游標照樣會動；要進得了關卡才算真的還在跑
+    await pressOnce(page, 'z', "s.stage === 'forest-1' && s.hero?.hp > 0");
+  } else {
+    await until(page, `!s.paused && s.tick > ${tick}`);
+    const { sounds } = await state(page);
+    expect([sounds.pause_close?.length, sounds.pause_select]).toEqual([1, undefined]);
+  }
+  expect(errors).toEqual([]);
+});
+
 test('操作說明：列出每個操作，MP 消耗和遊戲裡的一樣', async ({ page }) => {
   await ready(page);
   await pressOnce(page, 'Enter', 's.paused');

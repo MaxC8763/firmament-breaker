@@ -23,6 +23,7 @@ export class Pause extends Phaser.Scene {
   private pages: PausePage[];
   private page: number;
   private option: number;
+  private leaving: boolean;
   private box: HTMLElement;
 
   constructor() {
@@ -32,6 +33,7 @@ export class Pause extends Phaser.Scene {
   init() {
     this.pages = pausePages((this.scene.get('Stage') as Stage).entry);
     this.page = this.option = 0;
+    this.leaving = false;
   }
 
   create() {
@@ -50,6 +52,7 @@ export class Pause extends Phaser.Scene {
 
     const on = (code: number, sfx: (typeof PAUSE_SFX)[number], fn: () => void) =>
       onKey(this, code, () => {
+        if (this.leaving) return;
         this.play(sfx);
         fn();
       });
@@ -103,11 +106,13 @@ export class Pause extends Phaser.Scene {
 
   /** 沒打完的不記進度 */
   private toMap() {
+    this.leaving = true;
     this.scene.stop('Stage');
     this.scene.start('WorldMap');
   }
 
   private resumeStage() {
+    this.leaving = true;
     this.scene.resume('Stage');
     this.scene.stop();
   }
