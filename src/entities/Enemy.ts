@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
 import { armored } from '../combat/armor';
 import { toWorld, type Box } from '../combat/hitbox';
+import { FOES } from '../data/foes';
 import hitboxes from '../data/hitboxes.json';
 import { frameAt, lengthOf, originOf, pivotOf, type ArtGroup, type Manifest } from '../data/manifest';
 import type { Platform } from '../data/maps';
-import { ARMOR_FX, ENEMIES, ENEMY, GROUND_Y, isBoss, ticks, type EnemyKind } from '../data/tuning';
+import { ARMOR_FX, ENEMIES, ENEMY, GROUND_Y, ticks, type EnemyKind } from '../data/tuning';
 import type { Stage } from '../scenes/Stage';
 import { AbyssBody } from './AbyssBody';
 import { abyssHurt, placeAbyss } from './abyssLogic';
@@ -144,7 +145,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   /** 被彈回來的黏網打中：雜兵纏住，頭目、柱子、木樁沒有變化。回傳有沒有纏住 */
   catchWeb(): boolean {
     const { kind } = this.logic;
-    if (isBoss(kind) || isPillar(this.logic) || kind === 'dummy') return false;
+    if (!FOES[kind].mob) return false;
     this.logic.webbed = true;
     const { w, h } = hitboxes.enemies[kind].hurtbox;
     this.web ??= this.scene.add.image(this.x, this.y, 'foes', 'enemies/mine_spider/web/web_00').setDisplaySize(w * 2.2, h * 1.3);

@@ -12,6 +12,7 @@ import { dropped, footingAt, slide, solidsOf, wallsAt, zoneBox } from '../combat
 import { handPoint, newSword, stepSword, type Sword } from '../combat/sword';
 import { hitVolume } from '../combat/sfx';
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
+import { FOES } from '../data/foes';
 import hitboxes from '../data/hitboxes.json';
 import { DIALOGUE, STAGE_TALK, type Talk } from '../data/dialogue';
 import { frameAt, originOf, type Manifest } from '../data/manifest';
@@ -866,7 +867,7 @@ export class Stage extends Phaser.Scene {
   private touchCrystals() {
     const { hero } = this;
     if (!this.map.cave) return;
-    for (const e of this.enemies) if (e.logic.hp > 0 && !isPillar(e.logic) && !isBoss(e.logic.kind) && this.crystals.some((c) => overlaps(c, toWorld(hitboxes.enemies[e.logic.kind].body, e.x, e.y, 1)))) this.impale(e);
+    for (const e of this.enemies) if (e.logic.hp > 0 && FOES[e.logic.kind].mob && this.crystals.some((c) => overlaps(c, toWorld(hitboxes.enemies[e.logic.kind].body, e.x, e.y, 1)))) this.impale(e);
     if (hero.logic.state === HeroState.Dead) return;
     if (hero.body.blocked.down && safeAt(this.map.cave.safe, hero)) this.safe = { x: hero.x, y: hero.y };
     if (!this.crystals.some((c) => overlaps(c, this.heroHurtbox()))) return;
@@ -1655,12 +1656,9 @@ export class Stage extends Phaser.Scene {
     return { width: width / this.zoom, top: height - height / this.zoom };
   }
 
-  /**
-   * 腳下有陰影的：主角、居民、敵人。地面記最後站過的高度，跳起來時陰影留在那裡變淡。
-   * 史萊姆王與深淵巨蛛沒有：牠們地上的影子是落點的預告，混在一起會看錯
-   */
+  /** 腳下有陰影的：主角、居民、敵人。地面記最後站過的高度，跳起來時陰影留在那裡變淡 */
   private standing(): Standing[] {
-    const bodies = [this.hero, ...this.enemies.filter((e) => e.visible && e.hittable && e.logic.kind !== 'slime_king')];
+    const bodies = [this.hero, ...this.enemies.filter((e) => e.hittable && FOES[e.logic.kind].shadow)];
     for (const o of bodies) if (o.body.blocked.down) this.stoodAt.set(o, o.y);
     return [
       ...this.npcs.map((n) => ({ x: n.x, ground: n.y, width: n.displayWidth + 50, height: 0, alpha: 1 })),

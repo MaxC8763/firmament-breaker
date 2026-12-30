@@ -3,6 +3,7 @@ import { armorDamage, armored, newArmor, tickArmor } from '../combat/armor';
 import type { Rect } from '../combat/hitbox';
 import { canDie, newTarget } from '../combat/attack';
 import { turnTo } from '../combat/motion';
+import { FOES } from '../data/foes';
 import { frameAt, type ArtFrame, type ArtGroup } from '../data/manifest';
 import { abyssHarm, newAbyss, settleAbyss, tickAbyss } from './abyssLogic';
 import { ENEMIES, ENEMY, FOREST, GROUND_Y, ticks, type EnemyKind } from '../data/tuning';
@@ -57,7 +58,7 @@ export function resetEnemy(e: EnemyLogic, home: { x: number; facing: 1 | -1 }): 
 export const skinOf = (e: EnemyLogic) => (e.mimic ? `void_${e.kind}` : e.kind);
 
 /** 倒下時融化，不播死亡動作 */
-export const melts = (e: EnemyLogic) => e.mimic || e.kind === 'void_rabbit';
+export const melts = (e: EnemyLogic) => e.mimic || FOES[e.kind].melts;
 
 /**
  * 被打中（damaged＝這一段有造成傷害；命中但不計段是 false）：硬直、往 dir 擊退，正在做的攻擊中斷、砲手的計時重來；
@@ -67,7 +68,8 @@ export const melts = (e: EnemyLogic) => e.mimic || e.kind === 'void_rabbit';
  */
 export function hurtEnemy(e: EnemyLogic, dir: number, damaged = true, knockback: number = ENEMY.knockback): void {
   if (e.state === EnemyState.Death || e.state === EnemyState.Gone) return;
-  if (e.kind === 'dummy') {
+  const { hit } = FOES[e.kind];
+  if (hit === 'sway') {
     e.hp = ENEMIES.dummy.hp;
     e.dying = false;
     e.hitBy.clear();
@@ -79,14 +81,10 @@ export function hurtEnemy(e: EnemyLogic, dir: number, damaged = true, knockback:
     e.ticks = ticks(ENEMIES.dummy.swayMs);
     return;
   }
-  // 柱子不硬直、不被擊退：只有打碎時才有反應
-  if (isPillar(e)) {
-    if (!e.dying) return;
-    knockback = 0;
-  }
-  // 巨蛛太重，推不動；趴著的時候再被打，也不會比較晚起來
-  if (e.abyss) knockback = 0;
-  let hurtTicks = e.abyss ? 0 : ticks(ENEMY.hurtMs);
+  if (hit === 'brittle' && !e.dying) return;
+  if (hit !== 'stagger') knockback = 0;
+  // 推不動的：趴著的時候再被打，也不會比較晚起來
+  let hurtTicks = hit === 'steady' ? 0 : ticks(ENEMY.hurtMs);
   if (!e.dying) {
     const { breakMs, breakStaggerMs } = ENEMIES[e.kind];
     if (damaged && armorDamage(e.armor, ticks(breakMs))) hurtTicks = ticks(breakStaggerMs);
@@ -115,8 +113,8 @@ export function dummySway(e: EnemyLogic): number {
   return e.knockVx * swayDeg * (e.ticks / ticks(swayMs)) * Math.sin((e.attackT * 4 * Math.PI) / ticks(swayMs));
 }
 
-/** 硬直中與待死亡的雜兵、異空柱、木樁、剛冒出來的擬體不造成碰撞傷害；霸體中被打不會硬直，所以照樣有碰撞傷害 */
-export const enemyHarmful = (e: EnemyLogic) => !isPillar(e) && e.kind !== 'dummy' && e.emerge === 0 && (e.state === EnemyState.Idle || e.state === EnemyState.Walk || e.state === EnemyState.Attack);
+/** 硬直中與待死亡的雜兵、剛冒出來的擬體不造成碰撞傷害；霸體中被打不會硬直，所以照樣有碰撞傷害 */
+export const enemyHarmful = (e: EnemyLogic) => FOES[e.kind].harmful && e.emerge === 0 && (e.state === EnemyState.Idle || e.state === EnemyState.Walk || e.state === EnemyState.Attack);
 
 /** 出招中顯示哪一格；不在出招是 undefined */
 export const attackFrame = (e: EnemyLogic): ArtFrame | undefined => {
