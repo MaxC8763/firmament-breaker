@@ -37,6 +37,7 @@ import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
 import { drawBossSilk, drawCave, drawRails, drawVents, dropShadow, showDrop } from './caveView';
+import { cornerHint, drawComplete, drawHud, pin } from './hud';
 import { keyHint, lightCaps } from './keyHint';
 import { drawFog, drawMood, drawShafts, type Standing } from './mood';
 import { loadMusic, playMusic } from './music';
@@ -70,11 +71,6 @@ const PAINTED = { groundScale: 0.7, groundSurface: 300, tuft: 11, platformScale:
 
 /** 門上面的「↑」 */
 const UP = textStyle(72, 8);
-
-/** 頭目的血條：畫面上方中央 */
-const BOSS_BAR = { y: 40, w: 800, h: 26 };
-/** HUD 的位置與大小（畫面座標） */
-const HUD = { x: 48, hpY: 40, hpWidth: 480, mpY: 84, mpWidth: 360 };
 
 /** 旋風刀的暴風圈：往 dir 前進，對碰到的敵人多段傷害，碰到敵方彈丸就反射 */
 export interface Storm {
@@ -254,15 +250,12 @@ export class Stage extends Phaser.Scene {
   /** 門上次畫成開著還是關著；沒變就不重畫 */
   private doorShown: boolean | null;
   private leftTimer?: Phaser.Time.TimerEvent;
-  hud: Phaser.GameObjects.Graphics;
+  hud: ReturnType<typeof drawHud>;
   /**
    * A 的 cut-in：場景自己的畫布貼圖、放它的 Image（畫面座標）、還原成原尺寸的 5 層。
    * shown＝上次畫的進度；draws、totalMs、maxMs＝這個場景重畫＋上傳了幾次、花了多少毫秒（開發模式看）
    */
   cutin: { texture: Phaser.Textures.CanvasTexture; image: Phaser.GameObjects.Image; layers: CutinLayers; shown: number | null; draws: number; totalMs: number; maxMs: number };
-  private mpText: Phaser.GameObjects.Text;
-  /** HUD 上次畫的 HP、MP；沒變就不重畫 */
-  private hudShown: string;
   /** 主角、頭目與發射物能到的左右邊界：平常是地圖兩端的牆，頭目戰時是場地的兩端 */
   bounds: { left: number; right: number };
   /** 礦山的岩石；平地的地圖是空的 */
@@ -291,7 +284,6 @@ export class Stage extends Phaser.Scene {
   fight: { boss: Enemy; state: 'waiting' | 'on' | 'over' } | null;
   /** 頭目正從畫面外走進來：主角不能動，走到定位才開戰。按 Esc 跳過 */
   entrance: { skip: Phaser.GameObjects.Container } | null;
-  bossName: Phaser.GameObjects.Text;
   /** 打倒頭目的演出：t＝過了幾個 tick（1/60 秒），shots＝淡出中的招式，wait＝慢動作中還要幾個 1/60 秒才跑下一個邏輯 tick，from＝開始時鏡頭的中心，lines＝四周的集中線；沒有在演是 null。演完才解除場地、開門 */
   ko: { t: number; wait: number; from: { x: number; y: number }; lines: Phaser.GameObjects.Graphics; shots: { setAlpha(alpha: number): unknown; destroy(): void }[] } | null;
   /** 打倒頭目的那一下是哪一招揮劍打的；劍氣、暴風圈這類是 null */
@@ -350,7 +342,6 @@ export class Stage extends Phaser.Scene {
     this.enemyAttacks = true;
     this.maxDeltaMs = MAX_DELTA_MS;
     this.drop = null;
-    this.hudShown = '';
     this.bounds = { left: WALL, right: this.mapWidth - WALL };
     const { cave } = this.map;
     this.solids = cave ? solidsOf({ width: this.mapWidth, ...cave }) : [];
@@ -459,19 +450,9 @@ export class Stage extends Phaser.Scene {
     if (map.cave) this.hero.body.setCollideWorldBounds(false);
     else this.physics.add.collider(this.hero, platforms, undefined, (_hero, p) => this.drop === null || Math.abs((p as Phaser.Physics.Arcade.StaticBody).y - this.drop.top) > 1);
 
-    // HUD 畫在關卡場景裡、不跟鏡頭捲動；死亡重來時跟著場景重畫
-    this.hud = this.add.graphics().setScrollFactor(0).setDepth(900);
-    this.mpText = this.add
-      .text(HUD.x + HUD.mpWidth + 16, HUD.mpY - 6, '', textStyle(26, 5))
-      .setScrollFactor(0)
-      .setDepth(900);
-    this.bossName = this.add
-      .text(this.scale.width / 2, BOSS_BAR.y + 34, '', textStyle(30, 6))
-      .setOrigin(0.5, 0)
-      .setScrollFactor(0)
-      .setDepth(900);
-    this.pauseHint = this.cornerHint('ENTER', '操作說明');
-    this.drawHud();
+    this.hud = drawHud(this, this.zoom);
+    this.pauseHint = cornerHint(this, this.zoom, 'ENTER', '操作說明');
+    this.hud.update(this.hero.logic, this.boss);
     this.showHud(true);
     // A 的 cut-in：整張畫在場景自己的畫布上，貼著畫面底部、等比放大到畫面寬，蓋在 HUD 上面；面向左時整張左右鏡射，平常藏起來
     const layers = Object.fromEntries(CUTIN_PARTS.map((part) => [part, this.unpackFrame(`cutin/cutin_${part}`)])) as CutinLayers;
@@ -484,7 +465,7 @@ export class Stage extends Phaser.Scene {
       .setDepth(960)
       .setVisible(false);
     this.cutin = { texture, image, layers, shown: null, draws: 0, totalMs: 0, maxMs: 0 };
-    for (const o of [this.hud, this.mpText, this.bossName, image]) this.pin(o);
+    pin(image, this.zoom);
 
     // 鏡頭只水平跟隨；縮小的時候，多看到的都在上面
     const { top } = this.view;
@@ -627,7 +608,7 @@ export class Stage extends Phaser.Scene {
   private startTour(then: () => void) {
     this.showHud(false);
     this.cameras.main.stopFollow();
-    this.tour = { t: 0, skip: this.cornerHint('ESC', '跳過'), then };
+    this.tour = { t: 0, skip: cornerHint(this, this.zoom, 'ESC', '跳過'), then };
   }
 
   /** 開場鏡頭的一個 tick：沒有按鍵，主角與少年照樣待機 */
@@ -669,7 +650,7 @@ export class Stage extends Phaser.Scene {
   /** 示範：接下來的 tick 用按鍵清單代替鍵盤，演完做 then */
   private startDemo(then: () => void) {
     this.pauseHint.setVisible(false);
-    this.demo = { t: -DEMO.wait, row: this.demoRow(0), skip: this.cornerHint('ESC', '跳過'), then };
+    this.demo = { t: -DEMO.wait, row: this.demoRow(0), skip: cornerHint(this, this.zoom, 'ESC', '跳過'), then };
   }
 
   /** 第 i 段的鍵帽：鏡頭縮小也一樣大 */
@@ -710,12 +691,8 @@ export class Stage extends Phaser.Scene {
     for (const o of [this.pauseHint, ...this.startHints]) o.setVisible(on);
     // 走近兩端才顯示，由邏輯 tick 打開
     for (const o of this.exitHints) o.setVisible(false);
-    this.showBars(on && !this.map.town);
-  }
-
-  /** HP、MP 條與頭目的血條；城鎮不顯示 */
-  private showBars(on: boolean) {
-    for (const o of [this.hud, this.mpText, this.bossName]) o.setVisible(on);
+    // 城鎮不顯示 HP、MP 條與頭目的血條
+    this.hud.setVisible(on && !this.map.town);
   }
 
   /** 鏡頭照走了 n 步的量去追主角 */
@@ -805,7 +782,7 @@ export class Stage extends Phaser.Scene {
       this.showRings!(roarOf(beast.abyss)?.t ?? null, roarMouth(beast));
       this.showSilk!(aiming(beast.abyss), beast.x, beast.abyss.ground);
     }
-    this.drawHud();
+    this.hud.update(this.hero.logic, this.boss);
     this.updateCutin();
     const open = this.isDoorOpen();
     if (open !== this.doorShown) {
@@ -1023,7 +1000,7 @@ export class Stage extends Phaser.Scene {
   private sendBack() {
     const { width, height } = this.scale;
     const black = this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0).setScrollFactor(0).setDepth(970);
-    this.pin(black);
+    pin(black, this.zoom);
     this.returning = { t: 0, black };
   }
 
@@ -1237,7 +1214,7 @@ export class Stage extends Phaser.Scene {
     const stop = hero.x + ENEMIES.abyss_spider.enter.to;
     if (!this.entrance) {
       playMusic(this, undefined);
-      this.entrance = { skip: this.cornerHint('ESC', '跳過') };
+      this.entrance = { skip: cornerHint(this, this.zoom, 'ESC', '跳過') };
       this.pauseHint.setVisible(false);
       return false;
     }
@@ -1385,16 +1362,7 @@ export class Stage extends Phaser.Scene {
     this.pauseHint.setVisible(false);
     // 之後不再跑 tick，風聲連同淡出中的一起清掉
     this.sounds.clear();
-    const { width, height } = this.scale;
-    this.add.graphics().setScrollFactor(0).setDepth(950).fillStyle(0x000000, 0.55).fillRect(0, 0, width, height);
-    const text = (y: number, s: string, size: number) =>
-      this.add
-        .text(width / 2, y, s, textStyle(size, 8))
-        .setOrigin(0.5)
-        .setScrollFactor(0)
-        .setDepth(951);
-    text(height / 2 - 60, '關卡完成', 112);
-    text(height / 2 + 70, this.onRoute ? '按 Z 回大地圖' : '按 Z 再玩一次', 44);
+    drawComplete(this, this.onRoute ? '按 Z 回大地圖' : '按 Z 再玩一次');
   }
 
   /** 主角的 hurtbox 碰到道具就吃掉：平台上的道具從底下跳起來，上半身碰到也算 */
@@ -1438,32 +1406,6 @@ export class Stage extends Phaser.Scene {
   /** 頭目戰時的頭目；沒在打是 null */
   get boss() {
     return this.fight?.state === 'on' ? this.fight.boss.logic : null;
-  }
-
-  /** 頭目戰時上方中央有頭目的名字與血條；左上角的 HP 條（不顯示數字）與 MP 條（數字＋每 100 一條刻度）；MP 不夠時按技能，MP 條閃白兩下 */
-  private drawHud() {
-    const { hp, mp, mpFlash } = this.hero.logic;
-    const flash = mpFlash % 9 >= 5;
-    const { boss } = this;
-    const key = `${hp}/${mp}/${flash}/${boss?.hp}`;
-    if (key === this.hudShown) return;
-    this.hudShown = key;
-    const g = this.hud.clear();
-    const bar = (y: number, w: number, h: number, ratio: number, color: number, x = HUD.x) => {
-      g.fillStyle(0x1b1b1b).fillRect(x - 4, y - 4, w + 8, h + 8);
-      g.fillStyle(0x4a4a4a).fillRect(x, y, w, h);
-      g.fillStyle(color).fillRect(x, y, w * ratio, h);
-    };
-    bar(HUD.hpY, HUD.hpWidth, 26, hp / HERO.hpMax, 0xe0464e);
-    bar(HUD.mpY, HUD.mpWidth, 18, flash ? 1 : mp / HERO.mpMax, flash ? 0xffffff : 0x3e8ef0);
-    g.lineStyle(3, 0x1b1b1b);
-    for (let v = 100; v < HERO.mpMax; v += 100) {
-      const x = HUD.x + (HUD.mpWidth * v) / HERO.mpMax;
-      g.lineBetween(x, HUD.mpY, x, HUD.mpY + 18);
-    }
-    this.mpText.setText(`${mp} / ${HERO.mpMax}`);
-    if (boss) bar(BOSS_BAR.y, BOSS_BAR.w, BOSS_BAR.h, boss.hp / ENEMIES[boss.kind].hp, 0xd9822b, (this.scale.width - BOSS_BAR.w) / 2);
-    this.bossName.setText(boss ? bossOf(boss.kind).boss! : '');
   }
 
   /** A 的 cut-in：進度變了才整張重畫並上傳；不在 cut-in 期間藏起來。面向右時左進右出，面向左時右進左出。進度跟著邏輯 tick，暫停時不變、不重畫 */
@@ -1872,20 +1814,6 @@ export class Stage extends Phaser.Scene {
         return [{ x: o.x, ground, width: o === this.hero ? 190 : o.body.width + 90, height: ground - o.y + (o instanceof Enemy ? o.lift : 0), alpha: o === this.hero ? 1 : o.alpha }];
       }),
     ];
-  }
-
-  /** 右上角的按鍵提示：離右邊和 HP 條離左邊一樣遠。字寬每台電腦不同，先畫再靠右 */
-  private cornerHint(key: string, text: string) {
-    const hint = keyHint(this, 0, HUD.hpY, [key], text).setScrollFactor(0).setDepth(900);
-    hint.setX(this.scale.width - HUD.x - hint.getBounds().right);
-    this.pin(hint);
-    return hint;
-  }
-
-  /** 不跟鏡頭捲動的東西照畫面座標擺好之後呼叫：鏡頭以畫面中心縮小，這裡放大回來、從中心推開，畫面上的位置與大小不變 */
-  private pin(o: Phaser.GameObjects.GameObject & Phaser.GameObjects.Components.Transform) {
-    const { width, height } = this.scale;
-    o.setPosition(width / 2 + (o.x - width / 2) / this.zoom, height / 2 + (o.y - height / 2) / this.zoom).setScale(o.scaleX / this.zoom, o.scaleY / this.zoom);
   }
 
   /**
