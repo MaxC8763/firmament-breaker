@@ -324,18 +324,16 @@ test('深淵巨蛛趴著時：連續技接裂空刃、再按 X，停在原地接
   await game(page, 'hitEnemies(28)');
   await phase(page, 'down');
   await watch(page, 'if (s.enemies[0].abyss.phase === "down") { r.x = s.hero.x; r.far = Math.max(r.far ?? 0, s.hero.x); r.dashes = s.hero.move === "c_dash" ? (r.dashes ?? 0) + (r.was ? 0 : 1) : (r.dashes ?? 0); r.was = s.hero.move === "c_dash"; } r.hp = s.hero.hp;');
-  // 在網頁裡每幀看招式按鍵：X1、X2 按 X，X3 按 C，過了大半的時機（出招後 13 個 tick）才按 X
+  // 在網頁裡每幀看招式按鍵：X1、X2 按 X，X3 按 C，突刺打中、命中停頓中才按 X
   await page.evaluate(() => new Promise<void>((done) => {
     const w = window as any;
     const tap = (key: string, code: string, keyCode: number) => ['keydown', 'keyup'].forEach((type) => window.dispatchEvent(new KeyboardEvent(type, { key, code, keyCode } as KeyboardEventInit)));
     let last = '';
-    let since = 0;
     const loop = () => {
-      const { hero, enemies, tick } = w.__game.getState();
+      const { hero, enemies } = w.__game.getState();
       if (enemies[0].abyss.phase !== 'down') return done();
       const now = hero.move ?? '';
-      if (now !== last) since = tick;
-      if (now === 'c_dash' ? tick >= since + 13 : now !== last || now === '') now === 'x3' ? tap('c', 'KeyC', 67) : tap('x', 'KeyX', 88);
+      if (now === 'c_dash' ? hero.frame.endsWith('c_dash_01') : now !== last || now === '') now === 'x3' ? tap('c', 'KeyC', 67) : tap('x', 'KeyX', 88);
       last = now;
       requestAnimationFrame(loop);
     };

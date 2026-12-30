@@ -167,27 +167,23 @@ for (const kind of ['heavy', 'rabbit_chief', 'slime_king'] as const) {
     const near = hitboxes.enemies[kind].hurtbox.x;
     await game(page, `spawn('${kind}', ${700 + HURT.x + HURT.w + 60 - near})`);
     await until(page, 's.enemies.length === 1');
-    // 每幀看招式按鍵：X1、X2 按 X，X3 按 C，出 C 之後 13 個 tick 才按 X；接滿三次 C、牠被打倒，或小悠跑到牠身後就停
+    // 每幀看招式按鍵：X1、X2 按 X，X3 按 C，突刺打中、命中停頓中才按 X；接滿三次 C、牠被打倒，或小悠跑到牠身後就停
     const r = await page.evaluate(([near, front]) => new Promise<any>((done) => {
       const w = window as any;
       const tap = (key: string, code: string, keyCode: number) => ['keydown', 'keyup'].forEach((type) => window.dispatchEvent(new KeyboardEvent(type, { key, code, keyCode } as KeyboardEventInit)));
       const r = { again: 0, past: false, beaten: false, gap: Infinity };
       let last = '';
-      let since = 0;
       const began = w.__game.getState().tick;
       const loop = () => {
         const { hero, enemies: [foe], tick } = w.__game.getState();
         r.beaten = !foe || foe.hp <= 0;
         r.past ||= !r.beaten && hero.x > foe.x;
         // 突刺的第一個 tick 起：敵人的近緣離小悠的前緣還有多遠
-        if (!r.beaten && hero.move === 'c_dash' && tick >= since + 7) r.gap = Math.min(r.gap, foe.x + near - hero.x - front);
+        if (!r.beaten && hero.frame.endsWith('c_dash_01')) r.gap = Math.min(r.gap, foe.x + near - hero.x - front);
         if (r.past || r.beaten || r.again === 3 || tick - began > 900) return done(r);
         const now = hero.move ?? '';
-        if (now !== last) {
-          since = tick;
-          if (last === 'c_dash' && now === 'x1') r.again++;
-        }
-        if (now === 'c_dash' ? tick >= since + 13 : now !== last || now === '') now === 'x3' ? tap('c', 'KeyC', 67) : tap('x', 'KeyX', 88);
+        if (last === 'c_dash' && now === 'x1') r.again++;
+        if (now === 'c_dash' ? hero.frame.endsWith('c_dash_01') : now !== last || now === '') now === 'x3' ? tap('c', 'KeyC', 67) : tap('x', 'KeyX', 88);
         last = now;
         requestAnimationFrame(loop);
       };
