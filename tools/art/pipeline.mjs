@@ -241,5 +241,8 @@ export function summary(m, buildDir = 'art/build') {
 
 if (path.resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
   const dirs = cliDirs();
-  console.log(summary(await buildArt(dirs), dirs.buildDir));
+  const manifest = await buildArt(dirs);
+  console.log(summary(manifest, dirs.buildDir));
+  // 本機先用佔位圖頂著；CI 與部署要失敗，不然佔位圖會跑到正式站
+  if (process.env.CI && manifest.errors.length) process.exitCode = 1;
 }

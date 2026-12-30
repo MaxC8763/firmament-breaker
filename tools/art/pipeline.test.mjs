@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -394,6 +395,34 @@ describe('沒變的圖沿用上次的結果', () => {
     expect((await build()).errors).toEqual(first.errors);
     expect(first.errors).toHaveLength(1);
     expect(errors).toEqual(printed);
+  });
+});
+
+describe('用指令跑管線', () => {
+  /** 在暫存資料夾裡跑 npm run art 的那支程式；ci＝環境變數 CI 有沒有設 */
+  function run(ci) {
+    const { CI, ...env } = process.env;
+    const r = spawnSync(process.execPath, [path.resolve('tools/art/pipeline.mjs')], { cwd: path.join(tmp, 'game'), env: ci ? { ...env, CI: 'true' } : env, encoding: 'utf8' });
+    return { status: r.status, text: r.stdout + r.stderr };
+  }
+  async function game() {
+    json('game/art/placeholder/hero/act/meta.json', META);
+    await png('game/art/placeholder/hero/act/a_00.png');
+    await png('game/art/placeholder/hero/act/a_01.png');
+  }
+
+  test('手繪的尺寸不對：CI 失敗並寫出是哪一張、應該多大；本機照常完成', async () => {
+    await game();
+    await png('game/art/export/hero/act/a_00.png', { w: 20, h: 20, right: 10, top: 0, bottom: 10 });
+    const ci = run(true);
+    expect(ci.status).toBe(1);
+    expect(ci.text).toContain('hero/act/a_00：export 的圖是 20×20，應該是 32×64');
+    expect(run(false).status).toBe(0);
+  });
+
+  test('沒有錯誤：CI 也照常完成', async () => {
+    await game();
+    expect(run(true).status).toBe(0);
   });
 });
 
