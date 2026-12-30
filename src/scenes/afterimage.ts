@@ -27,7 +27,8 @@ export function drawAfterimage(scene: Phaser.Scene, hero: Hero) {
       if (tick - last >= ticks(GHOST.everyMs)) {
         last = tick;
         const image = scene.add.image(hero.x, hero.y, hero.texture.key, hero.frame.name).setOrigin(hero.originX, hero.originY).setFlipX(hero.flipX).setTint(GHOST.tint);
-        scene.children.moveBelow(image as Phaser.GameObjects.GameObject, hero as Phaser.GameObjects.GameObject);
+        // 疊在劍光下面，光才不會被一串分身蓋住
+        scene.children.moveBelow(image as Phaser.GameObjects.GameObject, light as Phaser.GameObjects.GameObject);
         ghosts.push({ image, born: tick });
       }
     } else if (streak) streak.end ??= tick;
