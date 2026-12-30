@@ -332,11 +332,15 @@ describe('深淵巨蛛', () => {
     expect(f.slash(1400, 1)).toBe(false);
   });
 
-  test('斜咬咬得到站在平台上的主角', () => {
-    for (const y of new Set(NEST.platforms.map((p) => p.top))) {
+  test('斜咬追得到低的和中層的平台；站在最高的平台或跳得更高，不追上去，頭和身體都碰不到', () => {
+    for (const y of [...new Set(NEST.platforms.map((p) => p.top)), GROUND - 1000]) {
       const f = new Fight(1000, { x: 1500, y });
-      f.run(300);
-      expect(f.hits, `${y}`).toContainEqual({ damage: 120, attack: true });
+      let highest = 0;
+      f.run(300, () => {
+        if (f.a.phase === 'low') highest = Math.min(highest, headOf(f.a.pose).y);
+      });
+      expect(highest, `${y}`).toBeCloseTo(Math.max(headOf({ x: 0, y: 0, tilt: 0 }).y, y - GROUND - 111));
+      expect(f.hits, `${y}`).toEqual(y > TOP ? expect.arrayContaining([{ damage: 120, attack: true }]) : []);
     }
   });
 

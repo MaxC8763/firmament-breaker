@@ -99,7 +99,7 @@ const blend = (a: AbyssPose, b: AbyssPose, u: number): AbyssPose => ({
 });
 /** 咬 target：整個身體往前撲，咬越低就前傾越多，讓頭剛好到那裡 */
 function reaching(target: Point): AbyssPose {
-  const tilt = Math.min(28, Math.max(-15, (target.y - HEAD_AT.y) / 12));
+  const tilt = Math.min(28, (target.y - HEAD_AT.y) / 12);
   const head = headOf(shifted(0, 0, tilt));
   return shifted(target.x - head.x, target.y - head.y, tilt);
 }
@@ -254,7 +254,8 @@ export function tickAbyss(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyO
       return { vx: 0 };
     case 'back':
       a.pose = blend(a.from, BACK, 1 - (1 - u) ** 2);
-      if (a.t === ticks(BITE.lockMs)) a.target = { x: Math.min(BITE.range, Math.max(BITE.minRange, e.facing * dx)), y: Math.min(-105, a.heroY - e.y - 111) };
+      // 太高的不追：頭最多到平常的高度。再高的話，身體會跟著抬起來撞到最高的平台
+      if (a.t === ticks(BITE.lockMs)) a.target = { x: Math.min(BITE.range, Math.max(BITE.minRange, e.facing * dx)), y: Math.min(-105, Math.max(HEAD_AT.y, a.heroY - e.y - 111)) };
       if (!done) return { vx: 0 };
       e.swingHit = false;
       enter(e, 'lunge');

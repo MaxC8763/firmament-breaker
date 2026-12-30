@@ -133,7 +133,7 @@ test('裂空刃：突刺時留下一串分身和一條劍光，做完就全部�
   await until(page, "s.hero.state === 'Idle' && s.afterimage.ghosts === 0 && !s.afterimage.streak");
 });
 
-test('裂空刃：和敵人疊在一起時出招也打得中，起步再快也不會跳過', async ({ page }) => {
+test('裂空刃：和敵人疊在一起時出招也打得中，不會跳過', async ({ page }) => {
   await pressOnce(page, '3', 's.hero.invincible');
   await pressOnce(page, '1', 's.hero.mp >= 100');
   await game(page, 'enemyAttacks(false)');

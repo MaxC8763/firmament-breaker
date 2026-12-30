@@ -4,7 +4,7 @@ import type { Box } from '../combat/hitbox';
 import { resolveXMove, type XFoe, type XMoveMode, type XMoveQuery } from '../combat/resolveXMove';
 import { breakWeb, catchWeb, cutWeb, newWeb, tickWeb, type Web } from '../combat/web';
 import type { ArtFrame, ArtGroup } from '../data/manifest';
-import { DASH_FX, DASH, GRAVITY, HERO, ITEM, SFX_MIX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WEB, X_SPACING, ticks } from '../data/tuning';
+import { DASH, GRAVITY, HERO, ITEM, SFX_MIX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WEB, X_SPACING, ticks } from '../data/tuning';
 import {
   anyButton,
   bufferPresses,
@@ -84,10 +84,8 @@ export interface Attack {
   queuedSkill: SkillPress | null;
   /** X 連段中按的 Z：進入收招就起跳，之後按的 X 不再接招；已經按了 X 就帶到下一招 */
   queuedJump: boolean;
-  /** 裂空刃這次突刺的距離（沿著面向，px）：判定開始時照落點算 */
-  dashPx?: number;
-  /** 這次突刺先慢後快（面前貼著趴倒的巨蛛） */
-  dashPush?: boolean;
+  /** 裂空刃判定期間的速度（沿著面向，px/s）：判定開始時照落點算 */
+  dashV?: number;
   /** 裂空刃從地面衝出平台邊緣的那個 tick（照 t 算） */
   leftAt?: number;
   /** 突刺中按了 C 或 X（slash，和按下時按著的方向）：不碰到敵人的那個 tick 就停下 */
@@ -205,8 +203,6 @@ export interface HeroInput {
   blocked: { left: boolean; right: boolean };
   /** 從目前的位置往 dir 出裂空刃，實際能突進多遠（場景照牆與敵人算） */
   dashReach: (dir: 1 | -1) => number;
-  /** 面前貼著趴倒的巨蛛：突刺先慢後快，途中按 X 還留在原地 */
-  pushing?(dir: number): boolean;
   /** 主角的 hurtbox 碰著裂空刃不能停在牠身上的敵人 */
   touching: () => boolean;
   /** 畫面內（鏡頭看得到）有不是待死亡的敵人：御劍術才能發動 */
@@ -878,30 +874,18 @@ function xMove(h: HeroLogic, input: HeroInput, lunge: number, carry: number, inA
 }
 
 /**
- * 裂空刃：預備與收招不動；判定期間（突刺）移動到落點：一開始最快，減速到最後剛好停下；面前貼著趴倒的巨蛛就倒過來，先慢後快。
+ * 裂空刃：預備與收招不動；判定期間（突刺）照落點等速移動，速度在判定開始時算好。
  * 空中的（包括從地面衝出平台邊緣的）：預備與突刺期間不受重力、不往下掉，收招期間照一般重力下落
  */
 function dashOutput(h: HeroLogic, input: HeroInput, g: ArtGroup, frame: ArtFrame | undefined): HeroOutput {
   const a = h.attack!;
   const active = frame?.phase === 'active';
-  let vx = 0;
-  if (active) {
-    a.dashPx ??= input.dashReach(h.facing);
-    a.dashPush ??= input.pushing?.(h.facing) ?? false;
-    const n = phaseTicks(g, ['active']);
-    /** 還剩 left 個 tick 時，離落點還有全程的多少；每個 tick 的位移加起來就是全程 */
-    const rest = (left: number) => (a.dashPush ? 1 - (1 - left / n) ** 3 : (left / n) ** 3);
-    const left = swingTicks(g) - a.t;
-    vx = h.facing * a.dashPx * (rest(left) - rest(left - 1)) * TICK_HZ;
-  }
+  if (active && a.dashV === undefined) a.dashV = (input.dashReach(h.facing) / phaseTicks(g, ['active'])) * TICK_HZ;
+  const vx = active ? h.facing * a.dashV! : 0;
   // 離開地面的那個 tick 已經被重力往下帶了一步，補回來：不然對面一樣高的平台會踩不到、撞在邊上
   if (a.air && !a.landed && frame?.phase !== 'recovery') return { vx, vy: a.t === a.leftAt ? -GRAVITY / TICK_HZ : 0, gravity: false };
   return { vx, vy: null, gravity: true };
 }
-
-/** 裂空刃起步時拉長的程度：突刺開始是 1，慢慢降到 0 */
-export const dashStretch = (h: HeroLogic): number =>
-  dashing(h) ? Math.max(0, 1 - (h.attack!.t - phaseTicks(h.moves['hero/c_dash'], ['startup'])) / ticks(DASH_FX.stretch.ms)) : 0;
 
 /** X1～X3（地面與空中）的揮劍音效在這個 tick 播：第一個判定格的 swingLeadTicks 前，預備比這短就在招式開始時；揮空也播 */
 export function swingSoundDue(h: HeroLogic): boolean {
