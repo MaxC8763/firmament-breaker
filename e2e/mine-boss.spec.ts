@@ -291,6 +291,23 @@ test('打倒深淵巨蛛：場上的蜘蛛一起倒下，鏡頭拉近牠；演�
   await until(page, 's.complete');
 });
 
+test('打倒深淵巨蛛的那一刻，已經飛到面前的黏網：演出中穿過去，演完也沒有被纏住', async ({ page }) => {
+  await fight(page, { boss: 2600, hero: 900 });
+  await game(page, "spawn('mine_spider', 1400, false, 1980)");
+  // 球快碰到主角的那一刻才打倒牠；等到球落地，才算真的穿過去了
+  await watch(page, `
+    const near = s.bullets.some((b) => Math.hypot(b.x - s.hero.x, b.y - s.hero.y + 100) < 170);
+    if (near && !r.hit) { r.hit = true; r.before = s.hero.web.on; window.__game.setBossHp(0); }
+    if (s.ko) { r.webbed ||= s.hero.web.on; r.gone ||= s.bullets.length === 0; r.played = true; }
+    else if (r.played) r.after ??= s.hero.web.on;
+  `);
+  await game(page, 'enemyAttacks(true)');
+  await game(page, 'readyAttacks()');
+  await untilRec(page, 'r.after !== undefined');
+  const { before, webbed, gone, after } = await rec(page);
+  expect({ before, webbed, gone, after }).toEqual({ before: false, webbed: false, gone: true, after: false });
+});
+
 // 從牠前面、後面、靠牆的地方；牠會走動，也會轉身
 for (const [boss, hero, key] of [[1500, 1000, 'ArrowRight'], [1500, 1150, 'ArrowRight'], [1500, 1850, 'ArrowLeft'], [500, 900, 'ArrowLeft'], [2380, 2000, 'ArrowRight']] as const)
   test(`空中的裂空刃穿得過深淵巨蛛：牠在 ${boss}、從 ${hero} 往${key === 'ArrowRight' ? '右' : '左'}衝，停在另一邊，不會撞到牠`, async ({ page }) => {

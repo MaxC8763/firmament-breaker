@@ -1898,7 +1898,7 @@ export class Stage extends Phaser.Scene {
       const web = b.kind === 'mine_spider';
       const caught = web && !!hit?.catchWeb();
       if (hit && !web) this.strikeEnemy(p.attack!, hit, Math.sign(p.vx), 'hero_hurt');
-      const gone = hit || result === 'wall' || result === 'cut' || (result === 'hero' && (web ? webHero(this.hero.logic) : this.hurt(p.damage, Math.sign(p.vx))));
+      const gone = hit || result === 'wall' || result === 'cut' || (result === 'hero' && (web ? !this.ko && webHero(this.hero.logic) : this.hurt(p.damage, Math.sign(p.vx))));
       if (!gone) {
         sprite.setPosition(p.x, p.y);
         return true;
