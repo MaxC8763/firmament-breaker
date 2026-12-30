@@ -1377,7 +1377,7 @@ export class Stage extends Phaser.Scene {
       const boxes = e.hurtboxes().filter((b) => !this.map.cave || (b.top < bottom && top < b.bottom));
       return e.logic.abyss && boxes.length ? [abyssSpan(e.logic, boxes, DASH.ms)] : boxes;
     });
-    const walls = this.walls(this.heroBody());
+    const walls = { ...this.walls(this.heroBody()) };
     // 巨蛛還沒進場：衝到開戰的地方為止，不會衝到牠要走進來的那邊
     if (this.fight?.state === 'waiting' && this.fight.boss.logic.abyss) walls.right = Math.min(walls.right, this.map.arena!.start + 60);
     const end = resolveDash({ x, dir, distance: Math.max(0, DASH.distance - gone), body: hitboxes.body }, spans.map((s) => dashSpan(s, hitboxes.body, hitboxes.hurtbox)), walls, DASH.gap);
