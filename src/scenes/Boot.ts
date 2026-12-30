@@ -18,6 +18,8 @@ const SOUNDS = import.meta.glob<string>('../../assets/sfx/*', { query: '?url', i
 const BEAM_PAGES = import.meta.glob<string>('../../art/a_beam/*.webp', { query: '?url', import: 'default', eager: true });
 /** index.html 裡蓋在畫面上的「載入中」 */
 const loading = document.querySelector('#loading')!;
+/** 驚醒演多久：和 index.html 的 wake 一樣長 */
+const WAKE_MS = 600;
 
 let loaded = false;
 /** 等著全部載完才做的事 */
@@ -80,13 +82,28 @@ export class Boot extends Phaser.Scene {
     // ?url 的網址已經是完整路徑，不再加前綴
     this.load.setPath('');
     BEAM.pages.forEach((p, i) => this.load.image(beamTexture(i), BEAM_PAGES[`../../art/a_beam/${p.file}`]));
-    // 等到遊戲的下一步才做：在那裡面出錯，才會寫出提示
-    this.load.once(Phaser.Loader.Events.COMPLETE, () => this.events.once(Phaser.Scenes.Events.UPDATE, () => this.ready()));
     this.load.start();
     if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('talk')) this.registry.set(FIRST_TALK_KEY, true);
     if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('stage')) return;
-    loading.remove();
-    this.scene.launch('Title');
+    this.startle(() => this.scene.launch('Title'));
+  }
+
+  update() {
+    // 背後的也載完了；驚醒還在演就先等。在遊戲的一步裡做：出錯才會寫出提示
+    if (this.load.isReady() && !loading.className) this.ready();
+  }
+
+  /** 載完的瞬間小悠驚醒，演完才做 then（換場景） */
+  private startle(then: () => void) {
+    wake('載入中… 100%');
+    this.time.delayedCall(WAKE_MS, () => {
+      then();
+      // 新的場景在下一步建好、畫出來：到那時才收，中間不會閃過空的畫面
+      this.game.events.once(Phaser.Core.Events.PRE_STEP, () => {
+        loading.remove();
+        loading.className = '';
+      });
+    });
   }
 
   private ready() {
@@ -125,17 +142,21 @@ export class Boot extends Phaser.Scene {
     six('mine_props', MINE_PROPS);
     six('mine_hazards', ['crystal_0', 'crystal_1', 'crystal_2', 'vent_rest', 'vent_warn', 'vent_blow']);
     loaded = true;
-    loading.remove();
     // smoke 與 e2e 靠這個旗標知道背後的也載完了
     document.body.dataset.files = 'ready';
-    waiting?.();
     void downloadMusic();
+    if (waiting) return this.startle(() => {
+      waiting!();
+      this.scene.stop();
+    });
     this.scene.stop();
     // 開發模式可以用網址直接到大地圖（?stage=map），或直接進某一關的某一張、不記進度；其他一律先到標題。加 talk=1 就播初遇的台詞
     const stage = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('stage') : null;
-    if (stage !== null && stage !== 'map') {
+    if (stage === null) return;
+    loading.remove();
+    if (stage !== 'map') {
       this.registry.set(PRACTICE_KEY, true);
       this.scene.start('Stage', entryFromQuery(window.location.search));
-    } else if (stage === 'map') this.scene.start('WorldMap');
+    } else this.scene.start('WorldMap');
   }
 }
