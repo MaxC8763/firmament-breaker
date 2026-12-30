@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { addMp, hitSoundDue, multiHit, newAttack, strike, type AttackInstance, type HitResult } from '../combat/attack';
-import { BEAM, BEAM_EMITTER, BEAM_LIFE, BEAM_PRE, BEAM_SCALE, beamBox as beamBoxAt, beamTexture, keyAt, type BeamKey } from '../combat/beam';
+import { BEAM, BEAM_LIFE, BEAM_PRE, beamBox as beamBoxAt, keyAt } from '../combat/beam';
 import { dashSpan, resolveDash, type Span } from '../combat/dash';
 import { blackout, RETURN_END, RETURN_MOVE, safeAt, ventBox, ventPhase } from '../combat/hazards';
 import { koAt, koCenter, koSfx } from '../combat/ko';
@@ -31,12 +31,13 @@ import { isPillar, maySpawn, spawnKinds } from '../entities/pillarLogic';
 import { isSpider, lookAround, webBall } from '../entities/spiderLogic';
 import { Hero } from '../entities/Hero';
 import { Npc, TALK_HINT, TALK_HINT_UP, TALK_RANGE } from '../entities/Npc';
-import { activeFrame, casting, cutinProgress, dropInputs, eatItem, HeroState, hurtHero, runDirection, skipToRecovery, spikeHero, standAgain, standFor, swingSoundDue, webHero, type Attack, type Move, type XSpace } from '../entities/heroLogic';
+import { activeFrame, casting, dropInputs, eatItem, HeroState, hurtHero, runDirection, skipToRecovery, spikeHero, standAgain, standFor, swingSoundDue, webHero, type Attack, type Move, type XSpace } from '../entities/heroLogic';
 import { direction, followRate, noButtons, snapFrame, TICK_MS, type Button, type InputFrame } from '../input/input';
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
 import { drawBackground, drawDoor, PAINTED } from './background';
-import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
+import { drawBeam, showBeam } from './beamView';
+import { createCutin, CUTIN_TEXTURE } from './cutinView';
 import { drawBossSilk, drawRails, drawVents, dropShadow, showDrop } from './caveView';
 import { cornerHint, drawComplete, drawHud, pin } from './hud';
 import { keyHint, lightCaps } from './keyHint';
@@ -84,36 +85,6 @@ export interface Beam {
   attack: AttackInstance;
 }
 
-/**
- * 照時間表的一格擺好長條劍氣的每張圖：位置是相對發射點、面向右的圖 px（容器負責放大與鏡射）。
- * 風眼切成發射點左右兩半，白齒只畫發射點與前端之間的欄
- */
-function showBeam(parts: Phaser.GameObjects.Image[], k: BeamKey) {
-  const [eyeRight, body, ...rest] = parts;
-  const eyeLeft = rest.pop()!;
-  const place = (image: Phaser.GameObjects.Image, name: string | null, dx = 0, alpha = 1) => {
-    image.setVisible(name !== null);
-    if (name === null) return null;
-    const f = BEAM.frames[name];
-    image.setTexture(beamTexture(f.page), name).setPosition(dx + f.at[0], f.at[1]).setAlpha(alpha);
-    return f;
-  };
-  place(body, k.body);
-  const eye = place(eyeRight, k.eye, 0, k.eyeAlpha);
-  place(eyeLeft, k.eye, 0, k.eyeAlpha);
-  if (eye) {
-    const [, , w, h] = eye.rect;
-    const cut = Math.min(Math.max(-eye.at[0], 0), w);
-    eyeRight.setCrop(cut, 0, w - cut, h);
-    eyeLeft.setCrop(0, 0, cut, h);
-  }
-  rest.forEach((image, i) => {
-    const c = k.crests[i];
-    const f = place(image, c?.frame ?? null, c?.x, c?.alpha);
-    if (f) image.setCrop(c.from, 0, c.to - c.from, f.rect[3]);
-  });
-}
-
 /** 飛劍追擊的對象：刺 hurtbox 的中心 */
 interface SwordFoe {
   e: Enemy;
@@ -128,9 +99,6 @@ export interface FlyingSword {
   sprite: Phaser.GameObjects.Sprite;
   attack: AttackInstance;
 }
-
-/** A 的 cut-in 畫在這張場景自己的畫布貼圖上；場景結束時拿掉，下一個場景重建一張 */
-export const CUTIN_TEXTURE = 'cutin_canvas';
 
 /** 卡頓後最多補多少時間，避免一次補跑太多 tick */
 const MAX_DELTA_MS = 100;
@@ -236,11 +204,7 @@ export class Stage extends Phaser.Scene {
   /** 右上角的「ENTER 操作說明」 */
   pauseHint: Phaser.GameObjects.Container;
   hud: ReturnType<typeof drawHud>;
-  /**
-   * A 的 cut-in：場景自己的畫布貼圖、放它的 Image（畫面座標）、還原成原尺寸的 5 層。
-   * shown＝上次畫的進度；draws、totalMs、maxMs＝這個場景重畫＋上傳了幾次、花了多少毫秒（開發模式看）
-   */
-  cutin: { texture: Phaser.Textures.CanvasTexture; image: Phaser.GameObjects.Image; layers: CutinLayers; shown: number | null; draws: number; totalMs: number; maxMs: number };
+  cutin: ReturnType<typeof createCutin>;
   /** 主角、頭目與發射物能到的左右邊界：平常是地圖兩端的牆，頭目戰時是場地的兩端 */
   bounds: { left: number; right: number };
   /** 礦山的岩石；平地的地圖是空的 */
@@ -433,18 +397,7 @@ export class Stage extends Phaser.Scene {
     this.pauseHint = cornerHint(this, this.zoom, 'ENTER', '操作說明');
     this.hud.update(this.hero.logic, this.boss);
     this.showHud(true);
-    // A 的 cut-in：整張畫在場景自己的畫布上，貼著畫面底部、等比放大到畫面寬，蓋在 HUD 上面；面向左時整張左右鏡射，平常藏起來
-    const layers = Object.fromEntries(CUTIN_PARTS.map((part) => [part, this.unpackFrame(`cutin/cutin_${part}`)])) as CutinLayers;
-    const texture = this.textures.createCanvas(CUTIN_TEXTURE, CUTIN_SIZE.width, CUTIN_SIZE.height)!;
-    const image = this.add
-      .image(0, this.scale.height, CUTIN_TEXTURE)
-      .setOrigin(0, 1)
-      .setScale(this.scale.width / CUTIN_SIZE.width)
-      .setScrollFactor(0)
-      .setDepth(960)
-      .setVisible(false);
-    this.cutin = { texture, image, layers, shown: null, draws: 0, totalMs: 0, maxMs: 0 };
-    pin(image, this.zoom);
+    this.cutin = createCutin(this, this.zoom);
 
     // 鏡頭只水平跟隨；縮小的時候，多看到的都在上面
     const { top } = this.view;
@@ -762,7 +715,7 @@ export class Stage extends Phaser.Scene {
       this.showSilk!(aiming(beast.abyss), beast.x, beast.abyss.ground);
     }
     this.hud.update(this.hero.logic, this.boss);
-    this.updateCutin();
+    this.cutin.update(this.hero.logic);
     const open = this.isDoorOpen();
     if (open !== this.door.open) {
       if (open && this.door.open === false) this.sounds.sfx('door');
@@ -1372,36 +1325,6 @@ export class Stage extends Phaser.Scene {
     return this.fight?.state === 'on' ? this.fight.boss.logic : null;
   }
 
-  /** A 的 cut-in：進度變了才整張重畫並上傳；不在 cut-in 期間藏起來。面向右時左進右出，面向左時右進左出。進度跟著邏輯 tick，暫停時不變、不重畫 */
-  private updateCutin() {
-    const c = this.cutin;
-    const p = cutinProgress(this.hero.logic);
-    c.image.setVisible(p !== null).setFlipX(this.hero.logic.facing < 0);
-    if (p === null) {
-      c.shown = null;
-      return;
-    }
-    if (p === c.shown) return;
-    const start = performance.now();
-    drawCutin(c.texture.context, c.layers, p);
-    c.texture.refresh();
-    const ms = performance.now() - start;
-    c.shown = p;
-    c.draws++;
-    c.totalMs += ms;
-    c.maxMs = Math.max(c.maxMs, ms);
-  }
-
-  /** atlas 的一格還原成裁切透明邊之前的原尺寸，放回原本的位置、畫在一張自己的小畫布上（直接拉伸裁切後的圖會移動筆鋒） */
-  private unpackFrame(name: string) {
-    const frame = this.textures.getFrame('art', name);
-    const canvas = document.createElement('canvas');
-    canvas.width = frame.realWidth;
-    canvas.height = frame.realHeight;
-    canvas.getContext('2d')!.drawImage(frame.source.image!, frame.cutX, frame.cutY, frame.cutWidth, frame.cutHeight, frame.x, frame.y, frame.cutWidth, frame.cutHeight);
-    return canvas;
-  }
-
   /** 斬擊在判定格打雜兵；劍氣整段飛行都會打 */
   private resolveHits() {
     const hero = this.hero;
@@ -1600,9 +1523,7 @@ export class Stage extends Phaser.Scene {
   private spawnBeam() {
     const { x, y } = this.hero;
     const dir = this.hero.logic.facing;
-    const parts = Array.from({ length: 7 }, () => this.add.image(0, 0, beamTexture(0)).setOrigin(0, 0).setVisible(false));
-    const view = this.add.container(x + dir * BEAM_EMITTER.x, y + BEAM_EMITTER.y, parts).setScale(dir * BEAM_SCALE, BEAM_SCALE);
-    this.beams.push({ view, parts, x, y, dir, age: -1, attack: newAttack(multiHit(beam)) });
+    this.beams.push({ ...drawBeam(this, x, y, dir), x, y, dir, age: -1, attack: newAttack(multiHit(beam)) });
     // 風聲播一次就停（約 1.9 秒，含前面的預備與後面的餘風）；每道劍氣各播各的
     this.sounds.event('a_beam_wind');
   }
