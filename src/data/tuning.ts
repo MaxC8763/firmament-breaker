@@ -216,6 +216,9 @@ export const SLASH = {
 /** 音效：同一個攻擊實例的命中音效至少隔 hitGapMs 才再播；暴風圈都消失後，風聲在 windFadeMs 內淡出 */
 export const SOUND = { hitGapMs: 80, windFadeMs: 150 };
 
+/** 標題、開場、大地圖用得到的檔（圖與音效的檔名）：先載這些就開始，其餘的看得到標題之後才在背後載。這三個場景用到新的檔就加進來 */
+export const FIRST_FILES = ['title_sword', 'title_logo', 'opening_meteor', 'opening_wake', 'world_map', 'pickup'];
+
 /** 每首音樂（assets/music/ 的檔名）的音量（0～1）：原檔的響度不同，調到聽起來差不多大聲 */
 export const MUSIC_GAIN = { gemlight: 0.7, berry_trail: 0.55, sunbeam_dash: 0.6, horn_rush: 0.6, distorted_life: 0.34, obsidian_pulse: 0.42, rabbit_revel: 0.54, silken_fumes: 0.44, hundred_legs: 0.45 };
 /** 音樂，整首循環 */

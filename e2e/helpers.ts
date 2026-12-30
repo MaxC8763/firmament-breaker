@@ -11,6 +11,17 @@ export async function ready(page: Page, query = '?stage=test') {
   await page.evaluate(() => (window as any).__game.render(false));
 }
 
+/** 扣住網址符合的檔案，不讓它載好；呼叫回傳的函式才放行 */
+export async function hold(page: Page, url: Parameters<Page['route']>[0]) {
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route(url, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return release;
+}
+
 /**
  * 截圖：打開算繪，等兩幀確定畫過了再拍，拍完關掉。CI 沒有顯示卡，蓋滿畫面的光影會讓每一幀慢三倍，
  * 所以平常拍照先藏起來；mood＝這支測試要看光影。留作紀錄的截圖一律有光影

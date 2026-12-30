@@ -227,6 +227,8 @@ export interface GameState {
   bounds: { left: number; right: number };
   /** 開著的音樂：檔名 → 播放中或暫停、播到第幾秒 */
   music: Record<string, { state: 'playing' | 'paused' | null; seek: number }>;
+  /** 記憶體裡有哪幾首音樂 */
+  songs: string[];
   /** 畫面正在震動 */
   shaking: boolean;
   /** 不在大地圖 */
@@ -242,10 +244,12 @@ export interface SceneView {
   title?: { leaving: boolean };
   opening?: { image: string; fading: boolean; top: number; bottom: number };
   dialogue?: GameState['dialogue'];
+  /** 看得到、卻用到還沒載好的圖的東西有幾個 */
+  missing?: number;
 }
 
 interface Tools {
-  getState(): GameState | (SceneView & Pick<GameState, 'music'>);
+  getState(): GameState | (SceneView & Pick<GameState, 'music' | 'songs'>);
   /** 暫停與繼續關卡場景（畫面照樣算繪）：瀏覽器測試用來定格截圖 */
   pause(): void;
   resume(): void;
@@ -302,6 +306,11 @@ const windState = (all: Phaser.Sound.BaseSound[]) => (all.some((s) => s.isPlayin
 const musicState = (scene: Phaser.Scene): GameState['music'] =>
   Object.fromEntries(MUSIC.flatMap((key) => scene.sound.getAll(key).filter((s) => !s.pendingRemove).map((s) => [key, { state: windState([s]), seek: (s as Phaser.Sound.WebAudioSound).seek }])));
 
+const songs = ({ cache }: Phaser.Scene) => MUSIC.filter((key) => cache.audio.exists(key));
+
+const missing = ({ scene }: Phaser.Scene) =>
+  scene.manager.getScenes(true).flatMap((s) => s.children.getAll('visible', true) as Phaser.GameObjects.Image[]).filter((o) => o.texture?.key === '__MISSING').length;
+
 const cameraView = ({ zoom, worldView: v }: Phaser.Cameras.Scene2D.Camera) => ({ zoom, view: { left: v.left, right: v.right, top: v.top, bottom: v.bottom } });
 
 const moodParts = (scene: Stage) => scene.children.list.filter((o) => o.name === MOOD_NAME) as (Phaser.GameObjects.Image | Phaser.GameObjects.Container)[];
@@ -347,7 +356,7 @@ const renderSwitch = (game: Phaser.Game) => (on: boolean) => {
 /** 關卡以外的場景：view 是這個場景自己的狀態 */
 export function installSceneTools(scene: Phaser.Scene, view: () => SceneView) {
   window.__game = {
-    getState: () => ({ ...view(), music: musicState(scene), koSound: koSound(scene) }),
+    getState: () => ({ ...view(), music: musicState(scene), songs: songs(scene), missing: missing(scene), koSound: koSound(scene) }),
     render: renderSwitch(scene.game),
   };
 }
@@ -631,6 +640,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         sounds,
         wind: windState(scene.sound.getAll('storm')),
         music: musicState(scene),
+        songs: songs(scene),
         beamWind: windState(scene.sound.getAll('a_beam_wind_b')),
         xMove: hero.logic.attack?.xm ? { action: hero.logic.attack.move, phase: phaseOf(hero.logic), ...hero.logic.attack.xm, modes: [...hero.logic.attack.xm.modes] } : null,
         xMoveLog: [...xMoveLog],

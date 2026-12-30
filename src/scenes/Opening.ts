@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { OPENING } from '../data/dialogue';
 import { levelStart, ROUTE } from '../data/maps';
 import { installSceneTools } from '../dev/devTools';
+import { whenLoaded } from './Boot';
 import type { Dialogue, DialogueData } from './Dialogue';
 import { onKey } from './Stage';
 import { FADE_MS, fadeOut, glow } from './Title';
@@ -58,7 +59,7 @@ export class Opening extends Phaser.Scene {
       if (next < OPENING.length) return this.scene.start('Opening', { at: next });
       const stage = this.scene.get('Stage');
       stage.events.once(Phaser.Scenes.Events.CREATE, () => stage.cameras.main.fadeIn(FADE_MS));
-      this.scene.start('Stage', levelStart(ROUTE[0]));
+      whenLoaded(this, () => this.scene.start('Stage', levelStart(ROUTE[0])));
     });
   }
 }

@@ -30,7 +30,9 @@ const start = () => new Game({
   // 暫停畫面用 HTML 排版：疊在畫布上的一層，跟著畫布縮放
   dom: { createContainer: true },
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  render: { antialias: true, pixelArt: false },
+  // 一次只畫一張貼圖：一次畫幾張就要一支不同的著色器，第一次碰到才現場編，畫面會停住。
+  // 固定一張就只有一種，載入時就編好
+  render: { antialias: true, pixelArt: false, maxTextures: 1 },
   physics: { default: 'arcade' },
   // 後面的場景畫在上面：對話、暫停畫面與遊戲結束蓋在關卡上
   scene: [Boot, Title, Opening, WorldMap, Stage, Dialogue, Pause, GameOver],

@@ -3,6 +3,7 @@ import { BEAM, beamTexture } from '../combat/beam';
 import type { Manifest } from '../data/manifest';
 import { PROPS } from '../data/maps';
 import { MINE_PROPS } from '../data/mine';
+import { FIRST_FILES } from '../data/tuning';
 import { entryFromQuery } from '../dev/stageList';
 import { versioned } from '../update';
 import { paintMood } from './mood';
@@ -11,21 +12,61 @@ import { FIRST_TALK_KEY, PRACTICE_KEY } from './Stage';
 
 // 背景與地形的圖不進 atlas：用 Vite 的 ?url 拿到建置後的網址（已經含正式站的子路徑），鍵是檔名（不含副檔名）
 const IMAGES = import.meta.glob<string>(['../../assets/backgrounds/*', '../../assets/terrain/*.png', '../../assets/props/*.png', '../../assets/portraits/*', '../../assets/town/*'], { query: '?url', import: 'default', eager: true });
-const SOUNDS = import.meta.glob<string>(['../../assets/sfx/*', '../../assets/music/*'], { query: '?url', import: 'default', eager: true });
+const SOUNDS = import.meta.glob<string>('../../assets/sfx/*', { query: '?url', import: 'default', eager: true });
 // 長條劍氣的圖集頁（npm run art:beam 產生；source/ 底下的原檔不載入）
 const BEAM_PAGES = import.meta.glob<string>('../../art/a_beam/*.webp', { query: '?url', import: 'default', eager: true });
 /** index.html 裡蓋在畫面上的「載入中」 */
 export const loading = document.querySelector('#loading')!;
+
+let loaded = false;
+/** 等著全部載完才做的事 */
+let waiting: (() => void) | undefined;
+/** 全部載完才做 then。還沒載完就先蓋上「載入中」，這個場景停在原地，按鍵沒有作用 */
+export function whenLoaded(scene: Phaser.Scene, then: () => void) {
+  if (loaded) return then();
+  waiting = then;
+  scene.scene.pause();
+  document.body.append(loading);
+}
+/** 少了任何一個檔案，後面都會出錯：不管玩到哪裡都蓋上提示 */
+function fail() {
+  loading.textContent = '載入失敗，請重新整理網頁';
+  document.body.append(loading);
+}
 const fileKey = (path: string) => path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.'));
 
-// 載入美術管線產出的 atlas（主角等一張、怪物一張、異空系一張）與 manifest，替每個有格的資料夾建好動畫
+// 先載標題、開場、大地圖用得到的檔就開始，自己留在背後載其餘的：美術管線產出的 atlas（主角等一張、怪物一張、異空系一張）
+// 與 manifest、背景、音效。全部載完，替每個有格的資料夾建好動畫
 export class Boot extends Phaser.Scene {
   constructor() {
     super('Boot');
   }
 
   preload() {
-    this.load.on(Phaser.Loader.Events.PROGRESS, (done: number) => void (loading.textContent = `載入中… ${Math.floor(done * 100)}%`));
+    this.load.on(Phaser.Loader.Events.PROGRESS, (done: number) => {
+      // 遊戲在背後還在載的時候出錯停住：路上的檔案照樣會到，不要蓋掉寫好的提示
+      if (loading.textContent!.startsWith('載入中')) loading.textContent = `載入中… ${Math.floor(done * 100)}%`;
+    });
+    this.queue(true);
+    // 下載的同時先畫好霧、塵、光的小圖：第一次來的瀏覽器要畫 0.3 秒，等看得到標題才畫，標題會停住
+    this.events.once(Phaser.Scenes.Events.UPDATE, () => {
+      paintPuffs(this.textures);
+      paintMood(this.textures);
+    });
+  }
+
+  /** 排進單張的圖與音效：first＝先載的那幾個，不然就是其餘的 */
+  private queue(first: boolean) {
+    const pick = (urls: Record<string, string>) => Object.entries(urls).map(([path, url]) => [fileKey(path), url]).filter(([key]) => FIRST_FILES.includes(key) === first);
+    for (const [key, url] of pick(IMAGES)) this.load.image(key, url);
+    for (const [key, url] of pick(SOUNDS)) this.load.audio(key, url);
+  }
+
+  create() {
+    if (this.load.totalFailed) return fail();
+    // 少幾個一起載：這時候才要的音樂不用跟幾十個檔搶頻寬
+    this.load.maxParallelDownloads = 6;
+    this.queue(false);
     // 正式站在子路徑底下，路徑要從 BASE_URL 開始
     this.load.setPath(import.meta.env.BASE_URL);
     this.load.atlas('art', versioned('atlas.png'), versioned('atlas.json'));
@@ -34,15 +75,18 @@ export class Boot extends Phaser.Scene {
     this.load.json('manifest', versioned('manifest.json'));
     // ?url 的網址已經是完整路徑，不再加前綴
     this.load.setPath('');
-    for (const [path, url] of Object.entries(IMAGES)) this.load.image(fileKey(path), url);
-    for (const [path, url] of Object.entries(SOUNDS)) this.load.audio(fileKey(path), url);
     BEAM.pages.forEach((p, i) => this.load.image(beamTexture(i), BEAM_PAGES[`../../art/a_beam/${p.file}`]));
+    // 等到遊戲的下一步才做：在那裡面出錯，才會寫出提示
+    this.load.once(Phaser.Loader.Events.COMPLETE, () => this.events.once(Phaser.Scenes.Events.UPDATE, () => this.ready()));
+    this.load.start();
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('talk')) this.registry.set(FIRST_TALK_KEY, true);
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('stage')) return;
+    loading.remove();
+    this.scene.launch('Title');
   }
 
-  create() {
-    // 少了任何一個檔案，後面都會出錯
-    if (this.load.totalFailed) return void (loading.textContent = '載入失敗，請重新整理網頁');
-    loading.remove();
+  private ready() {
+    if (this.load.totalFailed) return fail();
     const manifest: Manifest = this.cache.json.get('manifest');
     for (const [group, meta] of Object.entries(manifest.groups)) {
       if (!meta.frames) continue;
@@ -76,14 +120,17 @@ export class Boot extends Phaser.Scene {
     for (const key of ['forest_props', 'forest_void_props']) six(key, PROPS);
     six('mine_props', MINE_PROPS);
     six('mine_hazards', ['crystal_0', 'crystal_1', 'crystal_2', 'vent_rest', 'vent_warn', 'vent_blow']);
-    paintPuffs(this.textures);
-    paintMood(this.textures);
+    loaded = true;
+    loading.remove();
+    // smoke 與 e2e 靠這個旗標知道背後的也載完了
+    document.body.dataset.files = 'ready';
+    waiting?.();
+    this.scene.stop();
     // 開發模式可以用網址直接到大地圖（?stage=map），或直接進某一關的某一張、不記進度；其他一律先到標題。加 talk=1 就播初遇的台詞
     const stage = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('stage') : null;
-    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('talk')) this.registry.set(FIRST_TALK_KEY, true);
     if (stage !== null && stage !== 'map') {
       this.registry.set(PRACTICE_KEY, true);
       this.scene.start('Stage', entryFromQuery(window.location.search));
-    } else this.scene.start(stage === 'map' ? 'WorldMap' : 'Title');
+    } else if (stage === 'map') this.scene.start('WorldMap');
   }
 }

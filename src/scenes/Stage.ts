@@ -20,7 +20,7 @@ import { DEMO, DEMO_ROWS, demoFrame, litCaps, rowAt, TOUR_END, tourAt } from '..
 import { FOOD_KEY, take, type Food } from '../data/food';
 import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, MINE_DOOR, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, startOf, widthOf, type Entry, type MapData, type Platform, type StageData, type StageId } from '../data/maps';
 import { talkOf } from '../data/npcs';
-import { CAMERA, CAVE_FOLLOW_Y, DASH, bossOf, ENEMIES, GROUND_Y, HERO, KO, KO_SFX, MUSIC, MUSIC_GAIN, SFX_EVENTS, SFX_GAIN, SOUND, SPIDER_SFX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, VENT, WALL_SHAKE, WAVE, ticks, type EnemyKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
+import { CAMERA, CAVE_FOLLOW_Y, DASH, bossOf, ENEMIES, GROUND_Y, HERO, KO, KO_SFX, MUSIC, SFX_EVENTS, SFX_GAIN, SOUND, SPIDER_SFX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, VENT, WALL_SHAKE, WAVE, ticks, type EnemyKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { abyssProne, abyssSpan, aiming, entering, roarMouth, roarOf, walkIn, watchArena } from '../entities/abyssLogic';
 import { Enemy } from '../entities/Enemy';
@@ -38,6 +38,7 @@ import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
 import { drawBossSilk, drawCave, drawRails, drawVents, dropShadow, showDrop } from './caveView';
 import { keyHint, lightCaps } from './keyHint';
 import { drawFog, drawMood, drawShafts, type Standing } from './mood';
+import { loadMusic, playMusic } from './music';
 import { drawAfterimage } from './afterimage';
 import { drawDust, drawRings, DUST_TICKS } from './puffs';
 import { FADE_MS, fadeOut } from './Title';
@@ -206,15 +207,6 @@ export function onKey(scene: Phaser.Scene, code: number, fn: () => void) {
     handledKeys.add(event);
     fn();
   });
-}
-
-/** 換成這首音樂（同時只播一首），沒給就停掉。已經在播的接著播；停在暫停畫面裡、從那裡離開的，在這裡恢復 */
-export function playMusic({ sound }: Phaser.Scene, key: Music | undefined) {
-  for (const other of MUSIC) if (other !== key) sound.removeByKey(other);
-  if (!key) return;
-  const now = sound.get(key);
-  if (!now) sound.add(key, { loop: true, volume: MUSIC_GAIN[key] }).play();
-  else if (now.isPaused) now.resume();
 }
 
 /** 記在 registry：開發模式從網址或選關清單進的關卡，過關不記進度。從大地圖進關卡時關掉 */
@@ -505,7 +497,10 @@ export class Stage extends Phaser.Scene {
     const asked = played.has('jumpAsk') || this.beenTo(this.entry.stage);
     const demo = this.entry.intro === 'demo' || (this.entry.intro === 'talk' && !asked);
     if (demo) this.hero.body.reset(DEMO.x, map.platforms[0].top);
-    playMusic(this, this.stageMusic);
+    // 關卡的歌好了再載頭目的，開戰就能播
+    void playMusic(this, this.stageMusic).then(() => {
+      for (const { arena } of STAGES[this.entry.stage].maps as MapData[]) if (arena?.music) void loadMusic(this, arena.music);
+    });
     this.hero.logic.hp = this.entry.hp;
     this.hero.logic.mp = this.entry.mp;
     this.hero.show();
