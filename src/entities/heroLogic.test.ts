@@ -1634,10 +1634,11 @@ describe('突刺中按 X 接斬擊', () => {
     }
     return { w, moved: w.x - from, clear: !overlaps(toWorld(hitboxes.hurtbox, w.x, w.y, w.h.facing), w.foe!), hits: overlaps(toWorld(hitboxes.attacks.x_slash, w.x, w.y, w.h.facing), w.foe!) };
   };
-  const HOLD = ticks(DASH.holdMs);
+  /** 打中是突刺的第一個 tick；命中停頓中按的 X 由下一個 tick 處理 */
+  const LAST = C.startup + 1;
 
-  test.each(KINDS)('連段中面對 %s 出 C，250 ms 內任何時候按 X：停在原地接 X1，打得到、不碰到牠', (kind) => {
-    for (let at = 1; at <= HOLD; at++) {
+  test.each(KINDS)('連段中面對 %s 出 C，到命中停頓結束前任何時候按 X：停在原地接 X1，打得到、不碰到牠', (kind) => {
+    for (let at = 1; at <= LAST; at++) {
       for (const air of [false, true]) {
         const r = facing(kind, at, { air });
         // 太矮的敵人在腳下：擋不到、也砍不到
@@ -1653,16 +1654,78 @@ describe('突刺中按 X 接斬擊', () => {
     }
   });
 
-  test.each(KINDS)('面對 %s 出 C 不按 X：停一下就衝過去，距離、時間都不變；按反方向＋X 是穿過去回頭砍', (kind) => {
+  test.each(KINDS)('面對 %s 出 C 不按 X：打中後衝過去，距離、時間都不變；按反方向＋X 是穿過去回頭砍', (kind) => {
     const { w, moved } = facing(kind, 0);
     expect(moved).toBeCloseTo(DASH.distance);
     expect(w.h.tick).toBe(facing('grunt', 0).w.h.tick);
-    for (let at = 1; at <= HOLD; at++) {
+    for (let at = 1; at <= LAST; at++) {
       const r = facing(kind, at, { on: ['left'] });
       expect(r.moved, `${at}`).toBeGreaterThan(100);
       expect(r.w.h.facing).toBe(-1);
       expect(r, `${at}`).toMatchObject({ clear: true, hits: true });
     }
+  });
+
+  test.each(KINDS)('離遠一點對 %s 出 C：打中的那一刻還沒碰到牠，下一個 tick 按 X 就在原地接 X1、打得到；按反方向＋X 是穿過去回頭砍', (kind) => {
+    const { hurtbox } = hitboxes.enemies[kind];
+    for (let gap = X_SPACING.gap; gap < 500; gap += 7) {
+      for (const on of [[], ['left']] as Button[][]) {
+        const w = new World();
+        w.h.mp = 100;
+        w.foe = toWorld(hurtbox, hitboxes.hurtbox.x + hitboxes.hurtbox.w + gap - hurtbox.x, 0, 1);
+        // 這裡的落點固定是 720 px，不會避開敵人：只看衝得過去的距離
+        if (on.length && w.foe.right > DASH.distance - 100) continue;
+        w.enemies = [{ id: 'foe', box: w.foe, vx: 0 }];
+        w.step([], ['dash']);
+        while (!activeFrame(w.h) || !overlaps(toWorld(hitboxes.attacks.c_dash, w.x, w.y, 1), w.foe)) w.step();
+        const at = w.x;
+        w.step(on, ['attack']);
+        while (move(w) === 'c_dash') w.step();
+        const facing = on.length ? -1 : 1;
+        expect(w.h, `${gap}`).toMatchObject({ facing, attack: { move: 'x1' } });
+        if (facing > 0) expect(w.x, `${gap}`).toBe(at);
+        else expect(w.x, `${gap}`).toBeGreaterThan(w.foe.right);
+        expect(overlaps(toWorld(hitboxes.hurtbox, w.x, w.y, facing), w.foe), `${gap}`).toBe(false);
+        expect(overlaps(toWorld(hitboxes.attacks.x_slash, w.x, w.y, facing), w.foe), `${gap}`).toBe(true);
+      }
+    }
+  });
+
+  /** X3 的第 c 個 tick 按 C、第 x 個 tick 按 X（0＝和 X3 同一個 tick），做到離開 X3 與 C 為止；回傳突刺了幾個 tick */
+  const early = (c: number, x: number, setup: (w: World) => void = () => {}) => {
+    const w = new World();
+    w.h.mp = 100;
+    setup(w);
+    w.step([], ['attack']);
+    while (move(w) !== 'x3') w.step([], ['attack']);
+    w.h.buffer.length = 0;
+    let active = 0;
+    for (let t = 1; move(w) === 'x3' || move(w) === 'c_dash'; t++) {
+      w.step([], [...(t === c ? ['dash' as const] : []), ...(t === x ? ['attack' as const] : [])]);
+      if (move(w) === 'c_dash' && phaseOf(w.h) === 'active') active++;
+    }
+    return { w, active };
+  };
+
+  test('X3 揮砍中就先按好 C、再按 X：不管多早按，突刺 1 個 tick 就接 X1', () => {
+    for (let c = 1; c <= 20; c++) {
+      for (let x = c; x <= 20; x++) {
+        const { w, active } = early(c, x);
+        expect(move(w), `${c} ${x}`).toBe('x1');
+        expect(active, `${c} ${x}`).toBe(1);
+      }
+    }
+  });
+
+  test('比 C 早按、已經過期的 X 不算：照樣衝完全程', () => {
+    const { active } = early(15, 1);
+    expect(active).toBe(C.active);
+  });
+
+  test('先按好 C、X 但 MP 不夠：不出 C，X3 照常做完', () => {
+    const { w, active } = early(5, 6, (v) => { v.h.mp = 0; });
+    expect(active).toBe(0);
+    expect(w.h.state).toBe(HeroState.Idle);
   });
 
   test('預備中先按 X：突刺 1 個 tick 後出 X1', () => {

@@ -4,8 +4,9 @@ import { multiHit, newAttack, newTarget, strike } from './attack';
 import { MOVE_HIT } from './moves';
 
 describe('命中停頓', () => {
-  test('單段斬擊（X 連段、C、A、D）造成傷害時停 60 ms；御劍術每刺中一下停 50 ms', () => {
-    for (const m of ['x1', 'x2', 'x3', 'c_dash', 'a_slash', 'd_slash'] as const) expect(MOVE_HIT[m].hitstopMs, m).toBe(60);
+  test('單段斬擊（X 連段、A、D）造成傷害時停 60 ms；裂空刃停 150 ms，停頓中來得及按 X；御劍術每刺中一下停 50 ms', () => {
+    for (const m of ['x1', 'x2', 'x3', 'a_slash', 'd_slash'] as const) expect(MOVE_HIT[m].hitstopMs, m).toBe(60);
+    expect(MOVE_HIT.c_dash.hitstopMs).toBe(150);
     for (const m of ['s_throw', 's_control', 's_catch'] as const) expect(MOVE_HIT[m].hitstopMs, m).toBe(50);
     expect(ticks(MOVE_HIT.s_control.hitstopMs)).toBe(3);
   });
