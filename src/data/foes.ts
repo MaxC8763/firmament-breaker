@@ -2,6 +2,8 @@
 import type { EnemyKind } from './tuning';
 
 export interface Foe {
+  /** 怎麼決定動作、出招顯示什麼：enemyLogic 的 BRAINS。森林怪物共用一種，差別都在數值 */
+  brain: 'grunt' | 'gunner' | 'heavy' | 'dummy' | 'pillar' | 'forest' | 'spider' | 'abyss';
   /** 被打中：stagger＝硬直、後退；steady＝推不動也不硬直，破甲才倒下；brittle＝打碎之前沒有反應；sway＝打不壞，只會晃 */
   hit: 'stagger' | 'steady' | 'brittle' | 'sway';
   /** 碰到牠會受傷 */
@@ -18,20 +20,20 @@ export interface Foe {
 
 export const FOES: Record<EnemyKind, Foe> = {
   // 測試關與練習場
-  grunt:         { hit: 'stagger', harmful: true,  mob: true,  spawnable: false, melts: false, shadow: true },
-  gunner:        { hit: 'stagger', harmful: true,  mob: true,  spawnable: false, melts: false, shadow: true },
-  heavy:         { hit: 'stagger', harmful: true,  mob: true,  spawnable: false, melts: false, shadow: true },
-  dummy:         { hit: 'sway',    harmful: false, mob: false, spawnable: false, melts: false, shadow: true },
+  grunt:         { brain: 'grunt',  hit: 'stagger', harmful: true,  mob: true,  spawnable: false, melts: false, shadow: true },
+  gunner:        { brain: 'gunner', hit: 'stagger', harmful: true,  mob: true,  spawnable: false, melts: false, shadow: true },
+  heavy:         { brain: 'heavy',  hit: 'stagger', harmful: true,  mob: true,  spawnable: false, melts: false, shadow: true },
+  dummy:         { brain: 'dummy',  hit: 'sway',    harmful: false, mob: false, spawnable: false, melts: false, shadow: true },
   // 邂逅之森
-  slime:         { hit: 'stagger', harmful: true,  mob: true,  spawnable: true,  melts: false, shadow: true },
-  poison_slime:  { hit: 'stagger', harmful: true,  mob: true,  spawnable: true,  melts: false, shadow: true },
-  horned_rabbit: { hit: 'stagger', harmful: true,  mob: true,  spawnable: true,  melts: false, shadow: true },
-  big_slime:     { hit: 'stagger', harmful: true,  mob: true,  spawnable: false, melts: false, shadow: true },
-  rabbit_chief:  { hit: 'stagger', harmful: true,  mob: false, spawnable: false, melts: false, shadow: true },
-  void_pillar:   { hit: 'brittle', harmful: false, mob: false, spawnable: false, melts: false, shadow: true },
-  void_rabbit:   { hit: 'stagger', harmful: true,  mob: false, spawnable: false, melts: true,  shadow: true },
-  slime_king:    { hit: 'stagger', harmful: true,  mob: false, spawnable: false, melts: false, shadow: false },
+  slime:         { brain: 'forest', hit: 'stagger', harmful: true,  mob: true,  spawnable: true,  melts: false, shadow: true },
+  poison_slime:  { brain: 'forest', hit: 'stagger', harmful: true,  mob: true,  spawnable: true,  melts: false, shadow: true },
+  horned_rabbit: { brain: 'forest', hit: 'stagger', harmful: true,  mob: true,  spawnable: true,  melts: false, shadow: true },
+  big_slime:     { brain: 'forest', hit: 'stagger', harmful: true,  mob: true,  spawnable: false, melts: false, shadow: true },
+  rabbit_chief:  { brain: 'forest', hit: 'stagger', harmful: true,  mob: false, spawnable: false, melts: false, shadow: true },
+  void_pillar:   { brain: 'pillar', hit: 'brittle', harmful: false, mob: false, spawnable: false, melts: false, shadow: true },
+  void_rabbit:   { brain: 'forest', hit: 'stagger', harmful: true,  mob: false, spawnable: false, melts: true,  shadow: true },
+  slime_king:    { brain: 'forest', hit: 'stagger', harmful: true,  mob: false, spawnable: false, melts: false, shadow: false },
   // 蠱毒礦山
-  mine_spider:   { hit: 'stagger', harmful: true,  mob: true,  spawnable: true,  melts: false, shadow: true },
-  abyss_spider:  { hit: 'steady',  harmful: true,  mob: false, spawnable: false, melts: false, shadow: false },
+  mine_spider:   { brain: 'spider', hit: 'stagger', harmful: true,  mob: true,  spawnable: true,  melts: false, shadow: true },
+  abyss_spider:  { brain: 'abyss',  hit: 'steady',  harmful: true,  mob: false, spawnable: false, melts: false, shadow: false },
 };

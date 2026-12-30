@@ -9,12 +9,11 @@ import { ARMOR_FX, ENEMIES, ENEMY, GROUND_Y, ticks, type EnemyKind } from '../da
 import type { Stage } from '../scenes/Stage';
 import { AbyssBody } from './AbyssBody';
 import { abyssHurt, placeAbyss } from './abyssLogic';
-import { airborne, attackAction, bounceLift, gravityOf, hopView, hurtRect, starTicks } from './forestLogic';
+import { airborne, bounceLift, gravityOf, hopView, hurtRect, starTicks } from './forestLogic';
 import { isPillar, pillarAction } from './pillarLogic';
-import { attackFrame, dummySway, newEnemy, resetEnemy, skinOf, tickEnemy } from './enemyLogic';
+import { attackFrame, attackMotion, dummySway, newEnemy, resetEnemy, skinOf, tickEnemy } from './enemyLogic';
 import { EnemyState, type EnemyLogic } from './enemyState';
 import { shadowOf } from './slimeKing';
-import { isSpider, spiderAction } from './spiderLogic';
 
 /** 各狀態播哪個動作：動畫鍵是 enemies/<哪一組圖>/<動作> */
 const ACTION: Record<EnemyState, string> = {
@@ -271,7 +270,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       this.anims.resume();
       // 出招、小跳、倒下的格由邏輯指定，其他動作照動畫播
       const idlePillar = isPillar(this.logic) && this.logic.state === EnemyState.Idle;
-      const action = idlePillar ? pillarAction(this.logic) : this.logic.state === EnemyState.Attack ? (isSpider(this.logic) ? spiderAction(this.logic) : attackAction(this.logic)) : ACTION[this.logic.state];
+      const action = idlePillar ? pillarAction(this.logic) : this.logic.state === EnemyState.Attack ? attackMotion(this.logic) : ACTION[this.logic.state];
       const key = `enemies/${skinOf(this.logic)}/${action}`;
       const fall = this.logic.state === EnemyState.Death ? frameAt(this.group('death'), this.logic.deathTicks - this.logic.ticks) : undefined;
       const file = hop ? this.moveFiles[hop.frame] : (attackFrame(this.logic) ?? fall)?.file;
