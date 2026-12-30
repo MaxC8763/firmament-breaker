@@ -1610,6 +1610,61 @@ describe('突刺中按 X 接斬擊', () => {
     expect(passed).toBeGreaterThan(0);
   });
 
+  /** 和連段時一樣，隔著 X 的間距面向一隻敵人出 C，第 at 個 tick 按 on＋X（0＝不按），做到離開 C 為止；敵人每秒走近 speed px */
+  const facing = (kind: (typeof KINDS)[number], at: number, { on = [], speed = 0, air = false }: { on?: Button[]; speed?: number; air?: boolean } = {}) => {
+    const w = new World();
+    w.h.mp = 100;
+    if (air) {
+      w.step(['jump'], ['jump']);
+      for (let i = 0; i < 6; i++) w.step(['jump']);
+    }
+    const { hurtbox } = hitboxes.enemies[kind];
+    const from = w.x;
+    let x = from + hitboxes.hurtbox.x + hitboxes.hurtbox.w + X_SPACING.gap - hurtbox.x;
+    const place = () => {
+      w.foe = toWorld(hurtbox, x, 0, 1);
+      w.enemies = [{ id: 'foe', box: w.foe, vx: -speed }];
+    };
+    place();
+    w.step([], ['dash']);
+    for (let t = 1; move(w) === 'c_dash'; t++) {
+      x -= speed / TICK_HZ;
+      place();
+      w.step(t === at ? on : [], t === at ? ['attack'] : []);
+    }
+    return { w, moved: w.x - from, clear: !overlaps(toWorld(hitboxes.hurtbox, w.x, w.y, w.h.facing), w.foe!), hits: overlaps(toWorld(hitboxes.attacks.x_slash, w.x, w.y, w.h.facing), w.foe!) };
+  };
+  const HOLD = ticks(DASH.holdMs);
+
+  test.each(KINDS)('連段中面對 %s 出 C，250 ms 內任何時候按 X：停在原地接 X1，打得到、不碰到牠', (kind) => {
+    for (let at = 1; at <= HOLD; at++) {
+      for (const air of [false, true]) {
+        const r = facing(kind, at, { air });
+        // 太矮的敵人在腳下：擋不到、也砍不到
+        if (air && r.w.y < hitboxes.enemies[kind].hurtbox.y) continue;
+        expect(move(r.w), `${at}`).toBe('x1');
+        expect(r.moved, `${at}`).toBeCloseTo(0);
+        expect(r, `${at}`).toMatchObject({ clear: true, hits: true });
+      }
+      // 敵人走過來：跟著退，一樣不會穿過去
+      const r = facing(kind, at, { speed: 300 });
+      expect(r.moved, `${at}`).toBeLessThanOrEqual(0.01);
+      expect(r, `${at}`).toMatchObject({ clear: true, hits: true });
+    }
+  });
+
+  test.each(KINDS)('面對 %s 出 C 不按 X：停一下就衝過去，距離、時間都不變；按反方向＋X 是穿過去回頭砍', (kind) => {
+    const { w, moved } = facing(kind, 0);
+    expect(moved).toBeCloseTo(DASH.distance);
+    expect(w.h.tick).toBe(facing('grunt', 0).w.h.tick);
+    for (let at = 1; at <= HOLD; at++) {
+      const r = facing(kind, at, { on: ['left'] });
+      expect(r.moved, `${at}`).toBeGreaterThan(100);
+      expect(r.w.h.facing).toBe(-1);
+      expect(r, `${at}`).toMatchObject({ clear: true, hits: true });
+    }
+  });
+
   test('預備中先按 X：突刺 1 個 tick 後出 X1', () => {
     for (let at = 1; at <= C.startup; at++) {
       const w = new World();
