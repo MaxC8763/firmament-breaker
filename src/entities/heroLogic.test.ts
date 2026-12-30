@@ -57,10 +57,10 @@ const MOVES: HeroMoves = {
     ]),
     fps: 60,
   },
-  // 預備 1 格、判定 6 格、收招 2 格：5／30／10 tick
+  // 預備 1 格、判定 4 格、收招 2 格：5／20／10 tick
   'hero/c_dash': group([
     { file: 'c_dash_00', hold: 1, phase: 'startup' },
-    { file: 'c_dash_01', hold: 6, phase: 'active' },
+    { file: 'c_dash_01', hold: 4, phase: 'active' },
     { file: 'c_dash_02', hold: 2, phase: 'recovery' },
   ]),
   // 預備 2 格、判定 2 格、收招 2 格：10／10／10 tick
@@ -118,7 +118,9 @@ const X1 = { startup: 5, active: 10, recovery: 10 };
 const X3 = { startup: 10, active: 10, recovery: 20 };
 /** X2 往前踏的第一個 tick 的速度：揮砍 15 tick，等減速到 0 */
 const X2_START = ((HERO.lunge.x2 * 29) / 15 ** 2) * TICK_HZ;
-const C = { startup: 5, active: 30, recovery: 10 };
+const C = { startup: 5, active: 20, recovery: 10 };
+/** 空地上突刺 n 個 tick 後往前了多少：一開始最快，減速到最後剛好停下 */
+const dashedPx = (n: number) => DASH.distance * (1 - (1 - n / C.active) ** 3);
 const D = { startup: 5, active: 10, recovery: 10 };
 const A = { startup: 10, active: 10, recovery: 10 };
 const S = { release: 10, throw: 25, catch: 10 };
@@ -149,6 +151,7 @@ class World {
   swordReturning = false;
   /** 裂空刃不能停在牠身上的範圍（世界座標的 hurtbox）；預設是空地 */
   foe: Box | null = null;
+  pushing = false;
   /** 會擋主角的敵人（X 出招時保持間距用）；預設是空地 */
   enemies: XFoe[] = [];
 
@@ -169,6 +172,7 @@ class World {
       vy: this.vy,
       blocked: this.blocked,
       dashReach,
+      pushing: () => this.pushing,
       touching: () => this.foe !== null && overlaps(toWorld(hitboxes.hurtbox, this.x, this.y, this.h.facing), this.foe),
       enemyInView: this.enemyInView,
       swordHome: this.swordHome,
@@ -1383,7 +1387,7 @@ describe('C 裂空刃', () => {
     expect(w.h.mpFlash).toBeGreaterThan(0);
   });
 
-  test('消耗 10 MP；預備不動，判定期間等速往前 240 px，收招不動，做完回到待機', () => {
+  test('消耗 10 MP；預備不動，判定期間往前 720 px，一開始最快、越來越慢，收招不動，做完回到待機', () => {
     const w = new World();
     w.h.mp = 100;
     w.step([], ['dash']);
@@ -1392,7 +1396,9 @@ describe('C 裂空刃', () => {
     const xs = [w.x];
     while (w.h.state === HeroState.Attack) xs.push((w.step(), w.x));
     expect(xs.slice(0, C.startup)).toEqual(Array(C.startup).fill(0));
-    expect(xs[C.startup]).toBeCloseTo(DASH.distance / C.active);
+    for (let n = 1; n <= C.active; n++) expect(xs[C.startup + n - 1]).toBeCloseTo(dashedPx(n));
+    // 前 4 個 tick 就走了將近一半
+    expect(dashedPx(4) / DASH.distance).toBeGreaterThan(0.45);
     expect(xs[C.startup + C.active - 1]).toBeCloseTo(DASH.distance);
     expect(w.x).toBeCloseTo(DASH.distance);
     expect(xs.length).toBe(C.startup + C.active + C.recovery + 1);
@@ -1540,7 +1546,6 @@ describe('C 裂空刃', () => {
 });
 
 /** 突刺每個 tick 往前多少 px */
-const PER_TICK = DASH.distance / C.active;
 /** 出 C，做到突刺已經往前 n 個 tick */
 const dashed = (n: number, w = new World()) => {
   w.h.mp = 100;
@@ -1559,7 +1564,8 @@ describe('突刺中按 X 接斬擊', () => {
       w.step([], ['attack']);
       while (move(w) === 'x1') w.step();
       expect(move(w)).toBe('x2');
-      expect(w.x - from).toBeLessThan(PER_TICK);
+      // X1 自己沒有往前的位移
+      expect(w.x - from).toBeLessThan(24);
     }
   });
 
@@ -1615,7 +1621,7 @@ describe('突刺中按 X 接斬擊', () => {
       expect(moves.indexOf('x1')).toBe(C.startup);
     }
     const w = dashed(1);
-    expect(w.x).toBeCloseTo(PER_TICK);
+    expect(w.x).toBeCloseTo(dashedPx(1));
   });
 
   test('C 和 X 一起按：只出 X1，之後不會再出 C', () => {
@@ -1652,7 +1658,7 @@ describe('突刺中按 X 接斬擊', () => {
     const { x } = w;
     w.step([], ['attack']);
     while (move(w) === 'c_dash') w.step();
-    expect(w.x - x).toBeCloseTo(DASH.distance - 5 * PER_TICK);
+    expect(w.x - x).toBeCloseTo(DASH.distance - dashedPx(5));
     expect(w.h.state).toBe(HeroState.Air);
   });
 
@@ -1675,7 +1681,7 @@ describe('突刺中按 C 停下', () => {
     for (let n = 1; n < C.active; n++) {
       const w = dashed(n);
       const from = w.x;
-      expect(from).toBeCloseTo(n * PER_TICK);
+      expect(from).toBeCloseTo(dashedPx(n));
       expect(w.step([], ['dash']).vx).toBe(0);
       expect(phaseOf(w.h)).toBe('recovery');
       for (let i = 1; i < C.recovery; i++) {
@@ -1689,6 +1695,15 @@ describe('突刺中按 C 停下', () => {
       expect(w.x).toBeCloseTo(from);
       expect(w.h.mp).toBeLessThanOrEqual(100 - DASH.cost + 2);
     }
+  });
+
+  test('面前貼著趴倒的巨蛛：先慢後快，前 5 個 tick 幾乎留在原地，沒停下就照樣衝完全程', () => {
+    const w = new World();
+    w.pushing = true;
+    dashed(5, w);
+    expect(w.x).toBeLessThan(15);
+    while (w.h.attack) w.step();
+    expect(w.x).toBeCloseTo(DASH.distance);
   });
 
   test('預備中按 C 不算：照樣衝完全程', () => {
@@ -1710,7 +1725,7 @@ describe('突刺中按 C 停下', () => {
     }
   });
 
-  test('碰著敵人時按 C：照原速、保持無敵穿過去，不碰到了才停', () => {
+  test('碰著敵人時按 C：照樣衝、保持無敵穿過去，不碰到了才停', () => {
     for (const { hurtbox } of [hitboxes.enemies.grunt, hitboxes.enemies.rabbit_chief, hitboxes.enemies.slime_king]) {
       let early = 0;
       for (let n = 1; n < C.active; n++) {
@@ -1718,9 +1733,9 @@ describe('突刺中按 C 停下', () => {
         w.foe = toWorld(hurtbox, 100 - hurtbox.x, 0, 1);
         dashed(n, w);
         w.step([], ['dash']);
-        while (phaseOf(w.h) === 'active') {
+        for (let t = n + 1; phaseOf(w.h) === 'active'; t++) {
           expect(hurtHero(w.h, 50, -1)).toBe(false);
-          expect(w.h.lastVx).toBeCloseTo(PER_TICK * TICK_HZ);
+          expect(w.h.lastVx).toBeCloseTo((dashedPx(t) - dashedPx(t - 1)) * TICK_HZ);
           w.step();
         }
         // 走得完全程時落點由場景保證不碰到敵人；這裡只看提早停下的
@@ -1752,7 +1767,7 @@ describe('突刺中按 C 停下', () => {
   test('還沒停下就清掉按鍵（打倒頭目時）：照樣衝完', () => {
     const w = new World();
     w.foe = toWorld(hitboxes.enemies.slime_king.hurtbox, 200, 0, 1);
-    dashed(8, w);
+    dashed(2, w);
     w.step([], ['dash']);
     dropInputs(w.h);
     w.foe = null;

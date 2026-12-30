@@ -873,6 +873,7 @@ export class Stage extends Phaser.Scene {
       // 平地上能站的只有地面與單向平台：腳底比地面高就是踩在平台上
       onPlatform: this.hero.body.blocked.down && (this.map.cave ? this.heroLedge !== null : this.hero.body.bottom < GROUND_Y - 1),
       dashReach: (dir) => this.dashReach(dir),
+      pushing: (dir) => this.pushing(dir),
       touching: () => this.dashFoes().some((e) => !abyssProne(e.logic) && e.hurtboxes().some((b) => overlaps(this.heroHurtbox(), b))),
       enemyInView: this.enemiesInView().length > 0,
       swordHome: this.sword === null,
@@ -1357,6 +1358,13 @@ export class Stage extends Phaser.Scene {
     return this.enemies.filter((e) => e.logic.state !== EnemyState.Death && e.hittable && !isPillar(e.logic));
   }
 
+  /** 往 dir 一把劍的距離內有趴倒的巨蛛 */
+  private pushing(dir: number) {
+    const { left, right, top, bottom } = this.heroHurtbox();
+    const near = { left: left - (dir < 0 ? DASH.pushRange : 0), right: right + (dir > 0 ? DASH.pushRange : 0), top, bottom };
+    return this.dashFoes().some((e) => abyssProne(e.logic) && e.hurtboxes().some((b) => overlaps(near, b)));
+  }
+
   /** 裂空刃從目前的位置往 dir 能突進多遠：不能穿牆、可以穿過敵人，衝完不碰到敵人 */
   private dashReach(dir: 1 | -1) {
     const x = this.hero.x;
@@ -1576,7 +1584,13 @@ export class Stage extends Phaser.Scene {
     const hero = this.hero;
     const active = activeFrame(hero.logic);
     const shape = active && attackShape(HITBOXES, active.move, active.air, active.file);
-    return shape ? areaOf(shape, hero.x, hero.y, hero.logic.facing) : null;
+    const area = shape ? areaOf(shape, hero.x, hero.y, hero.logic.facing) : null;
+    // 突刺起步時一個 tick 走很遠：這一步掃過的地方也算，才不會跳過貼身的敵人
+    if (area && active!.move === 'c_dash' && 'left' in area) {
+      const dx = hero.body.velocity.x / TICK_HZ;
+      return { ...area, left: Math.min(area.left, area.left - dx), right: Math.max(area.right, area.right - dx) };
+    }
+    return area;
   }
 
   heroHurtbox(): Box {

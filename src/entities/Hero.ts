@@ -2,9 +2,9 @@ import Phaser from 'phaser';
 import { webFrame } from '../combat/web';
 import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
-import { GROUND_Y, HERO, TICK_HZ, ticks } from '../data/tuning';
+import { DASH_FX, GROUND_Y, HERO, TICK_HZ, ticks } from '../data/tuning';
 import type { InputFrame } from '../input/input';
-import { HeroState, heroView, newHero, slideLean, tickHero, type HeroInput, type HeroMoves } from './heroLogic';
+import { dashStretch, HeroState, heroView, newHero, slideLean, tickHero, type HeroInput, type HeroMoves } from './heroLogic';
 
 // 主角的薄殼：物理 body、動畫、翻面；決策都在 heroLogic
 export class Hero extends Phaser.Physics.Arcade.Sprite {
@@ -31,7 +31,8 @@ export class Hero extends Phaser.Physics.Arcade.Sprite {
     const box = hitboxes.body;
     this.body.setSize(box.w, box.h, false).setOffset(px + box.x, py + box.y);
     this.body.setCollideWorldBounds(true);
-    this.body.setGravityY(HERO.gravity).setMaxVelocityY(HERO.maxFallSpeed);
+    // Arcade 預設最快 10000 px/s：裂空刃越過很寬的敵人時，起步會比這還快
+    this.body.setGravityY(HERO.gravity).setMaxVelocity(20000, HERO.maxFallSpeed);
     const web = manifest.groups['enemies/mine_spider/web'];
     this.webFiles = web.frames!.map((f) => `enemies/mine_spider/web/${f.file}`);
     this.web = scene.add.sprite(0, 0, web.atlas, this.webFiles[0]).setOrigin(web.pivot![0] / web.canvas[0], web.pivot![1] / web.canvas[1]).setVisible(false);
@@ -41,7 +42,9 @@ export class Hero extends Phaser.Physics.Arcade.Sprite {
   }
 
   /** 跑一個邏輯 tick，把結果交給物理；回傳邏輯的結果，讓場景處理生成劍氣這類事件。stage：場景才知道的事（裂空刃的落點、畫面內的敵人、飛劍、X 出招時的周遭） */
-  step(frame: InputFrame, stage: Pick<HeroInput, 'onPlatform' | 'dashReach' | 'touching' | 'enemyInView' | 'swordHome' | 'swordReturning' | 'xSpace'>) {
+  step(frame: InputFrame, stage: Pick<HeroInput, 'onPlatform' | 'dashReach' | 'pushing' | 'touching' | 'enemyInView' | 'swordHome' | 'swordReturning' | 'xSpace'>) {
+    // 突刺時拉長只是畫面：物理跑之前還原，body 的大小才不會跟著變
+    if (this.scaleX !== 1) this.setScale(1);
     const { blocked, velocity } = this.body;
     const out = tickHero(this.logic, {
       frame,
@@ -67,6 +70,8 @@ export class Hero extends Phaser.Physics.Arcade.Sprite {
     const breathing = h.state === HeroState.Idle && h.landTicks === 0;
     this.setScale(1, breathing ? 1 + HERO.breathScale * Math.sin((h.tick * 2 * Math.PI) / ticks(HERO.breathMs)) : 1);
     this.setAngle(slideLean(h));
+    const stretch = dashStretch(h);
+    if (stretch > 0) this.setScale(1 + DASH_FX.stretch.x * stretch, 1 - DASH_FX.stretch.y * stretch);
     const web = webFrame(h.web);
     this.web.setVisible(web !== null).setPosition(this.x, this.y).setFlipX(h.facing < 0);
     if (web !== null) this.web.setFrame(this.webFiles[web]);

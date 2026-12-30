@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DOOR, HIGH, LOW, MAPS } from '../src/data/maps';
-import { ARMOR_FX, ENEMIES, ITEM, ticks } from '../src/data/tuning';
+import { ARMOR_FX, DASH, ENEMIES, ITEM, ticks } from '../src/data/tuning';
 import { shotPath } from './env';
 import { pressOnce, rec, ready, resumeGame, retry, shoot, state, until, untilRec, walkRightUntil, watch, shootFailure } from './helpers';
 
@@ -131,6 +131,20 @@ test('裂空刃：突刺時留下一串分身和一條劍光，做完就全部�
   await page.keyboard.press('c');
   await untilRec(page, 'r.ghosts >= 3 && r.streak');
   await until(page, "s.hero.state === 'Idle' && s.afterimage.ghosts === 0 && !s.afterimage.streak");
+});
+
+test('裂空刃：和敵人疊在一起時出招也打得中，起步再快也不會跳過', async ({ page }) => {
+  await pressOnce(page, '3', 's.hero.invincible');
+  await pressOnce(page, '1', 's.hero.mp >= 100');
+  await game(page, 'enemyAttacks(false)');
+  await page.evaluate(() => void (window as any).__game.oneTickPerFrame(true));
+  // 敵人的中心就在主角腳下：第一步之後，劍已經整把在牠前面
+  const { hp } = (await state(page)).enemies[0];
+  await game(page, `placeEnemy(0, ${(await state(page)).hero.x}, ${(await state(page)).hero.y})`);
+  await page.keyboard.press('c');
+  await until(page, "s.hero.move === 'c_dash'");
+  await until(page, "s.hero.state === 'Idle'");
+  expect((await state(page)).enemies[0].hp).toBe(hp - DASH.damage);
 });
 
 test('清光第 1 張（作弊鍵 4）→ 門打開 → 站到門前按 ↑ → 進第 2 張，HP／MP 和離開時一樣', async ({ page }) => {
