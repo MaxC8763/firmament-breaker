@@ -3,14 +3,16 @@ import { armorDamage, armored, newArmor, tickArmor } from '../combat/armor';
 import type { Rect } from '../combat/hitbox';
 import { canDie, newTarget } from '../combat/attack';
 import { turnTo } from '../combat/motion';
+import type { Projectile } from '../combat/projectile';
 import { FOES, type Foe } from '../data/foes';
+import type hitboxes from '../data/hitboxes.json';
 import { frameAt, type ArtFrame, type ArtGroup } from '../data/manifest';
 import { abyssHarm, newAbyss, settleAbyss, tickAbyss } from './abyssLogic';
-import { ENEMIES, ENEMY, FOREST, GROUND_Y, ticks, type EnemyKind, type ForestKind } from '../data/tuning';
-import { airborne, attackAction, forestAttacking, forestFrame, forestHit, harmless, isForest, openingCool, tickForest } from './forestLogic';
+import { ENEMIES, ENEMY, FOREST, GROUND_Y, TICK_HZ, ticks, type EnemyKind, type ForestKind } from '../data/tuning';
+import { airborne, attackAction, forestAttacking, forestFrame, forestHit, harmless, isForest, openingCool, spitBall, tickForest } from './forestLogic';
 import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyState';
 import { isPillar, tickPillar } from './pillarLogic';
-import { biteHit, spiderAction, spiderAttacking, spiderFrame, tickSpider } from './spiderLogic';
+import { biteHit, spiderAction, spiderAttacking, spiderFrame, tickSpider, webBall } from './spiderLogic';
 
 /** 一種行動方式要會的事 */
 interface Brain {
@@ -49,6 +51,26 @@ const BRAINS: Record<Foe['brain'], Brain> = {
   abyss: { ...plain, act: tickAbyss, attack: tickAbyss, frame: () => undefined, cool: () => [0, 0, 0] },
 };
 const brainOf = (kind: EnemyKind) => BRAINS[FOES[kind].brain];
+
+type Boxes = typeof hitboxes.enemies;
+/** 會射東西的怪物：判定框有 bullet 的那幾種 */
+export type Shooter = { [K in EnemyKind]: Boxes[K] extends { bullet: object } ? K : never }[EnemyKind];
+interface Shot {
+  /** 從哪裡出來、怎麼飛 */
+  fire: (e: EnemyLogic, hero: { x: number; y: number }) => Projectile;
+  /** 射出的音效；出招的動作自己有音效的不用 */
+  sfx?: 'gunner_shot';
+  /** 黏網：不傷人，會纏住 */
+  web: boolean;
+  /** 打到地形會濺開 */
+  splash: boolean;
+}
+/** 每一種射出的東西 */
+export const SHOTS: Record<Shooter, Shot> = {
+  gunner: { fire: bolt, sfx: 'gunner_shot', web: false, splash: false },
+  poison_slime: { fire: (e, hero) => spitBall(e, hero.x), web: false, splash: true },
+  mine_spider: { fire: webBall, web: true, splash: true },
+};
 
 export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?: ArtGroup, charge?: ArtGroup, stun?: ArtGroup): EnemyLogic => ({
   ...newTarget(ENEMIES[kind].hp),
@@ -264,6 +286,12 @@ function gunner(e: EnemyLogic, dx: number): EnemyOutput {
     e.timer = 0;
   }
   return { vx: 0 };
+}
+
+/** 砲手的彈丸：從腳底前方、上方出來，朝面向的方向水平飛 */
+function bolt(e: EnemyLogic): Projectile {
+  const { muzzleX, muzzleY, bulletSpeed, bulletDamage } = ENEMIES.gunner;
+  return { x: e.x + e.facing * muzzleX, y: e.y - muzzleY, vx: (e.facing * bulletSpeed) / TICK_HZ, damage: bulletDamage };
 }
 
 /** 砲手出招中：計時照樣算，兩發之間剛好 intervalMs */
