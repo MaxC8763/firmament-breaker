@@ -299,7 +299,7 @@ export class Stage extends Phaser.Scene {
   door: Phaser.GameObjects.Image;
   /** 礦坑的門；不是礦山就沒有 */
   doorHint: Phaser.GameObjects.Text;
-  /** 第一關起點的三行操作提示；其他地圖是空的 */
+  /** 第一關起點的四行操作提示；其他地圖是空的 */
   startHints: Phaser.GameObjects.Container[];
   /** 右上角的「ENTER 操作說明」 */
   pauseHint: Phaser.GameObjects.Container;
@@ -440,11 +440,12 @@ export class Stage extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off(Phaser.Scenes.Events.POST_UPDATE, onDrawn));
     this.showVents = drawVents(this, map.cave?.vents ?? []);
     const { manifest } = this;
-    // 第一關起點的路牌上方：開頭用得到的三個操作，畫在角色後面，跟著地圖捲動。技能等有 MP 才放得出來，留給操作說明
+    // 第一關起點的路牌上方：開頭用得到的操作，畫在角色後面，跟著地圖捲動。技能等有 MP 才放得出來，留給操作說明
     this.startHints =
       this.entry.stage === FIRST_STAGE && this.entry.map === 0
         ? [
-            keyHint(this, 354, 483, ['←', '→'], '移動（連按兩下：跑步）'),
+            keyHint(this, 354, 414, ['←', '→'], '移動'),
+            keyHint(this, 354, 483, ['→', '→'], '跑步（連按兩下，第二下按住）'),
             keyHint(this, 414, 552, ['Z'], '跳躍（長按跳更高，空中再按：二段跳）'),
             keyHint(this, 414, 621, ['X'], '攻擊（連按：三段斬）'),
           ]
