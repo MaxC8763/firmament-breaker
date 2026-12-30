@@ -21,8 +21,9 @@ import type { Dialogue } from '../scenes/Dialogue';
 import type { GameOver } from '../scenes/GameOver';
 import type { Pause } from '../scenes/Pause';
 import { CUTIN_TEXTURE } from '../scenes/cutinView';
+import { KO_LINES } from '../scenes/koView';
 import { FLASH_FRAME, HIT_EVENT, MELT, onKey, SOUND_EVENT, textStyle } from '../scenes/shared';
-import { KO_LINES, type Stage } from '../scenes/Stage';
+import type { Stage } from '../scenes/Stage';
 import { installStageSelect, STAGE_SELECT_KEY } from './StageSelect';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;

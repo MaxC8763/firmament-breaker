@@ -3,8 +3,7 @@ import { addMp, hitSoundDue, multiHit, newAttack, strike, type AttackInstance, t
 import { BEAM, BEAM_LIFE, BEAM_PRE, beamBox as beamBoxAt, keyAt } from '../combat/beam';
 import { dashSpan, resolveDash, type Span } from '../combat/dash';
 import { blackout, RETURN_END, RETURN_MOVE, safeAt, ventBox, ventPhase } from '../combat/hazards';
-import { koAt, koCenter, koSfx } from '../combat/ko';
-import { koLines } from './koLines';
+import { koAt, koSfx } from '../combat/ko';
 import { moveRails, railAt, type Rail } from '../combat/mover';
 import { MOVE_HIT } from '../combat/moves';
 import { stepProjectile, type Projectile } from '../combat/projectile';
@@ -32,14 +31,15 @@ import { isSpider, lookAround, webBall } from '../entities/spiderLogic';
 import { Hero } from '../entities/Hero';
 import { Npc, TALK_HINT, TALK_HINT_UP, TALK_RANGE } from '../entities/Npc';
 import { activeFrame, casting, dropInputs, eatItem, HeroState, hurtHero, runDirection, skipToRecovery, spikeHero, standAgain, standFor, swingSoundDue, webHero, type Attack, type Move, type XSpace } from '../entities/heroLogic';
-import { direction, followRate, noButtons, snapFrame, TICK_MS, type Button, type InputFrame } from '../input/input';
+import { direction, followRate, frameOf, noButtons, snapFrame, TICK_MS, type Button, type InputFrame } from '../input/input';
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
 import { drawBackground, drawDoor, PAINTED } from './background';
 import { drawBeam, showBeam } from './beamView';
 import { createCutin, CUTIN_TEXTURE } from './cutinView';
-import { drawBossSilk, drawRails, drawVents, dropShadow, showDrop } from './caveView';
 import { cornerHint, drawComplete, drawHud, pin } from './hud';
+import { drawKo, setSlow } from './koView';
+import { drawBossSilk, drawRails, drawVents, dropShadow, showDrop } from './caveView';
 import { keyHint, lightCaps } from './keyHint';
 import { drawMood, type Standing } from './mood';
 import { loadMusic, playMusic } from './music';
@@ -53,9 +53,6 @@ const { storm } = SUPER_D;
 const { beam } = SUPER_A;
 /** 彈丸；kind＝誰射的，決定圖與判定框 */
 type Bullet = { p: Projectile; kind: 'gunner' | 'poison_slime' | 'mine_spider'; sprite: Phaser.GameObjects.Sprite };
-
-/** 集中線的物件名稱：開發模式用來找它 */
-export const KO_LINES = 'ko_lines';
 
 /** 命中時播斬擊那一組音效的招式（裂空刃、旋風刀的斬擊照舊播 hit） */
 const SLASH_HIT_MOVES: readonly Move[] = ['x1', 'x2', 'x3', 'a_slash'];
@@ -233,8 +230,8 @@ export class Stage extends Phaser.Scene {
   fight: { boss: Enemy; state: 'waiting' | 'on' | 'over' } | null;
   /** 頭目正從畫面外走進來：主角不能動，走到定位才開戰。按 Esc 跳過 */
   entrance: { skip: Phaser.GameObjects.Container } | null;
-  /** 打倒頭目的演出：t＝過了幾個 tick（1/60 秒），shots＝淡出中的招式，wait＝慢動作中還要幾個 1/60 秒才跑下一個邏輯 tick，from＝開始時鏡頭的中心，lines＝四周的集中線；沒有在演是 null。演完才解除場地、開門 */
-  ko: { t: number; wait: number; from: { x: number; y: number }; lines: Phaser.GameObjects.Graphics; shots: { setAlpha(alpha: number): unknown; destroy(): void }[] } | null;
+  /** 打倒頭目的演出：t＝過了幾個 tick（1/60 秒），shots＝淡出中的招式，wait＝慢動作中還要幾個 1/60 秒才跑下一個邏輯 tick，view＝鏡頭與四周的集中線；沒有在演是 null。演完才解除場地、開門 */
+  ko: { t: number; wait: number; view: ReturnType<typeof drawKo>; shots: { setAlpha(alpha: number): unknown; destroy(): void }[] } | null;
   /** 打倒頭目的那一下是哪一招揮劍打的；劍氣、暴風圈這類是 null */
   private finisher: Move | null;
   private keys: Record<Button, Phaser.Input.Keyboard.Key>;
@@ -402,7 +399,7 @@ export class Stage extends Phaser.Scene {
     // 鏡頭只水平跟隨；縮小的時候，多看到的都在上面
     const { top } = this.view;
     this.cameras.main.setZoom(this.zoom).setBounds(0, top, this.mapWidth, (map.cave?.height ?? this.scale.height) - top);
-    this.cameras.main.startFollow(this.hero, false, CAMERA.follow, map.cave ? CAVE_FOLLOW_Y : 0);
+    this.followHero();
 
     this.keys = this.input.keyboard!.addKeys(KEYS) as Record<Button, Phaser.Input.Keyboard.Key>;
     // 用按下事件記「剛按下」：同一幀裡按下又放開時，JustDown 讀不到。場景關閉時鍵盤外掛會連同監聽一起移除
@@ -545,7 +542,7 @@ export class Stage extends Phaser.Scene {
 
   /** 開場鏡頭的一個 tick：沒有按鍵，主角與少年照樣待機 */
   private tickTour(tour: NonNullable<Stage['tour']>) {
-    this.tick({ held: noButtons(), pressed: noButtons() });
+    this.tick(frameOf());
     const { width } = this.view;
     this.cameras.main.centerOnX(width / 2 + (this.mapWidth - width) * tourAt(++tour.t));
     if (tour.t === TOUR_END) this.endTour(tour);
@@ -554,7 +551,7 @@ export class Stage extends Phaser.Scene {
   private endTour({ skip, then }: NonNullable<Stage['tour']>) {
     skip.destroy();
     this.tour = null;
-    this.cameras.main.startFollow(this.hero, false, CAMERA.follow, 0);
+    this.followHero();
     then();
   }
 
@@ -627,6 +624,10 @@ export class Stage extends Phaser.Scene {
     this.hud.setVisible(on && !this.map.town);
   }
 
+  private followHero() {
+    this.cameras.main.startFollow(this.hero, false, CAMERA.follow, this.map.cave ? CAVE_FOLLOW_Y : 0);
+  }
+
   /** 鏡頭照走了 n 步的量去追主角 */
   private follow(n: number) {
     this.cameras.main.setLerp(followRate(CAMERA.follow, n), this.map.cave ? followRate(CAVE_FOLLOW_Y, n) : 0);
@@ -683,7 +684,7 @@ export class Stage extends Phaser.Scene {
       }
       if (this.entrance) {
         this.pressed = noButtons();
-        this.tick({ held: noButtons(), pressed: noButtons() });
+        this.tick(frameOf());
         continue;
       }
       if (this.demo) {
@@ -941,12 +942,8 @@ export class Stage extends Phaser.Scene {
     if (r.t === RETURN_MOVE) {
       // 先讓還沒倒下的敵人回到原點、清掉還在飛的東西，再搬主角
       for (const e of this.enemies) e.goHome();
-      const { waves, storms, beams, sword, slash } = this;
-      for (const a of [...waves, ...storms, ...beams, sword, slash]) if (a) a.attack.ended = true;
-      for (const o of [...waves, ...storms, ...this.bullets]) o.sprite.destroy();
-      for (const b of beams) b.view.destroy();
-      sword?.sprite.destroy();
-      [this.waves, this.storms, this.beams, this.bullets, this.sword, this.slash] = [[], [], [], [], null, null];
+      for (const o of [...this.endAttacks(), ...this.bullets.map((b) => b.sprite)]) o.destroy();
+      this.bullets = [];
       standAgain(this.hero.logic);
       this.hero.body.reset(this.safe.x, this.safe.y);
       this.drop = this.heroLedge = null;
@@ -957,6 +954,14 @@ export class Stage extends Phaser.Scene {
     if (r.t < RETURN_END) return;
     r.black.destroy();
     this.returning = null;
+  }
+
+  /** 場上所有的攻擊都結束、清掉；回傳還留在畫面上的圖 */
+  private endAttacks() {
+    const { waves, storms, beams, sword, slash } = this;
+    for (const a of [...waves, ...storms, ...beams, sword, slash]) if (a) a.attack.ended = true;
+    [this.waves, this.storms, this.beams, this.sword, this.slash] = [[], [], [], null, null];
+    return [...waves.map((w) => w.sprite), ...storms.map((s) => s.sprite), ...beams.map((b) => b.view), ...(sword ? [sword.sprite] : [])];
   }
 
   /** 主角站在門前 */
@@ -996,19 +1001,7 @@ export class Stage extends Phaser.Scene {
    * 打過頭目的攻擊全部在這裡結束（圖留著淡出），頭目不用等它們，下一個 tick 就倒下
    */
   private startKo() {
-    const { waves, storms, beams, sword, slash } = this;
-    for (const a of [...waves, ...storms, ...beams, sword, slash]) if (a) a.attack.ended = true;
-    const camera = this.cameras.main;
-    camera.stopFollow();
-    camera.panEffect.reset();
-    camera.shakeEffect.reset();
-    const lines = this.add.graphics().setName(KO_LINES).setScrollFactor(0).setDepth(890);
-    this.ko = { t: 0, wait: 0, from: { x: camera.midPoint.x, y: camera.midPoint.y }, lines, shots: [...waves.map((w) => w.sprite), ...storms.map((s) => s.sprite), ...beams.map((b) => b.view), ...(sword ? [sword.sprite] : [])] };
-    this.waves = [];
-    this.storms = [];
-    this.beams = [];
-    this.sword = null;
-    this.slash = null;
+    this.ko = { t: 0, wait: 0, view: drawKo(this, { width: this.mapWidth, height: this.map.cave?.height ?? this.scale.height }), shots: this.endAttacks() };
     // 巨蛛召來的蜘蛛跟著倒下
     if (this.fight!.boss.logic.abyss) for (const e of this.enemies) if (isSpider(e.logic) && e.logic.hp > 0) this.fell(e);
     this.clearDrops();
@@ -1024,50 +1017,28 @@ export class Stage extends Phaser.Scene {
     this.showHud(false);
   }
 
-  /**
-   * 慢動作：動畫與補間放慢到 1/6；邏輯每 6 個 1/60 秒才跑一個 tick，物理則每 1/60 秒走 1/6 步，
-   * 移動才會連續、不會停住再跳一格。動畫的速度是整個遊戲共用的，離開關卡時一定要還原
-   */
-  private setSlow(on: boolean) {
-    this.physics.world.setFPS(on ? TICK_HZ * KO.slow : TICK_HZ);
-    this.anims.globalTimeScale = this.tweens.timeScale = on ? 1 / KO.slow : 1;
-  }
-
   /** 演出的 1/60 秒；頭目在空中就先照正常速度落地。演完才解除場地、換回關卡的音樂，把操作還給玩家（演出中按的鍵不算） */
   private tickKo(ko: NonNullable<Stage['ko']>) {
     const { over, shots, slow } = koAt(++ko.t);
     for (const s of ko.shots) shots > 0 ? s.setAlpha(shots) : s.destroy();
     if (shots === 0) ko.shots = [];
     const slowed = slow && !airborne(this.fight!.boss.logic);
-    this.setSlow(slowed);
+    setSlow(this, slowed);
     if (slowed && ko.wait > 0) {
       ko.wait--;
       this.physics.world.singleStep();
     } else {
       ko.wait = slowed ? KO.slow - 1 : 0;
-      this.tick({ held: noButtons(), pressed: noButtons() });
+      this.tick(frameOf());
     }
-    this.koCamera(ko);
+    const { boss } = this.fight!;
+    ko.view.show(ko.t, this.hero, { x: boss.x, box: boss.hurtbox() });
     if (!over) return;
-    ko.lines.destroy();
+    ko.view.destroy();
     this.ko = null;
     this.pressed = noButtons();
     this.showHud(true);
     this.endFight();
-  }
-
-  /** 演出的鏡頭與四周的集中線 */
-  private koCamera({ t, from, lines }: NonNullable<Stage['ko']>) {
-    const { width, height } = this.cameras.main;
-    const { boss } = this.fight!;
-    const box = boss.hurtbox();
-    const { zoom, cx, cy, x, y } = koCenter(t, { from, hero: this.hero, boss: { x: boss.x, box }, view: { width, height }, map: { width: this.mapWidth, height: this.map.cave?.height ?? height } });
-    this.cameras.main.setZoom(zoom).centerOn(x, y);
-
-    // 集中線畫在畫面上、不跟著鏡頭震：鏡頭以畫面中心放大，所以放在中心、用縮小抵銷，再移到頭目在畫面上的位置
-    lines.clear().setScale(1 / zoom).fillStyle(0xffffff, KO.lineAlpha * koAt(t).lines);
-    lines.setPosition(width / 2 + (box.left + box.right) / 2 - cx, height / 2 + (box.top + box.bottom) / 2 - cy);
-    for (const { tip, base } of koLines(Math.floor(t / ticks(KO.lineMs)))) lines.fillTriangle(...tip, ...base[0], ...base[1]);
   }
 
   /** 這根異空柱現在能不能生怪：自己生的沒滿；頭目戰時場地外的停下來 */
@@ -1171,7 +1142,7 @@ export class Stage extends Phaser.Scene {
     if (fight.state === 'on') {
       this.bounds = { left: WALL, right: this.mapWidth - WALL };
       for (const { body } of [this.hero, ...this.enemies]) body.setBoundsRectangle();
-      this.cameras.main.startFollow(this.hero, false, CAMERA.follow, this.map.cave ? CAVE_FOLLOW_Y : 0);
+      this.followHero();
       playMusic(this, this.stageMusic);
     }
     if (this.entrance) this.endEntrance();
