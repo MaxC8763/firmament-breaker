@@ -1,14 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ENEMIES } from '../src/data/tuning';
 import { shotPath } from './env';
-import { pressOnce, ready, rec, resumeGame, retry, shoot, shootFailure, shootFrozen, state, until, untilRec, watch, xxx } from './helpers';
+import { game, pressOnce, ready, rec, resumeGame, retry, shoot, shootFailure, shootFrozen, state, until, untilRec, watch, xxx } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
 test.afterEach(shootFailure);
 
 const FLOOR = 1980;
-const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
 const phase = (page: Page, name: string) => until(page, `s.enemies[0]?.abyss?.phase === '${name}'`);
 
 /** 走過開戰的地方之後，跳過巨蛛進場 */

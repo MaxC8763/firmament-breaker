@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { OPENING } from '../src/data/dialogue';
 import { FIRST_FILES } from '../src/data/tuning';
-import { hold, loadingAnims, pressOnce, ready, shootFailure, state, until } from './helpers';
+import { errorsOf, hold, loadingAnims, pressOnce, ready, shootFailure, state, until } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
@@ -70,8 +70,7 @@ test('標題出來之後才有檔案載入失敗：照樣寫出來請玩家重�
 });
 
 test('載完之後建立場景時出錯：寫出來請玩家重新整理，console 照樣看得到錯誤', async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
+  const errors = errorsOf(page);
   await page.route('**/manifest.json', (route) => route.fulfill({ json: {} }));
   // 不用 ready：它關掉算繪，關著的時候出錯不會寫提示
   await page.goto('/');
@@ -98,12 +97,6 @@ test('背後還在載的時候遊戲出錯：提示不會被載入的進度蓋�
   await expect(loading).toHaveText('遊戲出錯了，請重新整理網頁');
 });
 
-/** 記下網頁裡的錯誤：缺了音效會丟錯誤，缺了圖不會 */
-const errorsOf = (page: Page) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  return errors;
-};
 const missing = async (page: Page) => (await state(page)).missing;
 
 test('先載的檔夠標題與開場用：其餘的都還沒載好，每一句都沒有缺圖；說完等著載入', async ({ page }) => {

@@ -1,13 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { MUSIC } from '../src/data/tuning';
-import { hold, pressOnce, ready, shootFailure, state, until } from './helpers';
+import { hold, music, pressOnce, ready, shootFailure, state, until } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
 test.afterEach(shootFailure);
-
-/** 只有這一首在播 */
-const music = (key: string) => `Object.keys(s.music).join() === '${key}' && s.music.${key}.state === 'playing'`;
 
 test('音樂在背後全部下載好：走過四個地區都不用再下載，記憶體裡最多 3 首', async ({ page }) => {
   const asked: string[] = [];

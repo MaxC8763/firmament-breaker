@@ -7,15 +7,13 @@ import { CUTIN_SIZE } from '../src/scenes/cutin';
 import type { GameState } from '../src/dev/devTools';
 import { shotPath } from './env';
 import hitboxes from '../src/data/hitboxes.json' with { type: 'json' };
-import { CLOSE_ENOUGH, pressOnce, ready, rec, resumeGame, shoot, soundTicks, state, until, untilRec, walkRightUntil, watch, xxx, shootFailure } from './helpers';
+import { CLOSE_ENOUGH, errorsOf, game, pressOnce, ready, rec, resumeGame, shoot, shootFailure, soundTicks, state, until, untilRec, walkRightUntil, watch, xxx } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
 
 test.beforeEach(({ page }) => ready(page));
 test.afterEach(shootFailure);
-
-const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
 
 /** 在網頁裡送一次按鍵（和真的鍵盤一樣送到 window）：watch 裡每幀判斷時機時用 */
 const PRESS = `(key, code, keyCode) => { for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { key, code, keyCode })); }`;
@@ -621,9 +619,7 @@ test.describe('A 的 cut-in', () => {
   });
 
   test('退場中換到同一張地圖：新的場景看不到 cut-in，貼圖與畫布都沒有多出來，也沒有錯誤；連放兩次，每次都完整播完再藏起來', async ({ page }) => {
-    const errors: string[] = [];
-    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-    page.on('pageerror', (e) => errors.push(e.message));
+    const errors = errorsOf(page, { console: true });
     await standOnMap3(page, 1200, 1);
     // k24 換到同一張地圖：換之前的場景主角開著無敵，新的場景沒開
     await watch(page, `
@@ -849,9 +845,7 @@ test.describe('長條劍氣', () => {
   });
 
   test('暫停選單打開時停住、關掉後接著放完（風聲也是）；收尾中換地圖，新地圖沒有劍氣；風聲播放中換地圖，風聲也停了；都沒有錯誤', async ({ page }) => {
-    const errors: string[] = [];
-    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-    page.on('pageerror', (e) => errors.push(e.message));
+    const errors = errorsOf(page, { console: true });
     await standOnMap3(page, 480, 1);
     // 劍氣一生成、風聲開始播就按 Esc；暫停選單開著的每一幀記下劍氣的 tick
     await beamWatch(page, `

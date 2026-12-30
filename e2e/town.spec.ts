@@ -2,13 +2,12 @@ import { expect, test, type Page } from '@playwright/test';
 import { DIALOGUE } from '../src/data/dialogue';
 import { PRACTICE_NPCS, SALGIA_NPCS } from '../src/data/npcs';
 import { shotPath } from './env';
-import { doubleTap, pressOnce, ready, rec, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
+import { doubleTap, game, pressOnce, ready, rec, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
 test.afterEach(shootFailure);
 
-const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
 const TOWN = '?stage=salgia';
 /** 把主角放到 x，站好 */
 async function stand(page: Page, x: number) {

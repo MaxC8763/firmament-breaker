@@ -1,14 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DIALOGUE, OPENING } from '../src/data/dialogue';
 import { shotPath } from './env';
-import { ready, rec, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
+import { music, ready, rec, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
 test.afterEach(shootFailure);
 
-/** 只有這一首在播 */
-const music = (key: string) => `Object.keys(s.music).join() === '${key}' && s.music.${key}.state === 'playing'`;
 /** 從標題開始；cleared＝打過的關 */
 async function open(page: Page, cleared: string[] = []) {
   await page.addInitScript((v) => localStorage.setItem('firmament-breaker:cleared', v), JSON.stringify(cleared));

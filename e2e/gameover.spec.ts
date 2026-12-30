@@ -1,12 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { shotPath } from './env';
-import { die, pressOnce, ready, shoot, shootFailure, state, until } from './helpers';
+import { die, game, pressOnce, ready, shoot, shootFailure, state, until } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
 test.afterEach(shootFailure);
 
-const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
 /** 網頁裡有幾個視窗 */
 const boxes = (page: Page) => page.locator('.pause').count();
 const START = { options: ['從這關重新開始', '回到大地圖'], option: '從這關重新開始' };

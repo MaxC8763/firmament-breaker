@@ -1,13 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DASH, SUPER_A, SUPER_D, SUPER_S } from '../src/data/tuning';
 import { shotPath } from './env';
-import { pressOnce, ready, rec, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
+import { errorsOf, game, pressOnce, ready, rec, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
 test.afterEach(shootFailure);
 
-const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
 const menu = async (page: Page) => (await state(page)).pauseMenu;
 /** 網頁裡有幾個暫停視窗 */
 const boxes = (page: Page) => page.locator('.pause').count();
@@ -63,8 +62,7 @@ test('打開、換頁換選項、按 Z、離開各有自己的音效，每一下
 });
 
 for (const keys of [['z', 'x'], ['z', 'Escape'], ['x', 'z']]) test(`選「回到大地圖」時同時按 ${keys.join(' 和 ')}：只有先按到的那一個算數`, async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
+  const errors = errorsOf(page);
   await ready(page, '?stage=forest-1');
   await until(page, 's.tick > 5');
   await pressOnce(page, 'Enter', 's.paused');
