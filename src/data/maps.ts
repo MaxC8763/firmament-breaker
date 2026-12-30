@@ -61,6 +61,8 @@ export interface MapData {
   theme: Theme;
   /** 頭目的場地：從 left 到地圖右端，剛好一個畫面寬。主角走到 start 就開戰：左邊封住、鏡頭鎖定、換成 music，打倒頭目才解除 */
   arena?: { left: number; start: number; music: Music };
+  /** 地面上往左指的路牌：站在前面按 ↑ 就回到入口 */
+  signs?: number[];
   /** 地面上的擺設：只是畫面，在角色後面 */
   props?: { kind: (typeof PROPS)[number]; x: number }[];
 }
@@ -428,6 +430,8 @@ const SALGIA_JUMP: MapData[] = [
     platforms: JUMP_PLATFORMS,
     npcs: JUMP_NPCS,
     goal: { x: 11740, y: GROUND_Y - 700 },
+    // 每隔半個畫面（鏡頭看得到 3200）一個：摔到哪裡，走不到四分之一個畫面就有
+    signs: [1840, 3440, 5040, 6640, 8240, 9840, 11440],
     enemies: [],
     items: [],
     theme: FOREST_THEME,

@@ -188,6 +188,14 @@ describe('地圖資料', () => {
     expect(FIRST_STAGE).toBe('forest-1');
   });
 
+  test('跳躍挑戰：摔到地面的哪裡，回起點的路牌都在 800 以內（鏡頭看得到 3200）', () => {
+    const { width, signs, npcs } = STAGES['salgia-jump'].maps[0] as MapData;
+    const stops = [HERO.startX, ...signs!, width! - 24];
+    for (const [i, x] of stops.entries()) if (i) expect(x - stops[i - 1]).toBeLessThanOrEqual(1600);
+    // 不和找少年說話的地方重疊
+    expect(signs![0] - npcs![0].x).toBeGreaterThan(400);
+  });
+
   test('每一張的道具都站在地面或平台的上緣，平台不蓋到門', () => {
     for (const { maps } of Object.values(STAGES))
       for (const map of maps as MapData[]) {

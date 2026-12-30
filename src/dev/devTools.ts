@@ -115,6 +115,8 @@ export interface GameState {
   npcs: { name: string; x: number; facing: 1 | -1; hint: boolean }[];
   /** 走近城鎮的左端、右端，看得到「離開城鎮」 */
   exitHints: boolean[];
+  /** 跳躍挑戰地面上的每個路牌，看不看得到「↑ 回到起點」 */
+  signHints: boolean[];
   /** 站在終點的野莓前面，看得到「SPACE」 */
   goalHint: boolean;
   /** 進跳躍挑戰的開場鏡頭播到第幾個 tick；沒在播是 null */
@@ -572,6 +574,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         dust: scene.dust.map(({ x, width, t, view }) => ({ x, width, t, behindHero: scene.children.getIndex(view) < scene.children.getIndex(scene.hero) })),
         npcs: scene.npcs.map((n) => ({ name: n.who.name, x: n.x, facing: n.flipX ? -1 : 1, hint: n.hint.visible })),
         exitHints: scene.exitHints.map((o) => o.visible),
+        signHints: scene.signHints.map((o) => o.visible),
         goalHint: !!scene.goalHint?.visible,
         tour: scene.tour && scene.tour.t,
         entrance: !!scene.entrance,

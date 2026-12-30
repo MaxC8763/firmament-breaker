@@ -165,6 +165,8 @@ const WALL = 24;
 const ARENA_PAN_MS = 500;
 /** 城鎮兩端的「離開城鎮」：離邊緣多近才顯示、離邊緣與地面多遠 */
 const EXIT = { near: 400, margin: 40, up: 380 };
+/** 回起點的路牌：離多近看得到提示、按 ↑ 有用，提示離地多高 */
+const SIGN = { near: 240, hintUp: 290 };
 
 /** 飛行中的劍氣 */
 export interface Wave {
@@ -294,6 +296,8 @@ export class Stage extends Phaser.Scene {
   tour: { t: number; skip: Phaser.GameObjects.Container; then: () => void } | null;
   /** 城鎮左端、右端的「離開城鎮」；不是城鎮就是空的 */
   exitHints: Phaser.GameObjects.Container[];
+  /** 回起點的路牌上面的「↑ 回到起點」，順序同地圖的 signs */
+  signHints: Phaser.GameObjects.Container[];
   /** 終點的野莓上面的「SPACE」 */
   goalHint: Phaser.GameObjects.Text | null;
   door: Phaser.GameObjects.Image;
@@ -460,6 +464,12 @@ export class Stage extends Phaser.Scene {
     // 城鎮的兩端：走近才顯示，再往外走就離開
     this.exitHints = map.town ? ['←', '→'].map((cap) => keyHint(this, EXIT.margin, GROUND_Y - EXIT.up, [cap], '離開城鎮').setVisible(false)) : [];
     this.exitHints[1]?.setX(this.mapWidth - EXIT.margin - this.exitHints[1].getBounds().width);
+    // 回起點的路牌：擺設的箭頭指向右邊，左右翻過來。鏡頭縮小，字也一樣大
+    this.signHints = (map.signs ?? []).map((x) => {
+      this.add.image(x, GROUND_Y, 'forest_props', 'sign').setOrigin(0.5, PAINTED.propBase / 512).setScale(PAINTED.propScale).setFlipX(true);
+      const hint = keyHint(this, 0, GROUND_Y - SIGN.hintUp, ['↑'], '回到起點').setScale(1 / this.zoom);
+      return hint.setX(x - hint.getBounds().width / 2).setVisible(false);
+    });
     this.npcs = (map.npcs ?? []).map((n) => new Npc(this, n));
     const { goal } = map;
     // 野莓靠近右端的牆，字靠右對齊才不會超出畫面。鏡頭縮小也一樣大
@@ -954,6 +964,10 @@ export class Stage extends Phaser.Scene {
       if (next) this.leave(next);
       else this.finish();
     }
+    // 站在回起點的路牌前按 ↑：平地的地圖沒有別的安全位置，送回去就是入口
+    const sign = hero.body.blocked.down && hero.body.bottom >= GROUND_Y - 1 ? (this.map.signs ?? []).findIndex((x) => Math.abs(hero.x - x) <= SIGN.near) : -1;
+    this.signHints.forEach((o, i) => o.setVisible(i === sign));
+    if (sign >= 0 && frame.pressed.up && ready) this.sendBack();
     if (this.map.town && !this.talking) {
       this.exitHints[0].setVisible(hero.x < EXIT.near);
       this.exitHints[1].setVisible(hero.x > this.mapWidth - EXIT.near);

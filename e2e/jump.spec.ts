@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DEMO, DEMO_ROWS } from '../src/data/demo';
 import { DIALOGUE } from '../src/data/dialogue';
-import { STAGES } from '../src/data/maps';
+import { STAGES, type MapData } from '../src/data/maps';
 import { JUMP_NPCS, SALGIA_NPCS } from '../src/data/npcs';
 import { shotPath } from './env';
 import { pressOnce, ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
@@ -68,6 +68,25 @@ test('跳躍挑戰：MP 一直是滿的，放完招馬上補滿', async ({ page 
   await untilRec(page, 'r.dashed');
   await until(page, "s.hero.state === 'Idle'");
   expect((await rec(page)).min).toBe(300);
+});
+
+test('跳躍挑戰：摔到地面上，走近往左的路牌看得到提示，按 ↑ 回到入口；走遠就收起來', async ({ page }) => {
+  await ready(page, JUMP);
+  const { signs } = STAGES['salgia-jump'].maps[0] as MapData;
+  const x = signs![2];
+  await game(page, `placeHero(${x - 400})`);
+  await until(page, "s.hero.state === 'Idle' && s.camera.view.left > 1000");
+  expect((await state(page)).signHints).not.toContain(true);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.down('ArrowRight');
+  await until(page, 's.signHints[2]');
+  await page.keyboard.up('ArrowRight');
+  await until(page, "s.hero.state === 'Idle'");
+  expect((await state(page)).hero.x).toBeGreaterThan(x - 300);
+  await shoot(page, { path: shotPath('jump-sign') });
+  await page.keyboard.press('ArrowUp');
+  await until(page, 's.returning === null && s.hero.x === 240 && !s.signHints.includes(true)');
+  expect(await state(page)).toMatchObject({ hero: { hp: 1000, y: 900 }, camera: { view: { left: 0 } } });
 });
 
 const boy = SALGIA_NPCS[6];
