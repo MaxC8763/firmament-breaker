@@ -88,8 +88,8 @@ test('大地圖：到過薩爾吉亞的舊存檔，蠱毒礦山進得去；走�
   await page.keyboard.press('ArrowUp');
   await until(page, "s.map === 3 && s.fight.state === 'waiting' && s.hero.state === 'Idle'");
   await pressOnce(page, '4', 's.doorOpen');
-  await game(page, 'placeHero(2700, 1980)');
-  await until(page, "s.hero.x === 2700 && s.hero.state === 'Idle'");
+  await game(page, 'placeHero(2520, 1980)');
+  await until(page, "s.hero.x === 2520 && s.hero.state === 'Idle'");
   await page.keyboard.press('ArrowUp');
   for (const { text } of DIALOGUE.mine1End) {
     await until(page, `s.dialogue?.text === ${JSON.stringify(text)}`);
