@@ -132,7 +132,7 @@ test('進挑戰先看路線：鏡頭移到野莓再移回入口，才開始說�
   await until(page, `s.dialogue?.text === '${DIALOGUE.jumpAsk[0].text}'`);
   const { log, bad } = await rec(page);
   expect(bad).toBe(false);
-  expect(Math.max(...log.map((l: number[]) => l[2]))).toBeCloseTo(11820, 0);
+  expect(Math.max(...log.map((l: number[]) => l[2]))).toBeCloseTo(11940, 0);
   for (const [i, [t, left]] of log.entries()) if (i && t !== log[i - 1][0]) expect(Math.sign(left - log[i - 1][1]), `第 ${t} 個 tick`).not.toBe(t <= 210 ? -1 : 1);
   expect(await state(page)).toMatchObject({ tour: null, camera: { view: { left: 0 } }, hero: { x: DEMO.x } });
   // 跳過對話就開始：不再播一次，HP、MP 條回來、鏡頭跟著主角

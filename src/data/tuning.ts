@@ -27,8 +27,8 @@ export const HERO = {
   startX: 240,
   /** 改了要重算產生器裡走路每一張的時間，腳才不會打滑 */
   walkSpeed: 400,
-  /** 先試原本 480 的 1.2 倍 */
-  runSpeed: 576,
+  /** 改了要重算產生器裡跑步每一張的時間，也要看跳躍挑戰的間距還擋不擋得住 */
+  runSpeed: 640,
   /** 空中轉向後、或不是跑跳時的水平速度 */
   airTurnSpeed: 400,
   gravity: GRAVITY,
