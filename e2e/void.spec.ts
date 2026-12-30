@@ -68,7 +68,7 @@ test('異空擬體：用紅黑色的圖、X1 一下就倒，融化之後消失�
   expect(own.melted).toBeUndefined();
 });
 
-test('三種擬體的樣子，與打倒後的融化', async ({ page }) => {
+test('森林的三種擬體的樣子，與打倒後的融化', async ({ page }) => {
   await arena(page);
   await pressOnce(page, '3', 's.hero.invincible');
   await game(page, 'enemyAttacks(false)');

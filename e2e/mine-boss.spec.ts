@@ -35,11 +35,20 @@ test('深淵巨蛛進場到一半按 Esc：馬上站在定位開戰，腳跟著�
   await page.keyboard.down('ArrowRight');
   await until(page, "s.entrance && s.enemies[0].abyss.phase === 'enter' && s.enemies[0].x < 2400");
   await page.keyboard.up('ArrowRight');
-  const { tick } = await state(page);
-  await skipEntrance(page);
+  // 從頭走完要將近 280 個 tick。按下到開戰在網頁裡算：不受來回的延遲影響
+  await watch(page, `
+    if (r.at === undefined) {
+      r.at = s.tick;
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27 }));
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', code: 'Escape', keyCode: 27 }));
+    }
+    if (s.fight.state === 'on') r.on ??= s.tick;
+  `);
+  await untilRec(page, 'r.on');
+  const { at, on } = await rec(page);
+  console.log(`按下 Esc 後 ${on - at} 個 tick 開戰`);
+  expect(on - at).toBeLessThan(30);
   const s = await state(page);
-  // 從頭走完要將近 280 個 tick
-  expect(s.tick - tick).toBeLessThan(120);
   const { x, abyss } = s.enemies[0];
   expect(x - s.hero.x).toBeLessThan(ENEMIES.abyss_spider.enter.to + 1);
   for (const f of abyss!.feet) expect(Math.abs(f.x - x)).toBeLessThan(650);

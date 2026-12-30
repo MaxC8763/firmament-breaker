@@ -2599,7 +2599,7 @@ describe('出招與起跳先看按著的方向', () => {
     expect(w.h.facing).toBe(-1);
   });
 
-  test('空中同一個 tick 按 ←＋X：先轉身再出招，跑跳的速度改成往左 300', () => {
+  test('空中同一個 tick 按 ←＋X：先轉身再出招，跑跳的速度改成往左 400', () => {
     const w = new World();
     runRight(w);
     w.step(['right', 'jump'], ['jump']);
@@ -2938,7 +2938,7 @@ describe('X 連段中轉向', () => {
     expect(w.h.facing).toBe(1);
   });
 
-  test('空中接 X2 時轉向：帶著的速度改成往新方向 300', () => {
+  test('空中接 X2 時轉向：帶著的速度改成往新方向 400', () => {
     const w = new World();
     runRight(w);
     w.step(['right', 'jump'], ['jump']);

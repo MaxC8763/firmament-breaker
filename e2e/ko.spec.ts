@@ -8,7 +8,7 @@ test.afterEach(shootFailure);
 
 const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
 
-/** 三隻頭目：從頭目前面開始的網址、開戰的音樂、這一關的音樂 */
+/** 森林的三隻頭目：從頭目前面開始的網址、開戰的音樂、這一關的音樂。深淵巨蛛的在 mine-boss.spec.ts */
 const BOSSES = {
   rabbit_chief: { query: '?stage=forest-1&map=3&boss=1', fight: 'horn_rush', stage: 'sunbeam_dash' },
   void_rabbit: { query: '?stage=forest-2&map=3&boss=1', fight: 'distorted_life', stage: 'sunbeam_dash' },
@@ -393,7 +393,7 @@ test('集中線：演出一開始就有，放大倍率變了，在畫面上的�
   expect(r.end).toEqual([null]);
 });
 
-test('三隻頭目擊破演出的樣子，加上頭目貼著右牆、主角面向左', async ({ page }) => {
+test('森林的三隻頭目擊破演出的樣子，加上頭目貼著右牆、主角面向左', async ({ page }) => {
   for (const [name, boss, x, heroX] of [
     ['rabbit-chief', 'rabbit_chief', 2900, 2570],
     ['void-rabbit-left', 'void_rabbit', 2900, 3230],
