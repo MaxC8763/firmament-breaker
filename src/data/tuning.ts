@@ -106,13 +106,15 @@ export const X_SPACING = {
 
 /**
  * C 裂空刃：消耗 MP、突進距離；路徑上碰到的敵人各 1 段，同一次只在第一次造成傷害時停頓。
- * 距離是一開始 240 的三倍：太短的話會停在敵人面前、直接撞上去；突刺的時間（圖的格數）也跟著拉長，速度不變
+ * 距離太短的話會停在敵人面前、直接撞上去。突刺一開始最快、越來越慢，滑到停（heroLogic 的 dashOutput）；時間是圖的格數
  */
 export const DASH = {
   cost: 10,
   distance: 720,
   /** 突刺大約多久：估計巨蛛這段時間走到哪 */
-  ms: 500,
+  ms: 333,
+  /** 趴倒的巨蛛在前方多近時，突刺改成先慢後快 */
+  pushRange: 180,
   /** 終點壓到敵人時，移到它後方（或前方）再多留的空間 */
   gap: 8,
   damage: 40,
@@ -121,12 +123,14 @@ export const DASH = {
 };
 
 /**
- * 裂空刃突刺的殘影，只是畫面。ghost＝每隔 everyMs 留下一個染成淡藍色的分身，lifeMs 內淡出；
- * streak＝沿著劍的一條光：從突刺開始的地方到前方 tip（劍尖），離腳底 up 高，最寬的地方在劍尖後面 head，結束後 fadeMs 收掉；layers 由下往上疊，half＝一半的粗細
+ * 裂空刃突刺的畫面，不影響判定。stretch＝起步時整個人拉長 x、壓扁 y，ms 內恢復。ghost＝每隔 everyPx 留下一個染成淡藍色的分身，lifeMs 內淡出；
+ * streak＝沿著劍的一條光：從突刺開始的地方到前方 tip（劍尖），離腳底 up 高，最寬的地方在劍尖後面 head；起步時粗 burst 倍，burstMs 內恢復；
+ * 突刺 holdMs 後（快停下來了）或結束時開始收，fadeMs 收完；layers 由下往上疊，half＝一半的粗細
  */
 export const DASH_FX = {
-  ghost: { everyMs: 83, lifeMs: 367, alpha: 0.75, tint: 0x9cb8ff },
-  streak: { tip: 150, up: 92, head: 90, fadeMs: 233, layers: [{ half: 20, color: 0x59c8ff, alpha: 0.5 }, { half: 8, color: 0xffffff, alpha: 0.9 }] },
+  stretch: { x: 0.12, y: 0.04, ms: 133 },
+  ghost: { everyPx: 120, lifeMs: 367, alpha: 0.75, tint: 0x9cb8ff },
+  streak: { tip: 150, up: 92, head: 90, burst: 0.6, burstMs: 167, holdMs: 233, fadeMs: 233, layers: [{ half: 20, color: 0x59c8ff, alpha: 0.5 }, { half: 8, color: 0xffffff, alpha: 0.9 }] },
 };
 
 /** 必殺技共通：發動時全畫面白閃 */
