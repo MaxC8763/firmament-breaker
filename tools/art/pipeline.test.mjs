@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -274,6 +274,126 @@ describe('atlas', () => {
   test('放不下時報錯，說明是哪一張', async () => {
     const images = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`enemies/big/${i}`, { canvas: [2100, 2100], trim: [0, 0, 2100, 2100] }]));
     await expect(packAtlas({ images }, tmp, tmp, 'foes', Object.keys(images))).rejects.toThrow(/foes.*4096/);
+  });
+});
+
+describe('沒變的圖沿用上次的結果', () => {
+  const OLD = new Date('2020-01-01');
+  const out = (f) => path.join(dirs.buildDir, f);
+  const HERO = ['1x/hero/act/a_00.png', '1x/hero/act/a_01.png', 'game/atlas.png', 'game/atlas.json'];
+  const FOE = ['1x/enemies/slime/act/a_00.png', '1x/enemies/slime/act/a_01.png', 'game/foes.png', 'game/foes.json'];
+  const VOID = ['1x/enemies/void_slime/act/a_00.png', '1x/enemies/void_slime/act/a_01.png', 'game/void.png', 'game/void.json'];
+
+  /** 一個主角動作（有空中版）、一種怪物（管線另外轉出紅黑色的） */
+  async function hero() {
+    await placeholderAction();
+    await png('export/hero/act_air/a_air_00.png', { top: 0, bottom: 20 });
+    await png('export/hero/act_air/a_air_01.png', { top: 0, bottom: 24 });
+  }
+  async function setup() {
+    await hero();
+    json('placeholder/enemies/slime/act/meta.json', META);
+    await png('placeholder/enemies/slime/act/a_00.png');
+    await png('placeholder/enemies/slime/act/a_01.png', { left: 4 });
+    await build();
+  }
+  /** 把檔案標成很久以前寫的，再跑一次：回傳哪些被重寫了 */
+  async function rewritten(files) {
+    for (const f of files) utimesSync(out(f), OLD, OLD);
+    await build();
+    return files.filter((f) => statSync(out(f)).mtimeMs !== OLD.getTime());
+  }
+  /** 沿用上次結果做出來的，和全新的資料夾從頭做的，每個檔都相同 */
+  async function sameAsFresh() {
+    const m = await build();
+    const fresh = path.join(tmp, 'fresh');
+    rmSync(fresh, { recursive: true, force: true });
+    expect(await buildArt({ ...dirs, buildDir: fresh, log: quiet })).toEqual(m);
+    const files = [...readdirSync(path.join(fresh, 'game')).map((f) => `game/${f}`), ...Object.keys(m.images).map((k) => `1x/${k}.png`)];
+    for (const f of files) expect(readFileSync(out(f)).equals(readFileSync(path.join(fresh, f))), f).toBe(true);
+    return m;
+  }
+
+  test('圖都沒變：單張與圖集都不重寫', async () => {
+    await setup();
+    expect(await rewritten([...HERO, ...FOE, ...VOID])).toEqual([]);
+    await sameAsFresh();
+  });
+
+  test('換一張主角的圖：只重做那一組與主角的圖集', async () => {
+    await setup();
+    await png('export/hero/act/a_01.png', { left: 2 });
+    expect(await rewritten([...HERO, ...FOE, ...VOID])).toEqual(HERO);
+    expect((await sameAsFresh()).images['hero/act/a_01'].source).toBe('export');
+  });
+
+  test('換掉怪物的圖：紅黑色的那一份跟著換', async () => {
+    await setup();
+    await png('export/enemies/slime/act/a_00.png', { left: 2 });
+    expect(await rewritten([...HERO, ...FOE, ...VOID])).toEqual([...FOE, ...VOID]);
+    await sameAsFresh();
+  });
+
+  test('拿掉手繪就換回佔位圖', async () => {
+    await setup();
+    await png('export/hero/act/a_00.png', { left: 2 });
+    await build();
+    rmSync(path.join(tmp, 'export/hero/act/a_00.png'));
+    expect((await sameAsFresh()).images['hero/act/a_00'].source).toBe('placeholder');
+  });
+
+  test('整組拿掉：圖集裡也沒有了', async () => {
+    await setup();
+    rmSync(path.join(tmp, 'placeholder/enemies'), { recursive: true });
+    expect(Object.keys((await sameAsFresh()).groups)).toEqual(['hero/act', 'hero/act_air']);
+    expect(JSON.parse(readFileSync(out('game/foes.json'), 'utf8')).frames).toEqual({});
+  });
+
+  test('改地面版的 meta：空中版的時間跟著改', async () => {
+    await setup();
+    json('placeholder/hero/act/meta.json', { ...META, frames: META.frames.map((f) => ({ ...f, hold: 7 })) });
+    expect((await sameAsFresh()).groups['hero/act_air'].frames.map((f) => f.hold)).toEqual([7, 7]);
+  });
+
+  test('輸出檔只寫到一半或不見了：下一次補好', async () => {
+    await setup();
+    truncateSync(out('game/atlas.png'), 20);
+    truncateSync(out('1x/hero/act/a_00.png'), 20);
+    rmSync(out('game/foes.json'));
+    rmSync(out('1x/enemies/void_slime/act/a_01.png'));
+    await sameAsFresh();
+  });
+
+  test('紀錄只寫到一半：全部重做', async () => {
+    await setup();
+    truncateSync(out('record.json'), 20);
+    expect(await rewritten([...HERO, ...FOE, ...VOID])).toEqual([...HERO, ...FOE, ...VOID]);
+    await sameAsFresh();
+  });
+
+  test('做到一半停掉：就算圖換回原樣，下一次也全部重做', async () => {
+    await setup();
+    const file = path.join(tmp, 'placeholder/hero/act/a_00.png');
+    const before = readFileSync(file);
+    await png('placeholder/hero/act/a_00.png', { left: 2 });
+    json('placeholder/enemies/slime/act/meta.json', { ...META, canvas: [10, 4200] });
+    await png('placeholder/enemies/slime/act/a_00.png', { w: 20, h: 8400, left: 0, right: 20, top: 0, bottom: 8400 });
+    await expect(build()).rejects.toThrow('4096');
+    writeFileSync(file, before);
+    json('placeholder/enemies/slime/act/meta.json', META);
+    await png('placeholder/enemies/slime/act/a_00.png');
+    await sameAsFresh();
+  });
+
+  test('尺寸不對的圖沒有改就再跑一次：錯誤照樣印出、照樣記下來', async () => {
+    await hero();
+    await png('export/hero/act/a_00.png', { w: 20, h: 20, right: 10, top: 0, bottom: 10 });
+    const first = await build();
+    const printed = errors;
+    errors = [];
+    expect((await build()).errors).toEqual(first.errors);
+    expect(first.errors).toHaveLength(1);
+    expect(errors).toEqual(printed);
   });
 });
 

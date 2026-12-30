@@ -7,6 +7,7 @@
  * export 的圖尺寸不是「meta 的畫布 × scale」時，印出錯誤並改用佔位圖，遊戲不會因此壞掉。
  * 遊戲用的檔案（主角等的 atlas.png／.json、怪物的 foes.png／.json、異空系的 void.png／.json、manifest.json、載入畫面的 loading.webp）寫在 art/build/game/，也就是 Vite 的 publicDir；
  * 1x 單張只給對齊工具用，不會進正式建置。
+ * 沒變的圖沿用上次的結果：每組、每張圖集的指紋記在 art/build/record.json，刪掉 art/build/ 就全部重做。
  *
  * manifest.json：
  *   groups[資料夾]：那個資料夾的 meta.json（metaFrom＝它來自哪一層、atlas＝圖在哪一張貼圖）；enemies/void_<怪物> 由原版的圖轉成紅黑色；
@@ -16,7 +17,8 @@
  *     edge（碰到畫布邊緣）、ground（最下緣和地平線的距離，1x，正＝低於地平線；沒有腳底 pivot 的圖是 null）
  *   errors：[{ image, message }]
  */
-import { mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { hash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -65,6 +67,24 @@ const LOADING_BOX = { left: 196, top: 238, width: 256, height: 256 };
 
 const sizeOf = (file) =>
   sharp(file).metadata().then(({ width, height }) => `${width}×${height}`, () => '讀不到的檔案');
+
+const digest = (parts) => hash('sha1', JSON.stringify(parts));
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+// 管線的程式或 sharp 換了就全部重做。載入時就算好：一直開著的 art:watch，中途改了程式，跑的還是載入時的那份
+const TOOL = digest([sharp.versions, ...readdirSync(HERE).filter((f) => !f.includes('.test.')).sort().map((f) => readFileSync(path.join(HERE, f), 'utf8'))]);
+
+/** 一組圖的指紋：兩層資料夾裡的檔名與內容（不看修改時間，切換分支會改掉它）。空中版的 meta 來自地面版，一起算 */
+function fingerprint(group, dirs) {
+  const parts = [TOOL];
+  for (const g of [group, groundOf(group) ?? []].flat()) {
+    for (const layer of ['exportDir', 'placeholderDir']) {
+      const dir = path.join(dirs[layer], g);
+      const files = existsSync(dir) ? readdirSync(dir, { recursive: true }).sort() : [];
+      for (const f of files) if (statSync(path.join(dir, f)).isFile()) parts.push(layer, g, f, hash('sha1', readFileSync(path.join(dir, f))));
+    }
+  }
+  return digest(parts);
+}
 
 /** 同時做，全部結束才往下：有一個出錯也等其他的寫完，馬上重跑時才不會兩邊同時寫同一個檔 */
 async function together(jobs) {
@@ -155,8 +175,30 @@ export async function buildArt({ placeholderDir, exportDir, buildDir, log = cons
   const manifest = { groups: {}, images: {}, errors: [] };
   // 1x 不先清空、直接覆寫：重跑時對齊工具可能還在讀；不再用到的舊檔留著無害（只認 manifest 列的圖）
 
-  // 各組同時做；照固定的順序合併，和誰先做完無關
-  for (const part of await together(listGroups(dirs).map((group) => buildGroup(group, dirs, buildDir)))) {
+  const sizes = (files) => Object.fromEntries(files.map((f) => [f, statSync(path.join(buildDir, f), { throwIfNoEntry: false })?.size]));
+  // 指紋相同，上次寫出的檔也都還在、大小沒變，才沿用
+  const same = (last, key) => last?.key === key && JSON.stringify(sizes(Object.keys(last.files))) === JSON.stringify(last.files);
+  const recordFile = path.join(buildDir, 'record.json');
+  // { groups: { 組: { key, files, part } }, atlases: { 圖集: { key, files } } }，files 是寫出的檔各多大
+  let last = { groups: {}, atlases: {} };
+  try {
+    last = JSON.parse(readFileSync(recordFile, 'utf8'));
+  } catch {
+    // 還沒有紀錄，或紀錄只寫到一半：全部重做
+  }
+  const record = { groups: {}, atlases: {} };
+  // 先丟掉紀錄，全部寫完才寫新的：做到一半被關掉，下一次就全部重做
+  rmSync(recordFile, { force: true });
+
+  const groups = listGroups(dirs);
+  await together(groups.map(async (group) => {
+    const key = fingerprint(group, dirs);
+    if (same(last.groups[group], key)) return void (record.groups[group] = last.groups[group]);
+    const part = await buildGroup(group, dirs, buildDir);
+    record.groups[group] = { key, files: sizes(Object.keys(part.images).map((k) => `1x/${k}.png`)), part };
+  }));
+  // 照固定的順序合併，和誰先做完無關
+  for (const { part } of groups.map((group) => record.groups[group])) {
     Object.assign(manifest.groups, part.groups);
     Object.assign(manifest.images, part.images);
     manifest.errors.push(...part.errors);
@@ -165,7 +207,12 @@ export async function buildArt({ placeholderDir, exportDir, buildDir, log = cons
 
   const gameDir = path.join(buildDir, 'game');
   const inAtlas = (atlas) => Object.keys(manifest.images).filter((k) => atlasOf(k) === atlas);
-  await together([['art', 'atlas'], ['foes', 'foes'], ['void', 'void']].map(([atlas, file]) => packAtlas(manifest, path.join(buildDir, '1x'), gameDir, file, inAtlas(atlas))));
+  await together([['art', 'atlas'], ['foes', 'foes'], ['void', 'void']].map(async ([atlas, file]) => {
+    const inside = groups.filter((g) => Object.keys(record.groups[g].part.images).some((k) => atlasOf(k) === atlas));
+    const key = digest([TOOL, ...inside.map((g) => record.groups[g].key)]);
+    if (!same(last.atlases[atlas], key)) await packAtlas(manifest, path.join(buildDir, '1x'), gameDir, file, inAtlas(atlas));
+    record.atlases[atlas] = { key, files: sizes([`game/${file}.png`, `game/${file}.json`]) };
+  }));
   if (LOADING.every((k) => k in manifest.images)) {
     const tiles = await Promise.all(LOADING.map((k) => sharp(path.join(buildDir, '1x', `${k}.png`)).extract(LOADING_BOX).toBuffer()));
     await sharp({ create: { width: 1024, height: 256, channels: 4, background: '#0000' } })
@@ -176,6 +223,7 @@ export async function buildArt({ placeholderDir, exportDir, buildDir, log = cons
   const text = JSON.stringify(manifest, null, 2) + '\n';
   writeFileSync(path.join(gameDir, 'manifest.json'), text);
   writeFileSync(path.join(buildDir, 'manifest.json'), text);
+  writeFileSync(recordFile, JSON.stringify(record));
   return manifest;
 }
 
