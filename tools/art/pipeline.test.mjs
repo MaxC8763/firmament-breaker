@@ -338,7 +338,7 @@ describe('沒變的圖沿用上次的結果', () => {
   test('拿掉手繪就換回佔位圖', async () => {
     await setup();
     await png('export/hero/act/a_00.png', { left: 2 });
-    await build();
+    expect((await build()).images['hero/act/a_00'].source).toBe('export');
     rmSync(path.join(tmp, 'export/hero/act/a_00.png'));
     expect((await sameAsFresh()).images['hero/act/a_00'].source).toBe('placeholder');
   });
