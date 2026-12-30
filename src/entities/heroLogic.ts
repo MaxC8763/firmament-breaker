@@ -150,7 +150,7 @@ export interface HeroLogic {
   doubleJumped: boolean;
   /** 這一段上升已經因為放開 Z 減速過 */
   jumpCut: boolean;
-  /** 空中的水平速度：跑跳 480，其餘或轉向過 300 */
+  /** 空中的水平速度：跑著起跳是跑速，其餘是走速；空中轉過向就是 airTurnSpeed */
   airSpeed: number;
   /** 起跳時的方向，用來判斷空中有沒有轉向 */
   airDir: number;

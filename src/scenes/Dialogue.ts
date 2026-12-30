@@ -17,7 +17,8 @@ export interface DialogueData extends Talk {
   done: (pick: number, skipped: boolean) => void;
 }
 
-// 對話：疊在關卡上面，立繪加對話框。關卡自己停住（不是暫停場景，音樂才會照播），Esc 與 Enter 由關卡收到之後叫 skip、next
+// 對話：疊在關卡上面，立繪加對話框。關卡自己停住（不是暫停場景，音樂才會照播）。
+// Esc 由關卡收到之後叫 skip；Enter 關卡和這裡都收，先收到的叫 next
 export class Dialogue extends Phaser.Scene {
   line: Line;
   /** 游標在第幾個選項；還沒問到、沒有選項是 null */

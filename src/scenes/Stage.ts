@@ -246,7 +246,7 @@ export class Stage extends Phaser.Scene {
   private spawnKinds: EnemyKind[];
   /** 開場之後加進來幾隻敵人：編號用 */
   private added: number;
-  /** 地圖上的道具；吃掉的藏起來，會再生的時間到了再出現 */
+  /** 地圖上還沒吃掉的道具 */
   items: { kind: 'hp' | 'mp'; sprite: Phaser.GameObjects.Sprite }[];
   waves: Wave[];
   /** 這一局生成過幾道劍氣 */
@@ -302,7 +302,7 @@ export class Stage extends Phaser.Scene {
   /** 終點的野莓上面的「SPACE」 */
   goalHint: Phaser.GameObjects.Text | null;
   door: Phaser.GameObjects.Image;
-  /** 礦坑的門；不是礦山就沒有 */
+  /** 門上面的字：開了是「↑」；礦坑的門關著時按 ↑，寫還剩幾隻敵人 */
   doorHint: Phaser.GameObjects.Text;
   /** 第一關起點的四行操作提示；其他地圖是空的 */
   startHints: Phaser.GameObjects.Container[];

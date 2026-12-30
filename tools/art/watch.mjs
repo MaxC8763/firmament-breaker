@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // npm run art:watch [-- --export <資料夾>]：監看佔位圖與手繪資料夾，有變動就（等 0.3 秒沒有新變動後）重跑美術管線。
-// 每次都整批重跑（約 100 張圖要幾秒）；圖多到嫌慢時，再改成只重跑有變動的圖。
+// 每次都整批重跑（2026 年底 468 張、約 12 秒）；嫌慢時再改成只重跑有變動的圖。
 import { existsSync, watch } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
