@@ -38,6 +38,7 @@ import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
 import { drawBossSilk, drawCave, drawRails, drawVents, dropShadow, showDrop } from './caveView';
 import { keyHint, lightCaps } from './keyHint';
 import { drawFog, drawMood, drawShafts, type Standing } from './mood';
+import { drawAfterimage } from './afterimage';
 import { drawDust, drawRings, DUST_TICKS } from './puffs';
 import { FADE_MS, fadeOut } from './Title';
 
@@ -331,6 +332,8 @@ export class Stage extends Phaser.Scene {
   caveT: number;
   /** 噴口與毒煙；礦山才有 */
   private showVents: (t: number) => void;
+  /** 裂空刃的殘影與劍光 */
+  afterimage: ReturnType<typeof drawAfterimage>;
   /** 深淵巨蛛咆哮的霧圈；沒有牠的地圖不建 */
   private showRings: ReturnType<typeof drawRings> | null;
   /** 深淵巨蛛自己落下之前飄下來的蛛絲；一樣只有牠的地圖才有 */
@@ -495,6 +498,7 @@ export class Stage extends Phaser.Scene {
     this.showRings = boss?.logic.abyss ? drawRings(this) : null;
     this.showSilk = boss?.logic.abyss ? drawBossSilk(this) : null;
     this.hero = new Hero(this, manifest);
+    this.afterimage = drawAfterimage(this, this.hero);
     if (map.cave) this.hero.setPosition(this.safe.x, this.safe.y);
     if (this.entry.boss) this.hero.setX(map.arena!.start - 100);
     if (this.entry.x !== undefined) this.hero.setX(this.entry.x);
@@ -839,6 +843,7 @@ export class Stage extends Phaser.Scene {
       this.tick(frame);
     }
     this.hero.show();
+    this.afterimage.show();
     if (this.demo) this.demo.row.setPosition(this.hero.x - this.demo.row.getBounds().width / 2, this.hero.y - 380);
     for (const e of this.enemies) e.show();
     // 靜止中敵方彈丸的動畫也停住

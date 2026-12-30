@@ -124,6 +124,15 @@ test('從平台衝出裂空刃：照原本的高度直飛，踩得住對面一�
   expect((await rec(page)).low).toBeLessThan(to.top + 1);
 });
 
+test('裂空刃：突刺時留下一串分身和一條劍光，做完就全部消失', async ({ page }) => {
+  await pressOnce(page, '4', 's.enemies.length === 0');
+  await pressOnce(page, '1', 's.hero.mp >= 100');
+  await watch(page, 'r.ghosts = Math.max(r.ghosts ?? 0, s.afterimage.ghosts); if (s.afterimage.streak) r.streak = true;');
+  await page.keyboard.press('c');
+  await untilRec(page, 'r.ghosts >= 3 && r.streak');
+  await until(page, "s.hero.state === 'Idle' && s.afterimage.ghosts === 0 && !s.afterimage.streak");
+});
+
 test('清光第 1 張（作弊鍵 4）→ 門打開 → 站到門前按 ↑ → 進第 2 張，HP／MP 和離開時一樣', async ({ page }) => {
   await shootMap(page, 'level-map1');
   expect((await state(page)).doorOpen).toBe(false);

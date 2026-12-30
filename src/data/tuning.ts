@@ -120,6 +120,15 @@ export const DASH = {
   hitstopMs: 60,
 };
 
+/**
+ * 裂空刃突刺的殘影，只是畫面。ghost＝每隔 everyMs 留下一個染成淡藍色的分身，lifeMs 內淡出；
+ * streak＝沿著劍的一條光：從突刺開始的地方到前方 tip（劍尖），離腳底 up 高，最寬的地方在劍尖後面 head，結束後 fadeMs 收掉；layers 由下往上疊，half＝一半的粗細
+ */
+export const DASH_FX = {
+  ghost: { everyMs: 83, lifeMs: 367, alpha: 0.75, tint: 0x9cb8ff },
+  streak: { tip: 150, up: 92, head: 90, fadeMs: 233, layers: [{ half: 20, color: 0x59c8ff, alpha: 0.5 }, { half: 8, color: 0xffffff, alpha: 0.9 }] },
+};
+
 /** 必殺技共通：發動時全畫面白閃 */
 export const SUPER = { flashMs: 100 };
 
