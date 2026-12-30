@@ -2,6 +2,7 @@
 import { KO, ticks, type KoSfx } from '../data/tuning';
 import type { Move } from '../entities/heroLogic';
 import type { Box } from './hitbox';
+import { clamp, smooth } from './motion';
 
 /**
  * 演出第 t 個 tick 的樣子：over＝演完了；shots＝場上的招式剩多少不透明度；slow＝慢動作中；
@@ -18,12 +19,12 @@ export interface KoView {
 }
 
 /** 從 from 到 to（ms）走了多少：0～1 */
-const progress = (t: number, from: number, to: number) => Math.min(1, Math.max(0, (t - ticks(from)) / ticks(to - from)));
+const progress = (t: number, from: number, to: number) => clamp((t - ticks(from)) / ticks(to - from));
 
 export function koAt(t: number): KoView {
   const back = progress(t, KO.slowMs, KO.ms);
   // 拉近時先快後慢，拉回來時頭尾都慢
-  const focus = 1 - (1 - progress(t, 0, KO.zoomInMs)) ** 3 - back * back * (3 - 2 * back);
+  const focus = 1 - (1 - progress(t, 0, KO.zoomInMs)) ** 3 - smooth(back);
   return {
     over: t >= ticks(KO.ms),
     shots: 1 - progress(t, 0, KO.fadeMs),
@@ -46,7 +47,6 @@ export function koShake(t: number): { x: number; y: number } {
  * from＝開始時的中心，boss＝頭目的 x 與範圍，view＝沒有放大時看得到的大小；cx、cy＝還沒加上震動的中心
  */
 export function koCenter(t: number, { from, hero, boss, view, map }: { from: { x: number; y: number }; hero: { x: number; y: number }; boss: { x: number; box: Box }; view: { width: number; height: number }; map: { width: number; height: number } }) {
-  const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
   const { focus, zoom, shake } = koAt(t);
   const push = koShake(t);
   const { box } = boss;

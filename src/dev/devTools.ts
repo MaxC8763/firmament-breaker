@@ -12,14 +12,18 @@ import { FOOD_KEY, type Food } from '../data/food';
 import { GROUND_Y, HERO, KO, KO_SFX, MUSIC, SPIDER_SFX, TICK_HZ, X_SPACING, ticks, type EnemyKind } from '../data/tuning';
 import type { Enemy } from '../entities/Enemy';
 import { abyssHarm } from '../entities/abyssLogic';
-import { EnemyState, hurtEnemy, swingActive } from '../entities/enemyLogic';
+import { hurtEnemy, swingActive } from '../entities/enemyLogic';
+import { EnemyState } from '../entities/enemyState';
 import { shadowOf } from '../entities/slimeKing';
 import { MOOD_NAME } from '../scenes/mood';
 import { cutinProgress, heroView, HeroState, phaseOf, webHero, type Attack, type XMoveStats } from '../entities/heroLogic';
 import type { Dialogue } from '../scenes/Dialogue';
 import type { GameOver } from '../scenes/GameOver';
 import type { Pause } from '../scenes/Pause';
-import { CUTIN_TEXTURE, FLASH_FRAME, HIT_EVENT, KO_LINES, MELT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
+import { CUTIN_TEXTURE } from '../scenes/cutinView';
+import { KO_LINES } from '../scenes/koView';
+import { FLASH_FRAME, HIT_EVENT, MELT, onKey, SOUND_EVENT, textStyle } from '../scenes/shared';
+import type { Stage } from '../scenes/Stage';
 import { installStageSelect, STAGE_SELECT_KEY } from './StageSelect';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
@@ -320,7 +324,7 @@ const moodView = (scene: Stage): GameState['mood'] => {
   const counts: Record<string, number> = {};
   for (const o of all) if ('texture' in o && o.visible) counts[o.texture.key] = (counts[o.texture.key] ?? 0) + 1;
   // list 照畫的順序排（算繪前依 depth 穩定排序）
-  const front = Math.min(...[scene.door, scene.hero, ...scene.enemies, ...scene.npcs].map((o) => list.indexOf(o)));
+  const front = Math.min(...[scene.door.image, scene.hero, ...scene.enemies, ...scene.npcs].map((o) => list.indexOf(o)));
   return {
     counts,
     shadows: all.flatMap((o) => ('list' in o ? (o.list as Phaser.GameObjects.Image[]) : [])).filter((s) => s.visible).length,
@@ -429,7 +433,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
       const a = e.logic.armor;
       if (a.max === 0) continue;
       let t = armorTexts.get(e);
-      if (!t) armorTexts.set(e, (t = scene.add.text(0, 0, '', { fontFamily: 'sans-serif', fontSize: '26px', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 5 }).setOrigin(0.5).setDepth(1001)));
+      if (!t) armorTexts.set(e, (t = scene.add.text(0, 0, '', textStyle(26, 5)).setOrigin(0.5).setDepth(1001)));
       t.setPosition(e.x, e.y - 250).setText(a.broken > 0 ? `破甲 ${(a.broken / TICK_HZ).toFixed(1)} 秒` : `霸體 ${a.left}／${a.max}`);
     }
     boxes.lineStyle(2, COLOR.cross);
@@ -477,7 +481,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     const count = attack.contacts.get(g.logic)?.count ?? 0;
     const label = `${result === 'damage' ? damage : '—'}  ${count}/${attack.spec.maxHits}`;
     const text = scene.add
-      .text(g.x, g.y - 170, label, { fontFamily: 'sans-serif', fontSize: '28px', color: result === 'damage' ? '#ffe14d' : '#cfcfcf', stroke: '#1b1b1b', strokeThickness: 5 })
+      .text(g.x, g.y - 170, label, textStyle(28, 5, result === 'damage' ? '#ffe14d' : '#cfcfcf'))
       .setOrigin(0.5)
       .setDepth(1001);
     scene.tweens.add({ targets: text, y: text.y - 60, alpha: 0, duration: 700, onComplete: () => text.destroy() });
@@ -631,7 +635,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         map: scene.entry.map,
         entry: { hp: scene.entry.hp, mp: scene.entry.mp },
         doorOpen: scene.isDoorOpen(),
-        doorHint: scene.doorHint.visible ? scene.doorHint.text : null,
+        doorHint: scene.door.hint.visible ? scene.door.hint.text : null,
         complete: scene.complete,
         paused: scene.scene.isPaused(),
         pauseMenu: scene.scene.isActive('Pause') ? (scene.scene.get('Pause') as Pause).view() : null,
@@ -650,10 +654,10 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         caveT: scene.caveT,
         movers: scene.rails.map(({ ledge }) => ({ ...ledge })),
         returning: scene.returning?.t ?? null,
-        fight: scene.fight && { state: scene.fight.state, name: scene.bossName.text },
+        fight: scene.fight && { state: scene.fight.state, name: scene.hud.bossName.text },
         ko: scene.ko && { t: scene.ko.t, shots: scene.ko.shots.length },
         koSound: koSound(scene),
-        hud: scene.hud.visible,
+        hud: scene.hud.bars.visible,
         hints: { start: shownBox(scene.startHints), pause: shownBox([scene.pauseHint]) },
         koLines: lineView(scene),
         camera: cameraView(scene.cameras.main),

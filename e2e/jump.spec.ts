@@ -4,13 +4,12 @@ import { DIALOGUE } from '../src/data/dialogue';
 import { STAGES, type MapData } from '../src/data/maps';
 import { JUMP_NPCS, SALGIA_NPCS } from '../src/data/npcs';
 import { shotPath } from './env';
-import { pressOnce, ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
+import { game, pressOnce, ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
 test.afterEach(shootFailure);
 
-const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
 const JUMP = '?stage=salgia-jump';
 const { platforms } = STAGES['salgia-jump'].maps[0];
 

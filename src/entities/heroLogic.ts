@@ -1,9 +1,10 @@
 // 主角的決策：不 import phaser。每個 tick 收輸入與著地狀態，決定狀態、要交給物理的速度、要顯示哪一格
 import { addMp } from '../combat/attack';
 import type { Box } from '../combat/hitbox';
+import { launchSpeed, turnTo } from '../combat/motion';
 import { resolveXMove, type XFoe, type XMoveMode, type XMoveQuery } from '../combat/resolveXMove';
 import { breakWeb, catchWeb, cutWeb, newWeb, tickWeb, type Web } from '../combat/web';
-import type { ArtFrame, ArtGroup } from '../data/manifest';
+import { frameAt, lengthOf, ticksPerHold, type ArtFrame, type ArtGroup } from '../data/manifest';
 import { DASH, GRAVITY, HERO, ITEM, SFX_MIX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, WEB, X_SPACING, ticks } from '../data/tuning';
 import {
   anyButton,
@@ -241,32 +242,6 @@ export interface HeroOutput {
   throwSword?: boolean;
 }
 
-/**
- * 起跳速度：物理每一步先加重力再移動（60 Hz），照 v²＝2gh 算出的速度會跳不到指定高度，
- * 所以照同樣的積分順序，用二分搜尋解出剛好跳到 height 的速度。
- */
-export function launchSpeed(height: number, gravity: number, hz = TICK_HZ): number {
-  const peak = (v0: number) => {
-    let v = -v0;
-    let y = 0;
-    let top = 0;
-    while (v < 0) {
-      v += gravity / hz;
-      y += v / hz;
-      top = Math.min(top, y);
-    }
-    return -top;
-  };
-  let lo = 0;
-  let hi = 10 * Math.sqrt(2 * gravity * height);
-  for (let i = 0; i < 60; i++) {
-    const mid = (lo + hi) / 2;
-    if (peak(mid) < height) lo = mid;
-    else hi = mid;
-  }
-  return hi;
-}
-
 const JUMP_SPEED = launchSpeed(HERO.jumpHeight, HERO.gravity);
 const DOUBLE_JUMP_SPEED = launchSpeed(HERO.doubleJumpHeight, HERO.gravity);
 const WEB_JUMP_SPEED = launchSpeed(HERO.jumpHeight * WEB.slow, HERO.gravity);
@@ -275,20 +250,6 @@ const WEB_DOUBLE_JUMP_SPEED = launchSpeed(HERO.doubleJumpHeight * WEB.slow, HERO
 const jumpSpeed = (h: HeroLogic) => (h.web.on ? WEB_JUMP_SPEED : JUMP_SPEED);
 /** 走、跑、空中移動的速度：被蛛網纏住時變慢 */
 const slowed = (h: HeroLogic, speed: number) => (h.web.on ? speed * WEB.slow : speed);
-
-/** 一個 hold 是幾個 tick（12 fps 的 1 格＝60 Hz 的 5 tick） */
-const ticksPerHold = (g: ArtGroup) => TICK_HZ / g.fps;
-const lengthOf = (g: ArtGroup) => (g.frames ?? []).reduce((n, f) => n + f.hold, 0) * ticksPerHold(g);
-
-/** 從動作開始經過 t 個 tick 時的那一格；播完是 undefined */
-export function frameAt(g: ArtGroup, t: number): ArtFrame | undefined {
-  let left = Math.floor(t / ticksPerHold(g));
-  for (const f of g.frames ?? []) {
-    if (left < f.hold) return f;
-    left -= f.hold;
-  }
-  return undefined;
-}
 
 export const newHero = (moves: HeroMoves): HeroLogic => ({
   state: HeroState.Idle,
@@ -408,7 +369,7 @@ export function standFor(h: HeroLogic, dir: number): boolean {
   h.state = HeroState.Idle;
   h.slideV = 0;
   h.idleTicks = 0;
-  if (dir) h.facing = dir > 0 ? 1 : -1;
+  turnTo(h, dir);
   return true;
 }
 
@@ -579,7 +540,7 @@ function decide(h: HeroLogic, input: HeroInput): HeroOutput {
 
 /** 轉向 dir；沒有方向（0）就不變 */
 function face(h: HeroLogic, dir: number) {
-  if (dir) h.facing = dir > 0 ? 1 : -1;
+  turnTo(h, dir);
 }
 
 /** 在地面照按著的方向轉身，決定待機、走或跑 */

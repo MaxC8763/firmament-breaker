@@ -1,14 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FOREST } from '../src/data/tuning';
 import { shotPath } from './env';
-import { pressOnce, ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
+import { game, music, pressOnce, ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
 test.afterEach(shootFailure);
 
 const { armorHits, hp } = FOREST.slime_king;
-const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
 
 /** 清空測試關第 1 張的敵人，主角站到 x＝heroX，史萊姆王放在 kingX；slam＝馬上可以用三連泰山壓頂 */
 async function arena(page: Page, heroX: number, kingX: number, slam: boolean) {
@@ -221,7 +220,6 @@ test('史萊姆王穿過平台：在平台底下飛撲、泰山壓頂都照樣�
 });
 
 test('邂逅之森第三關走完：開戰、打倒、進門 → 關卡完成 → 回大地圖；音樂照順序換', async ({ page }) => {
-  const music = (key: string) => `Object.keys(s.music).join() === '${key}' && s.music.${key}.state === 'playing'`;
   await ready(page, '?stage=forest-3');
   await until(page, `s.stage === 'forest-3' && s.hero.state === 'Idle' && ${music('obsidian_pulse')}`);
   await shoot(page, { path: shotPath('forest3-map') });

@@ -7,7 +7,7 @@ import { installSceneTools } from '../dev/devTools';
 import { cleared, latest, unlocked } from '../save';
 import { whenLoaded } from './Boot';
 import { loadMusic, playMusic } from './music';
-import { FIRST_TALK_KEY, forgetTalks, onKey, PRACTICE_KEY } from './Stage';
+import { FIRST_TALK_KEY, forgetTalks, onKey, PRACTICE_KEY, textStyle } from './shared';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
 const INK = 0x201a33;
@@ -50,7 +50,7 @@ export class WorldMap extends Phaser.Scene {
       for (let d = 2; d < dots - 1; d++) g.fillCircle(fromX + ((x - fromX) * d) / dots, fromY + ((y - fromY) * d) / dots, 5);
     });
     const text = (x: number, y: number, s: string, size: number, color: string) =>
-      this.add.text(x, y, s, { fontFamily: 'sans-serif', fontSize: `${size}px`, color }).setOrigin(0.5);
+      this.add.text(x, y, s, textStyle(size, 0, color)).setOrigin(0.5);
     SPOTS.forEach(([x, y], i) => {
       const node = this.nodes[i];
       g.fillStyle(COLOR[node]).fillCircle(x, y, RADIUS).lineStyle(6, INK).strokeCircle(x, y, RADIUS);
@@ -70,7 +70,7 @@ export class WorldMap extends Phaser.Scene {
     this.add.graphics().fillStyle(INK, 0.95).fillRoundedRect(width - 250, 976, 210, 60, 16);
     text(width - 145, 1006, 'C　Credits', 28, '#ffffff');
     const lines = this.add
-      .text(width / 2, 40, ['Credits', '', ...CREDITS, '', 'C 回到大地圖'].join('\n'), { fontFamily: 'sans-serif', fontSize: '22px', color: '#ffffff', align: 'center', lineSpacing: 6 })
+      .text(width / 2, 40, ['Credits', '', ...CREDITS, '', 'C 回到大地圖'].join('\n'), { ...textStyle(22), align: 'center', lineSpacing: 6 })
       .setOrigin(0.5, 0);
     const credits = this.add.container(0, 0, [this.add.graphics().fillStyle(0x000000, 0.85).fillRect(0, 0, width, height), lines]).setVisible(false);
 

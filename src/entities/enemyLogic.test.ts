@@ -4,7 +4,8 @@ import { multiHit, newAttack, singleHit, strike } from '../combat/attack';
 import { MOVE_HIT } from '../combat/moves';
 import type { ArtGroup } from '../data/manifest';
 import { ENEMIES, ENEMY, SUPER_D, TICK_HZ, ticks } from '../data/tuning';
-import { contact, dummySway, enemyHarmful, EnemyState, hurtEnemy, newEnemy, resetEnemy, skinOf, swingActive, tickEnemy, type EnemyLogic } from './enemyLogic';
+import { contact, dummySway, enemyHarmful, hurtEnemy, newEnemy, resetEnemy, skinOf, swingActive, tickEnemy } from './enemyLogic';
+import { EnemyState, type EnemyLogic } from './enemyState';
 
 const DEATH_TICKS = 40;
 

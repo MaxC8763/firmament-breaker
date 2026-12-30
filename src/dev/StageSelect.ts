@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { FIRST_TALK_KEY, forgetTalks, onKey, PRACTICE_KEY, type Stage } from '../scenes/Stage';
+import { FIRST_TALK_KEY, forgetTalks, onKey, PRACTICE_KEY, textStyle } from '../scenes/shared';
+import type { Stage } from '../scenes/Stage';
 import { stageList } from './stageList';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
@@ -18,7 +19,7 @@ class StageSelect extends Phaser.Scene {
     const options = list.map((o) => o.label);
     let selected = 0;
     this.add.graphics().fillStyle(0x000000, 0.7).fillRect(0, 0, width, height);
-    const text = this.add.text(width / 2, height / 2, '', { fontFamily: 'sans-serif', fontSize: '36px', color: '#ffffff', align: 'center', lineSpacing: 12 }).setOrigin(0.5);
+    const text = this.add.text(width / 2, height / 2, '', { ...textStyle(36), align: 'center', lineSpacing: 12 }).setOrigin(0.5);
     const show = (to: number) => {
       selected = (to + list.length) % list.length;
       const firstTalk = !!this.registry.get(FIRST_TALK_KEY);

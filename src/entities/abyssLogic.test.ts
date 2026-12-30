@@ -7,7 +7,8 @@ import { ENEMIES, ENEMY, GRAVITY, HERO, TICK_HZ, ticks } from '../data/tuning';
 import { FRONT, kneeAt, LEGS, standing } from './abyssLegs';
 import { layout } from './abyssLayout';
 import { abyssHarm, abyssHurt, abyssSpan, bodyPoint, headOf, placeAbyss, roarOf, walkIn, watchArena } from './abyssLogic';
-import { EnemyState, hurtEnemy, newEnemy, tickEnemy } from './enemyLogic';
+import { hurtEnemy, newEnemy, tickEnemy } from './enemyLogic';
+import { EnemyState } from './enemyState';
 
 const ABYSS = ENEMIES.abyss_spider;
 const [WIDTH, GROUND] = [2880, 1980];

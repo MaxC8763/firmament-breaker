@@ -2,16 +2,16 @@ import Phaser from 'phaser';
 import { armored } from '../combat/armor';
 import { toWorld, type Box } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
-import type { ArtGroup, Manifest } from '../data/manifest';
+import { frameAt, lengthOf, originOf, pivotOf, type ArtGroup, type Manifest } from '../data/manifest';
 import type { Platform } from '../data/maps';
-import { ARMOR_FX, ENEMIES, ENEMY, GROUND_Y, ticks, type EnemyKind } from '../data/tuning';
+import { ARMOR_FX, ENEMIES, ENEMY, GROUND_Y, isBoss, ticks, type EnemyKind } from '../data/tuning';
 import type { Stage } from '../scenes/Stage';
 import { AbyssBody } from './AbyssBody';
 import { abyssHurt, placeAbyss } from './abyssLogic';
 import { airborne, attackAction, bounceLift, gravityOf, hopView, hurtRect, starTicks } from './forestLogic';
-import { frameAt } from './heroLogic';
 import { isPillar, pillarAction } from './pillarLogic';
-import { attackFrame, dummySway, EnemyState, holdTicks, newEnemy, resetEnemy, skinOf, tickEnemy, type EnemyLogic } from './enemyLogic';
+import { attackFrame, dummySway, newEnemy, resetEnemy, skinOf, tickEnemy } from './enemyLogic';
+import { EnemyState, type EnemyLogic } from './enemyState';
 import { shadowOf } from './slimeKing';
 import { isSpider, spiderAction } from './spiderLogic';
 
@@ -86,7 +86,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     scene.physics.add.existing(this);
     // 木樁打不倒，沒有倒下的圖
     const death = group('death') ?? idle;
-    const deathTicks = this.parts ? ticks(ENEMIES.abyss_spider.deathMs) : holdTicks((death.frames ?? []).map((f) => f.hold), death.fps);
+    const deathTicks = this.parts ? ticks(ENEMIES.abyss_spider.deathMs) : lengthOf(death);
     this.logic = newEnemy(kind, x, deathTicks, group('attack'), group('charge'), group('dizzy'));
     this.logic.mimic = mimic;
     this.home = { x, y: GROUND_Y, facing: this.logic.facing };
@@ -98,9 +98,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       scene.add.star(x, GROUND_Y, 5, 13, 28, 0xffe14d).setStrokeStyle(4, 0x2a1a4a).setVisible(false),
     );
 
-    const [cw, ch] = idle.canvas;
-    const [px, py] = idle.pivot ?? [cw / 2, ch];
-    this.setOrigin(px / cw, py / ch);
+    const [px, py] = pivotOf(idle);
+    this.setOrigin(...originOf(idle));
     const box = hitboxes.enemies[kind].body;
     this.body.setSize(box.w, box.h, false).setOffset(px + box.x, py + box.y);
     this.group = group;
@@ -145,7 +144,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   /** 被彈回來的黏網打中：雜兵纏住，頭目、柱子、木樁沒有變化。回傳有沒有纏住 */
   catchWeb(): boolean {
     const { kind } = this.logic;
-    if ('boss' in ENEMIES[kind] || isPillar(this.logic) || kind === 'dummy') return false;
+    if (isBoss(kind) || isPillar(this.logic) || kind === 'dummy') return false;
     this.logic.webbed = true;
     const { w, h } = hitboxes.enemies[kind].hurtbox;
     this.web ??= this.scene.add.image(this.x, this.y, 'foes', 'enemies/mine_spider/web/web_00').setDisplaySize(w * 2.2, h * 1.3);
@@ -329,7 +328,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   /** 黃光碎掉：大小不一的碎片從身體的範圍往外飛散、淡出 */
   private shatter() {
     const { scene } = this;
-    (scene as Stage).sfx('armor_break');
+    (scene as Stage).sounds.sfx('armor_break');
     const box = this.hurtbox();
     const [cx, cy] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
     const { FloatBetween } = Phaser.Math;
@@ -359,7 +358,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   /** 霸體回復：一圈金色光環擴散 */
   private recover() {
-    (this.scene as Stage).sfx('armor_recover');
+    (this.scene as Stage).sounds.sfx('armor_recover');
     const ring = this.scene.add.graphics({ x: this.x, y: this.y - 110 }).setDepth(this.depth + 1);
     ring.lineStyle(10, ARMOR_FX.color, 0.9).strokeCircle(0, 0, 90);
     this.scene.tweens.add({ targets: ring, scale: 1.6, alpha: 0, duration: 450, onComplete: () => ring.destroy() });

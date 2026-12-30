@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
 import { webFrame } from '../combat/web';
 import hitboxes from '../data/hitboxes.json';
-import type { Manifest } from '../data/manifest';
+import { originOf, pivotOf, type Manifest } from '../data/manifest';
 import { GROUND_Y, HERO, TICK_HZ, ticks } from '../data/tuning';
 import type { InputFrame } from '../input/input';
+import { textStyle } from '../scenes/shared';
 import { HeroState, heroView, newHero, slideLean, tickHero, type HeroInput, type HeroMoves } from './heroLogic';
 
 // 主角的薄殼：物理 body、動畫、翻面；決策都在 heroLogic
@@ -25,18 +26,17 @@ export class Hero extends Phaser.Physics.Arcade.Sprite {
     this.logic = newHero(moves);
 
     // 定位點是腳底：origin＝pivot ÷ 畫布。body 的 offset 從畫布左上角算，所以框的座標加上 pivot
-    const [cw, ch] = idle.canvas;
-    const [px, py] = idle.pivot ?? [cw / 2, ch];
-    this.setOrigin(px / cw, py / ch);
+    const [px, py] = pivotOf(idle);
+    this.setOrigin(...originOf(idle));
     const box = hitboxes.body;
     this.body.setSize(box.w, box.h, false).setOffset(px + box.x, py + box.y);
     this.body.setCollideWorldBounds(true);
     this.body.setGravityY(HERO.gravity).setMaxVelocityY(HERO.maxFallSpeed);
     const web = manifest.groups['enemies/mine_spider/web'];
     this.webFiles = web.frames!.map((f) => `enemies/mine_spider/web/${f.file}`);
-    this.web = scene.add.sprite(0, 0, web.atlas, this.webFiles[0]).setOrigin(web.pivot![0] / web.canvas[0], web.pivot![1] / web.canvas[1]).setVisible(false);
+    this.web = scene.add.sprite(0, 0, web.atlas, this.webFiles[0]).setOrigin(...originOf(web)).setVisible(false);
     this.zzz = scene.add
-      .text(0, 0, '', { fontFamily: 'sans-serif', fontSize: '40px', fontStyle: 'bold', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 6 })
+      .text(0, 0, '', { ...textStyle(40, 6), fontStyle: 'bold' })
       .setOrigin(0, 1);
   }
 

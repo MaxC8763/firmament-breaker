@@ -514,3 +514,4 @@ export const ENEMIES = {
 export type EnemyKind = keyof typeof ENEMIES;
 /** 頭目的名字與種類；不是頭目的沒有 */
 export const bossOf = (kind: EnemyKind): { boss?: string; nature?: BossNature } => ENEMIES[kind] as object;
+export const isBoss = (kind: EnemyKind) => 'boss' in ENEMIES[kind];

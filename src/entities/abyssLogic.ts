@@ -1,11 +1,11 @@
 // 深淵巨蛛的決策與姿勢：站得很高、可以從底下走過去；出招把頭或前腳伸下來，破甲就趴倒。受擊、霸體、死亡和其他敵人共用 enemyLogic；不 import phaser，數值從 tuning 來
 import type { Span } from '../combat/dash';
 import { toWorld, type Box, type Rect } from '../combat/hitbox';
+import { mix, slideSpeed, smooth } from '../combat/motion';
 import hitboxes from '../data/hitboxes.json';
 import { ENEMIES, ENEMY, TICK_HZ, ticks, type FoeSfx } from '../data/tuning';
 import { FRONT, pullFoot, standing, strideFeet, turned, walkFeet, type Foot, type Point } from './abyssLegs';
-import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyLogic';
-import { slideSpeed } from './forestLogic';
+import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyState';
 
 const ABYSS = ENEMIES.abyss_spider;
 const { enter: ENTER, roar: ROAR, bite: BITE, stomp: STOMP, rain: RAIN } = ABYSS;
@@ -93,7 +93,6 @@ export function watchArena(a: Abyss, { width, ...seen }: { width: number } & Pic
   Object.assign(a, { room: { left: ABYSS.margin, right: width - ABYSS.margin }, ...seen });
 }
 
-const mix = (a: number, b: number, u: number) => a + (b - a) * u;
 const blend = (a: AbyssPose, b: AbyssPose, u: number): AbyssPose => ({
   x: mix(a.x, b.x, u), y: mix(a.y, b.y, u), tilt: mix(a.tilt, b.tilt, u),
 });
@@ -161,7 +160,7 @@ function roarPose({ t, from }: Abyss): AbyssPose {
   if (t < HOLD) return blend(REARED, ROARING, ((t - PRESS) / (HOLD - PRESS)) ** 2);
   if (t < RISE) return shifted(ROARING.x + (t % 4 < 2 ? 4 : -4), ROARING.y + 5 * Math.sin(t / 3), ROARING.tilt);
   const u = (t - RISE) / (END - RISE);
-  return blend(ROARING, REST, u * u * (3 - 2 * u));
+  return blend(ROARING, REST, smooth(u));
 }
 
 /** 一招做完：回到站著，隔一下才出下一招 */
@@ -227,7 +226,7 @@ export function tickAbyss(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyO
     }
     // 跨步時身體跟著往前、稍微抬高；踩下去往下一沉
     a.pose = shifted(0, landed < 0 ? -18 * Math.sin(Math.PI * u) : 34 * Math.max(0, 1 - landed / 18), 0);
-    const x = a.start + (whole * (step + u * u * (3 - 2 * u))) / ENTER.steps;
+    const x = a.start + (whole * (step + smooth(u))) / ENTER.steps;
     return { vx: (x - e.x) * TICK_HZ, ...(landed === 0 ? { wall: true, sfx: ENTER.sfx } : {}) };
   }
   // 破甲結束
@@ -321,7 +320,7 @@ export function tickAbyss(e: EnemyLogic, dx: number, mayAttack: boolean): EnemyO
       a.pose = blend(a.pose, CROUCH, 0.4);
       return done ? finish(e) : { vx: 0 };
     case 'rise':
-      a.pose = blend(a.from, REST, u * u * (3 - 2 * u));
+      a.pose = blend(a.from, REST, smooth(u));
       return done ? finish(e) : { vx: 0 };
   }
   return { vx: 0 };

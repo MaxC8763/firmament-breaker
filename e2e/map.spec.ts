@@ -3,17 +3,14 @@ import { expect, test, type Page } from '@playwright/test';
 import { creditLines, parseCsv } from '../src/data/credits';
 import { DIALOGUE } from '../src/data/dialogue';
 import { shotPath } from './env';
-import { pressOnce, ready, shoot, shootFailure, state, until } from './helpers';
+import { enterDoor, game, music, pressOnce, ready, shoot, shootFailure, state, until } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
 test.afterEach(shootFailure);
 
-const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
 const saved = (page: Page) => page.evaluate(() => localStorage.getItem('firmament-breaker:cleared'));
 const nodes = (list: string) => `s.worldMap?.nodes.join() === '${list}'`;
-/** 只有這一首在播 */
-const music = (key: string) => `Object.keys(s.music).join() === '${key}' && s.music.${key}.state === 'playing'`;
 
 test('大地圖：全新開始只有第一關能進，鎖著的按 Z 沒有作用；按 Z 進第一關', async ({ page }) => {
   await ready(page, '?stage=map');
@@ -81,16 +78,10 @@ test('大地圖：到過薩爾吉亞的舊存檔，蠱毒礦山進得去；走�
   await pressOnce(page, 'Escape', '!s.paused');
   await game(page, 'enter(2)');
   await until(page, "s.map === 2 && s.hero.state === 'Idle'");
-  await pressOnce(page, '4', 's.doorOpen');
-  await game(page, 'placeHero(5600, 2040)');
-  await until(page, "s.hero.x === 5600 && s.hero.state === 'Idle'");
   // 門通到巨蛛的巢穴
-  await page.keyboard.press('ArrowUp');
+  await enterDoor(page, 5600, 2040);
   await until(page, "s.map === 3 && s.fight.state === 'waiting' && s.hero.state === 'Idle'");
-  await pressOnce(page, '4', 's.doorOpen');
-  await game(page, 'placeHero(2520, 1980)');
-  await until(page, "s.hero.x === 2520 && s.hero.state === 'Idle'");
-  await page.keyboard.press('ArrowUp');
+  await enterDoor(page, 2520, 1980);
   for (const { text } of DIALOGUE.mine1End) {
     await until(page, `s.dialogue?.text === ${JSON.stringify(text)}`);
     await shoot(page, { path: shotPath('mine-end-talk') });
@@ -111,10 +102,7 @@ async function enterForest(page: Page) {
 async function finish(page: Page, stage: string) {
   await game(page, 'enter(2)');
   await until(page, `s.stage === '${stage}' && s.map === 2 && s.hero.state === 'Idle'`);
-  await pressOnce(page, '4', 's.doorOpen');
-  await game(page, 'placeHero(3680)');
-  await until(page, "s.hero.x === 3680 && s.hero.state === 'Idle'");
-  await page.keyboard.press('ArrowUp');
+  await enterDoor(page, 3680);
   await until(page, 's.complete');
 }
 

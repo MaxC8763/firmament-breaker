@@ -1,6 +1,7 @@
 // A 的 cut-in：畫面左下的粗墨斜框、框裡兩條流動的速度線亮帶、立繪飛入與退場。
 // 整張畫在 1280×728 的透明畫布上（呼叫端再等比放大）；進度由戰鬥 tick 給，同一個進度畫出來的東西都一樣。
 
+import { clamp, mix, smooth } from '../combat/motion';
 import { SUPER_A } from '../data/tuning';
 
 /** 畫布大小（設計座標） */
@@ -20,13 +21,7 @@ const FRAMES = 51;
 const HOLD_AT = 17;
 const HOLD = (FRAMES * SUPER_A.cutinMs) / 600 - FRAMES;
 
-const clamp = (n: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, n));
-const mix = (a: number, b: number, u: number) => a + (b - a) * u;
-/** 平滑地從 0 走到 1（smoothstep） */
-function ease(n: number) {
-  const t = clamp(n);
-  return t * t * (3 - 2 * t);
-}
+const ease = (n: number) => smooth(clamp(n));
 /** 第 a 格到第 b 格之間，平滑地從 0 走到 1 */
 const phase = (f: number, a: number, b: number) => ease((f - a) / (b - a));
 const point = (a: Point, b: Point, t: number): Point => [mix(a[0], b[0], t), mix(a[1], b[1], t)];

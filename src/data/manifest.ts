@@ -1,4 +1,5 @@
-// 美術管線寫出的 manifest.json 裡，遊戲會用到的部分
+// 美術管線寫出的 manifest.json 裡，遊戲會用到的部分，與照它算的格、長度、原點
+import { TICK_HZ } from './tuning';
 
 export interface ArtFrame {
   file: string;
@@ -33,4 +34,27 @@ export interface Manifest {
   groups: Record<string, ArtGroup & { atlas: 'art' | 'foes' | 'void' }>;
   /** 有成功產出的圖；key 是 atlas 的格名（<資料夾>/<file>） */
   images: Record<string, ArtImage>;
+}
+
+/** 一個 hold 是幾個 tick（12 fps 的 1 格＝60 Hz 的 5 tick） */
+export const ticksPerHold = (g: ArtGroup) => TICK_HZ / g.fps;
+/** 一組圖從頭播到尾是幾個 tick */
+export const lengthOf = (g: ArtGroup) => (g.frames ?? []).reduce((n, f) => n + f.hold, 0) * ticksPerHold(g);
+
+/** 從動作開始經過 t 個 tick 時的那一格；播完是 undefined */
+export function frameAt(g: ArtGroup, t: number): ArtFrame | undefined {
+  let left = Math.floor(t / ticksPerHold(g));
+  for (const f of g.frames ?? []) {
+    if (left < f.hold) return f;
+    left -= f.hold;
+  }
+  return undefined;
+}
+
+/** 定位點（腳底）在畫布的哪裡；沒有標的是底邊的中間 */
+export const pivotOf = ({ canvas: [w, h], pivot }: ArtGroup): [number, number] => pivot ?? [w / 2, h];
+/** 圖的原點（setOrigin 用）：定位點 ÷ 畫布 */
+export function originOf(g: ArtGroup): [number, number] {
+  const [x, y] = pivotOf(g);
+  return [x / g.canvas[0], y / g.canvas[1]];
 }

@@ -46,6 +46,9 @@ export async function shootFailure({ page }: { page: Page }, info: TestInfo) {
   if (info.status !== info.expectedStatus) await shoot(page, { path: info.outputPath('failed.png') }).catch(() => {});
 }
 
+/** 呼叫開發模式的除錯函式，例如 game(page, 'enter(2)') */
+export const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
+
 export const state = (page: Page) => page.evaluate(() => (window as any).__game.getState());
 
 /** 一組音效（檔名開頭是 prefix 的那幾個檔輪流播）播放的每個 tick，照先後排；sounds 是 getState().sounds */
@@ -56,6 +59,17 @@ export const soundTicks = (sounds: Record<string, number[]>, prefix: string) =>
     .sort((a, b) => a - b);
 export const until = (page: Page, fn: string, timeout = 60_000) =>
   page.waitForFunction(`(() => { const s = window.__game.getState(); return ${fn}; })()`, null, { timeout });
+
+/** 給 until 用的條件：正在播的音樂只有 key 這一首 */
+export const music = (key: string) => `Object.keys(s.music).join() === '${key}' && s.music.${key}.state === 'playing'`;
+
+/** 記下網頁裡丟出的錯誤：缺了音效會丟錯誤，缺了圖不會；console＝連 console 的錯誤也記 */
+export function errorsOf(page: Page, { console = false } = {}) {
+  const errors: string[] = [];
+  if (console) page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  page.on('pageerror', (e) => errors.push(e.message));
+  return errors;
+}
 
 /** 在網頁裡每幀跑一次 body（s＝getState()、r＝紀錄），之後用 untilRec／rec 讀紀錄。開始新的 watch 時，舊的就停掉 */
 export async function watch(page: Page, body: string) {
@@ -102,6 +116,14 @@ export async function walkRightUntil(page: Page, cond: string) {
 export async function pressOnce(page: Page, key: string, fn: string) {
   await page.keyboard.press(key);
   await until(page, fn);
+}
+
+/** 清光這張地圖、站到 (x, y) 的門前進門；y 沒給就是地面 */
+export async function enterDoor(page: Page, x: number, y?: number) {
+  await pressOnce(page, '4', 's.doorOpen');
+  await game(page, y === undefined ? `placeHero(${x})` : `placeHero(${x}, ${y})`);
+  await until(page, `s.hero.x === ${x} && s.hero.state === 'Idle'`);
+  await page.keyboard.press('ArrowUp');
 }
 
 /** 主角剩 1 HP、站到第一隻敵人身上，等到遊戲結束的視窗出現 */

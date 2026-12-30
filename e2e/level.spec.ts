@@ -2,15 +2,13 @@ import { expect, test, type Page } from '@playwright/test';
 import { DOOR, HIGH, LOW, MAPS } from '../src/data/maps';
 import { ARMOR_FX, DASH, ENEMIES, ITEM, ticks } from '../src/data/tuning';
 import { shotPath } from './env';
-import { pressOnce, rec, ready, resumeGame, retry, shoot, state, until, untilRec, walkRightUntil, watch, shootFailure } from './helpers';
+import { game, pressOnce, ready, rec, resumeGame, retry, shoot, shootFailure, state, until, untilRec, walkRightUntil, watch } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
 
 test.beforeEach(({ page }) => ready(page));
 test.afterEach(shootFailure);
-
-const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
 
 /** 主角（無敵）放到地圖右半邊，鏡頭捲到右端時定格截圖：拍得到平台、敵人和門。判定框這些開發用的顯示關掉 */
 async function shootMap(page: Page, name: string) {

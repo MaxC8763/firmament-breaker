@@ -1,5 +1,6 @@
 // 礦坑蜘蛛的決策：在自己站的那塊地面上走，靠近了往前跳起來咬，隔著一段距離就吐黏網。受擊、死亡、掉落和其他雜兵共用 enemyLogic；不 import phaser，數值從 tuning 來
 import { dropSpot, leapSpot, roamOn } from '../combat/hazards';
+import { launchSpeed, slideSpeed, turnTo } from '../combat/motion';
 import { lob, type Projectile } from '../combat/projectile';
 import { toWorld, type Box } from '../combat/hitbox';
 import { footingAt } from '../combat/terrain';
@@ -7,9 +8,8 @@ import hitboxes from '../data/hitboxes.json';
 import type { Platform } from '../data/maps';
 import type { SafeSpot } from '../data/mine';
 import { ENEMIES, GRAVITY, TICK_HZ, ticks, WEB } from '../data/tuning';
-import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyLogic';
-import { airborne, flightTicks, frameIn, slideSpeed } from './forestLogic';
-import { launchSpeed } from './heroLogic';
+import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyState';
+import { airborne, flightTicks, frameIn } from './forestLogic';
 
 const SPIDER = ENEMIES.mine_spider;
 const { body, bullet } = hitboxes.enemies.mine_spider;
@@ -40,7 +40,7 @@ const slowed = (e: EnemyLogic, v: number) => (e.webbed ? v * WEB.slow : v);
 
 const walk = (e: EnemyLogic, dir: number, vx: number): EnemyOutput => {
   e.state = EnemyState.Walk;
-  e.facing = dir > 0 ? 1 : -1;
+  turnTo(e, dir);
   return { vx };
 };
 const wait = (e: EnemyLogic): EnemyOutput => {
@@ -70,7 +70,7 @@ function leapDown(e: EnemyLogic, first: number, speed: number, ok: (y: number) =
     if (leap === undefined) continue;
     const rest = edge - e.x;
     if (Math.abs(rest) >= 0.5) return walk(e, rest, slideSpeed(rest, speed));
-    e.facing = dir > 0 ? 1 : -1;
+    turnTo(e, dir);
     e.state = EnemyState.Attack;
     e.move = { i: LEAP, phase: 'startup', t: 0, vx: 0, leap };
     return { vx: 0 };
@@ -133,7 +133,7 @@ export function spiderAttacking(e: EnemyLogic, dx: number): EnemyOutput {
   m.t++;
   const enter = (phase: typeof m.phase, vx: number) => Object.assign(m, { phase, vx, t: 0 });
   if (m.phase === 'startup' && m.t >= ticks(windupMs)) {
-    if (dx && m.i !== LEAP) e.facing = dx > 0 ? 1 : -1;
+    if (m.i !== LEAP) turnTo(e, dx);
     if (m.i === SPIT) {
       enter('recovery', 0);
       return { vx: 0, shoot: true, sfx: SPIDER.spit.sfx };

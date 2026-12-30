@@ -2,13 +2,11 @@ import { expect, test, type Page } from '@playwright/test';
 import hitboxes from '../src/data/hitboxes.json' with { type: 'json' };
 import { ENEMIES, X_SPACING } from '../src/data/tuning';
 import { shotPath } from './env';
-import { pressOnce, ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, watch, xxx } from './helpers';
+import { game, music, pressOnce, ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, watch, xxx } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
 test.afterEach(shootFailure);
-
-const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
 
 /** 清空測試關第 1 張的敵人，主角站到 x＝1200；要測的怪物再用 spawn 放 */
 async function arena(page: Page) {
@@ -232,7 +230,6 @@ test('異空角兔頭目的樣子：刨地、一灘、冒泡、竄到最高、�
 });
 
 test('邂逅之森第二關走完一輪：三張清光、進門 → 關卡完成；開戰換音樂、場外的柱子停止生怪，打倒後換回來', async ({ page }) => {
-  const music = (key: string) => `Object.keys(s.music).join() === '${key}' && s.music.${key}.state === 'playing'`;
   await ready(page, '?stage=forest-2');
   for (const map of [0, 1, 2]) {
     await until(page, `s.stage === 'forest-2' && s.map === ${map} && s.hero.state === 'Idle' && ${music('sunbeam_dash')}`);

@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
-import type { Manifest } from '../data/manifest';
+import { originOf, type Manifest } from '../data/manifest';
 import { ARMOR_FX } from '../data/tuning';
 import { FAR_LEGS, FAR_TINT, layout, NEAR_LEGS, shinOf, type Placed } from './abyssLayout';
 import { LEGS } from './abyssLegs';
 import { roarOf } from './abyssLogic';
-import { EnemyState, type EnemyLogic } from './enemyLogic';
+import { EnemyState, type EnemyLogic } from './enemyState';
 
 /** 近的四條腿畫在主角前面，從底下跑過去才像穿過牠 */
 const NEAR_DEPTH = 1;
@@ -32,8 +32,8 @@ export class AbyssBody {
   constructor(scene: Phaser.Scene, manifest: Manifest) {
     this.shadow = scene.add.ellipse(0, 0, SHADOW.w, SHADOW.h, SHADOW.color, SHADOW.alpha);
     const image = (name: string) => {
-      const { canvas, pivot, atlas, frames } = manifest.groups[`enemies/abyss_spider/${name}`];
-      return scene.add.image(0, 0, atlas, `enemies/abyss_spider/${name}/${frames![0].file}`).setOrigin(pivot![0] / canvas[0], pivot![1] / canvas[1]);
+      const g = manifest.groups[`enemies/abyss_spider/${name}`];
+      return scene.add.image(0, 0, g.atlas, `enemies/abyss_spider/${name}/${g.frames![0].file}`).setOrigin(...originOf(g));
     };
     const part = (name: string): Part => ({ image: image(name), edge: image(name).setTint(ARMOR_FX.color).setTintMode(Phaser.TintModes.FILL) });
     this.legs = LEGS.map((_, i) => ({ thigh: part('thigh'), shin: part(shinOf(i)) }));

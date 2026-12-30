@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { overlaps, toWorld, type Box } from '../combat/hitbox';
+import { launchSpeed } from '../combat/motion';
 import type { XFoe } from '../combat/resolveXMove';
 import slashMeta from '../../art/placeholder/hero/a_slash/meta.json';
 import runMeta from '../../art/placeholder/hero/run/meta.json';
@@ -10,7 +11,7 @@ import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup } from '../data/manifest';
 import { DASH, ENEMIES, GRAVITY, HERO, SFX_MIX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, X_SPACING, ticks } from '../data/tuning';
 import { frameOf, type Button } from '../input/input';
-import { activeFrame, casting, cutinProgress, dropInputs, eatItem, HeroState, heroView, hurtHero, launchSpeed, newHero, phaseOf, runDirection, skipToRecovery, slideLean, standFor, swingSoundDue, tickHero, webHero, type HeroLogic, type HeroMoves } from './heroLogic';
+import { activeFrame, casting, cutinProgress, dropInputs, eatItem, HeroState, heroView, hurtHero, newHero, phaseOf, runDirection, skipToRecovery, slideLean, standFor, swingSoundDue, tickHero, webHero, type HeroLogic, type HeroMoves } from './heroLogic';
 
 // 和佔位圖同樣的格數；測試只依賴這份，不讀美術檔
 const group = (frames: ArtGroup['frames']): ArtGroup => ({ canvas: [768, 512], fps: 12, loop: false, frames });

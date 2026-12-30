@@ -1,13 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DIALOGUE } from '../src/data/dialogue';
 import { shotPath } from './env';
-import { die, pressOnce, ready, retry, shoot, shootFailure, state, until } from './helpers';
+import { die, enterDoor, game, music, pressOnce, ready, retry, shoot, shootFailure, state, until } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
 test.afterEach(shootFailure);
 
-const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
 /** 從大地圖進目前選到的那一關 */
 async function enter(page: Page, stage: string, done: string[] = []) {
   await ready(page, '?stage=map');
@@ -29,13 +28,6 @@ async function read(page: Page, id: 'forest1' | 'forest2' | 'king' | 'forestEnd'
 }
 /** 逐句截圖，檔名帶表情 */
 const shot = (page: Page, name: string) => async (face: string) => void (await shoot(page, { path: shotPath(`dialogue-${name}-${face}`) }));
-/** 清光、走進門 */
-async function door(page: Page) {
-  await pressOnce(page, '4', 's.doorOpen');
-  await game(page, 'placeHero(3680)');
-  await until(page, "s.hero.x === 3680 && s.hero.state === 'Idle'");
-  await page.keyboard.press('ArrowUp');
-}
 
 test('進第一關先對話：關卡停住、音樂照播；Z 一句一句看完，最後那一下不會變成跳躍', async ({ page }) => {
   await enter(page, 'forest-1');
@@ -95,15 +87,13 @@ test('從網址進關卡、打過的關都不播', async ({ page }) => {
   expect((await state(page)).dialogue).toBeNull();
 });
 
-const music = (key: string) => `Object.keys(s.music).join() === '${key}' && s.music.${key}.state === 'playing'`;
-
 test('打完第二關：開場的對話一句一句看完；過關回大地圖，第三關解鎖、游標停在那裡', async ({ page }) => {
   await enter(page, 'forest-2', ['forest-1']);
   await read(page, 'forest2');
   await until(page, `s.hero.state === 'Idle' && ${music('sunbeam_dash')}`);
   await game(page, 'enter(2)');
   await until(page, "s.stage === 'forest-2' && s.map === 2 && s.hero.state === 'Idle' && s.dialogue === null");
-  await door(page);
+  await enterDoor(page, 3680);
   await until(page, 's.complete && s.dialogue === null');
   await page.keyboard.press('z');
   await until(page, `s.worldMap?.selected === 2 && s.worldMap.nodes.join() === 'cleared,cleared,open,locked,locked' && ${music('berry_trail')}`);
@@ -121,7 +111,7 @@ test('第三關：史萊姆王在對話之後才開戰，打完先說完話才�
   await until(page, 's.cameraX === 1920');
   await read(page, 'king', shot(page, 'king'));
   await until(page, `s.fight.state === 'on' && ${music('distorted_life')}`);
-  await door(page);
+  await enterDoor(page, 3680);
   await until(page, `s.dialogue !== null && s.fight.state === 'over' && ${music('obsidian_pulse')}`);
   // 說完才算完成，但過關的當下已經存檔
   expect((await state(page)).complete).toBe(false);
@@ -181,7 +171,7 @@ test('網址加 talk=1：第一次進薩爾吉亞的對話照播，不記成來�
   await game(page, 'placeHero(2250)');
   await until(page, `s.dialogue?.text === '${DIALOGUE.king[0].text}'`);
   await pressOnce(page, 'Escape', "s.dialogue === null && s.fight.state === 'on'");
-  await door(page);
+  await enterDoor(page, 3680);
   await until(page, `s.dialogue?.text === '${DIALOGUE.forestEnd[0].text}'`);
   await pressOnce(page, 'Escape', 's.complete');
   expect(await page.evaluate(() => localStorage.getItem('firmament-breaker:cleared'))).toBe('["forest-1"]');

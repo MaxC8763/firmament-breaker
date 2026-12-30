@@ -1,12 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { shotPath } from './env';
-import { pressOnce, ready, rec, retry, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
+import { game, pressOnce, ready, rec, retry, shoot, shootFailure, state, until, untilRec, watch } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
 test.afterEach(shootFailure);
-
-const game = (page: Page, call: string) => page.evaluate(`window.__game.${call}`);
 
 /** 森林的三隻頭目：從頭目前面開始的網址、開戰的音樂、這一關的音樂。深淵巨蛛的在 mine-boss.spec.ts */
 const BOSSES = {

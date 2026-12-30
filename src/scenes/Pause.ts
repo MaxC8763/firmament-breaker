@@ -4,7 +4,8 @@ import { pausePages, type PausePage } from '../data/pausePages';
 import type { PAUSE_SFX } from '../data/tuning';
 import { abyssPortrait } from './abyssPortrait';
 import './pause.css';
-import { onKey, SOUND_EVENT, type Stage } from './Stage';
+import { onKey, playUi, quitToMap } from './shared';
+import type { Stage } from './Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
 /** 分頁上的遠景圖 */
@@ -48,12 +49,12 @@ export class Pause extends Phaser.Scene {
     this.add.dom(0, 0, this.box).setOrigin(0).setScale(SCALE);
     this.turn(0);
     this.choose(0);
-    this.play('pause_open');
+    playUi(this, 'pause_open');
 
     const on = (code: number, sfx: (typeof PAUSE_SFX)[number], fn: () => void) =>
       onKey(this, code, () => {
         if (this.leaving) return;
-        this.play(sfx);
+        playUi(this, sfx);
         fn();
       });
     // 只有一頁時 ←→ 沒有作用，也不出聲
@@ -65,12 +66,6 @@ export class Pause extends Phaser.Scene {
     on(KEY.DOWN, 'pause_move', () => this.choose(1));
     for (const code of [KEY.Z, KEY.ENTER]) on(code, 'pause_select', () => (this.option === 0 ? this.resumeStage() : this.toMap()));
     for (const code of [KEY.X, KEY.ESC]) on(code, 'pause_close', () => this.resumeStage());
-  }
-
-  /** 播一個音效；開發模式和關卡的音效記在一起 */
-  private play(sfx: (typeof PAUSE_SFX)[number]) {
-    this.sound.play(sfx);
-    this.scene.get('Stage').events.emit(SOUND_EVENT, sfx);
   }
 
   /** 往前或往後翻 d 頁，到底繞回另一頭 */
@@ -104,11 +99,9 @@ export class Pause extends Phaser.Scene {
     this.box.querySelectorAll(selector).forEach((e, i) => e.classList.toggle('on', i === at));
   }
 
-  /** 沒打完的不記進度 */
   private toMap() {
     this.leaving = true;
-    this.scene.stop('Stage');
-    this.scene.start('WorldMap');
+    quitToMap(this);
   }
 
   private resumeStage() {
