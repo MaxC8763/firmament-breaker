@@ -271,7 +271,8 @@ test('示範：小悠照頭上的按鍵跳到第 2 個平台、再跳回第 1 �
   expect(seen.at[1]).toBe(second.top);
   expect(seen.at[0]).toBeGreaterThan(second.x);
   const { hero } = await state(page);
-  expect(hero.y).toBe(first.top);
+  // 待機的呼吸會上下伸縮，算回來的高度最後一位小數可能差一點
+  expect(hero.y).toBeCloseTo(first.top);
   expect(hero.x).toBeGreaterThan(first.x);
   expect(hero.x).toBeLessThan(first.x + first.w);
   for (const { text } of DIALOGUE.jumpPraise) {

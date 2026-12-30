@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { shotPath } from './env';
-import { die, game, pressOnce, ready, shoot, shootFailure, state, until } from './helpers';
+import { die, game, music, pressOnce, ready, shoot, shootFailure, state, until } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
@@ -10,9 +10,10 @@ test.afterEach(shootFailure);
 const boxes = (page: Page) => page.locator('.pause').count();
 const START = { options: ['從這關重新開始', '回到大地圖'], option: '從這關重新開始' };
 
-/** 第一關第 2 張，進入時 HP 640、MP 100；倒下之前 MP 是 300 */
+/** 第一關第 2 張，進入時 HP 640、MP 100；倒下之前 MP 是 300。音樂先播起來：視窗打開之後才載好的話，那時還沒有音樂可以停 */
 async function fall(page: Page) {
   await ready(page, '?stage=forest-1');
+  await until(page, music('sunbeam_dash'));
   await game(page, 'enter(1, 640, 100)');
   await until(page, 's.map === 1 && s.enemies.length === 5');
   await pressOnce(page, '1', 's.hero.mp === 300');
