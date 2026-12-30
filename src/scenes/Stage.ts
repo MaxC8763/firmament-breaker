@@ -18,7 +18,7 @@ import { DIALOGUE, STAGE_TALK, type Talk } from '../data/dialogue';
 import { frameAt, originOf, type Manifest } from '../data/manifest';
 import { DEMO, DEMO_ROWS, demoFrame, litCaps, rowAt, TOUR_END, tourAt } from '../data/demo';
 import { FOOD_KEY, take, type Food } from '../data/food';
-import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, MINE_DOOR, musicOf, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, startOf, widthOf, type Entry, type MapData, type Platform, type StageId } from '../data/maps';
+import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, musicOf, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, startOf, widthOf, type Entry, type MapData, type Platform, type StageId } from '../data/maps';
 import { talkOf } from '../data/npcs';
 import { CAMERA, CAVE_FOLLOW_Y, DASH, bossOf, ENEMIES, GROUND_Y, HERO, isBoss, KO, SOUND, SPIDER_SFX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, VENT, WALL_SHAKE, WAVE, ticks, type EnemyKind, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
@@ -35,15 +35,16 @@ import { activeFrame, casting, cutinProgress, dropInputs, eatItem, HeroState, hu
 import { direction, followRate, noButtons, snapFrame, TICK_MS, type Button, type InputFrame } from '../input/input';
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
+import { drawBackground, drawDoor, PAINTED } from './background';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
-import { drawBossSilk, drawCave, drawRails, drawVents, dropShadow, showDrop } from './caveView';
+import { drawBossSilk, drawRails, drawVents, dropShadow, showDrop } from './caveView';
 import { cornerHint, drawComplete, drawHud, pin } from './hud';
 import { keyHint, lightCaps } from './keyHint';
-import { drawFog, drawMood, drawShafts, type Standing } from './mood';
+import { drawMood, type Standing } from './mood';
 import { loadMusic, playMusic } from './music';
 import { drawAfterimage } from './afterimage';
 import { drawDust, drawRings, DUST_TICKS } from './puffs';
-import { FADE_MS, fadeOut, FIRST_TALK_KEY, FLASH_FRAME, HIT_EVENT, MELT, onKey, played, PRACTICE_KEY, talked, textStyle } from './shared';
+import { FADE_MS, fadeOut, FIRST_TALK_KEY, FLASH_FRAME, HIT_EVENT, MELT, onKey, played, PRACTICE_KEY, talked } from './shared';
 import { stageSounds, type Sfx } from './stageSounds';
 
 const HITBOXES = hitboxes as unknown as HitboxData;
@@ -60,17 +61,6 @@ const SLASH_HIT_MOVES: readonly Move[] = ['x1', 'x2', 'x3', 'a_slash'];
 
 /** 道具被吃到的範圍（相對腳底）：和藥瓶的圖差不多大 */
 const ITEM_BOX = { x: -32, y: -88, w: 64, h: 88 };
-
-/**
- * 背景與地形的圖放多大：遠景放大到圖裡的地平線落在地面的高度；地面的圖塊放大一些；
- * platformBoard＝平台圖上半部那塊板子的高度（原圖 px），縮到平台的厚度
- */
-const BACKDROP = { farScale: 1.45, midScale: 0.7, groundScale: 1.5, platformBoard: 40 };
-/** 手繪那一套的大小：地面與平台的圖上方有突出的草，surface＝草皮上緣在圖上的 y；擺設的底部在每格由上往下 460 */
-const PAINTED = { groundScale: 0.7, groundSurface: 300, tuft: 11, platformScale: 0.4, platformSurface: 7, propScale: 0.45, propBase: 460, decorScale: 0.6 };
-
-/** 門上面的「↑」 */
-const UP = textStyle(72, 8);
 
 /** 旋風刀的暴風圈：往 dir 前進，對碰到的敵人多段傷害，碰到敵方彈丸就反射 */
 export interface Storm {
@@ -240,16 +230,11 @@ export class Stage extends Phaser.Scene {
   signHints: Phaser.GameObjects.Container[];
   /** 終點的野莓上面的「SPACE」 */
   goalHint: Phaser.GameObjects.Text | null;
-  door: Phaser.GameObjects.Image;
-  /** 門上面的字：開了是「↑」；礦坑的門關著時按 ↑，寫還剩幾隻敵人 */
-  doorHint: Phaser.GameObjects.Text;
+  door: ReturnType<typeof drawDoor>;
   /** 第一關起點的四行操作提示；其他地圖是空的 */
   startHints: Phaser.GameObjects.Container[];
   /** 右上角的「ENTER 操作說明」 */
   pauseHint: Phaser.GameObjects.Container;
-  /** 門上次畫成開著還是關著；沒變就不重畫 */
-  private doorShown: boolean | null;
-  private leftTimer?: Phaser.Time.TimerEvent;
   hud: ReturnType<typeof drawHud>;
   /**
    * A 的 cut-in：場景自己的畫布貼圖、放它的 Image（畫面座標）、還原成原尺寸的 5 層。
@@ -321,7 +306,6 @@ export class Stage extends Phaser.Scene {
     this.entry = entry;
     this.complete = false;
     this.talking = null;
-    this.doorShown = null;
     this.elapsed = 0;
     this.pressed = noButtons();
     this.waves = [];
@@ -363,7 +347,7 @@ export class Stage extends Phaser.Scene {
   create() {
     const { map } = this;
     this.sounds = stageSounds(this, () => this.ko !== null);
-    this.drawBackground(map);
+    drawBackground(this, map, this.solids, this.view);
     this.physics.world.setBounds(WALL, 0, this.mapWidth - WALL * 2, GROUND_Y, true, true, false, true);
     // 礦山：岩石自己擋，接在物理每一步的結尾
     if (map.cave) this.physics.world.on(Phaser.Physics.Arcade.Events.WORLD_STEP, this.collideCave, this);
@@ -389,12 +373,7 @@ export class Stage extends Phaser.Scene {
           ]
         : [];
     // 門畫在角色後面
-    const door = doorOf(map);
-    const size = map.cave ? MINE_DOOR : DOOR;
-    this.door = this.add.image(door.x, door.y, map.cave ? 'mine_door' : 'common_door', 'closed').setOrigin(0.5, 1).setDisplaySize(size.w, size.h).setVisible(!map.noDoor);
-    this.doorHint = this.add
-      .text(door.x, door.y - size.h - (map.cave ? 36 : 56), '↑', UP)
-      .setOrigin(0.5);
+    this.door = drawDoor(this, map);
     // 城鎮的兩端：走近才顯示，再往外走就離開
     this.exitHints = map.town ? ['←', '→'].map((cap) => keyHint(this, EXIT.margin, GROUND_Y - EXIT.up, [cap], '離開城鎮').setVisible(false)) : [];
     this.exitHints[1]?.setX(this.mapWidth - EXIT.margin - this.exitHints[1].getBounds().width);
@@ -511,7 +490,7 @@ export class Stage extends Phaser.Scene {
     });
 
     // 進場就說話的時候關卡停住，門要先畫好
-    this.drawDoor(this.isDoorOpen());
+    this.door.show(this.isDoorOpen());
     if (map.fullMp) this.hero.logic.mp = HERO.mpMax;
     // 城鎮沒有過關：第一次進城的對話播完就算來過
     if (this.entry.pie) this.say({ lines: DIALOGUE.pie }, () => this.takeFood('pie'));
@@ -785,9 +764,9 @@ export class Stage extends Phaser.Scene {
     this.hud.update(this.hero.logic, this.boss);
     this.updateCutin();
     const open = this.isDoorOpen();
-    if (open !== this.doorShown) {
-      if (open && this.doorShown === false) this.sounds.sfx('door');
-      this.drawDoor(open);
+    if (open !== this.door.open) {
+      if (open && this.door.open === false) this.sounds.sfx('door');
+      this.door.show(open);
     }
   }
 
@@ -887,7 +866,7 @@ export class Stage extends Phaser.Scene {
     const atGoal = !!goal && hero.body.blocked.down && Math.abs(hero.body.bottom - goal.y) < 1 && Math.abs(hero.x - goal.x) <= TALK_RANGE;
     this.goalHint?.setVisible(atGoal);
     if (talk && atGoal) this.pickBerries();
-    if (this.map.cave && frame.pressed.up && ready && this.atDoor() && !this.isDoorOpen()) this.countLeft();
+    if (this.map.cave && frame.pressed.up && ready && this.atDoor() && !this.isDoorOpen()) this.door.showLeft(this.enemies.filter((e) => e.logic.hp > 0).length);
     if (frame.pressed.up && ready && this.atDoor() && this.isDoorOpen()) {
       const next = nextEntry('door', this.entry, hero.logic);
       if (next) this.leave(next);
@@ -1031,14 +1010,6 @@ export class Stage extends Phaser.Scene {
   private atDoor() {
     const door = doorOf(this.map);
     return Math.abs(this.hero.x - door.x) <= DOOR.w / 2 && Math.abs(this.hero.y - door.y) < 1;
-  }
-
-  /** 門還關著：在門上顯示還剩幾隻敵人，過一下就消失 */
-  private countLeft() {
-    const left = this.enemies.filter((e) => e.logic.hp > 0).length;
-    this.doorHint.setText(`還剩 ${left} 隻`).setVisible(true);
-    this.leftTimer?.remove();
-    this.leftTimer = this.time.delayedCall(1500, () => this.doorHint.setVisible(this.doorShown === true));
   }
 
   /** 礦山：物理走完一步，把主角與敵人這一步的位移照岩石與單向平台截短。之後物理才把位置交給畫面 */
@@ -1334,13 +1305,6 @@ export class Stage extends Phaser.Scene {
   isDoorOpen() {
     if (this.map.noDoor) return false;
     return !this.ko && !this.bossBeaten() && doorOpen(this.enemies.map((e) => e.logic.hp));
-  }
-
-  /** 門：關著是木門，開著是黑色的門洞，上面顯示「↑」 */
-  private drawDoor(open: boolean) {
-    this.doorShown = open;
-    this.door.setFrame(open ? 'open' : 'closed');
-    this.doorHint.setText('↑').setVisible(open);
   }
 
   /** 這一關在不在大地圖上 */
@@ -1814,50 +1778,5 @@ export class Stage extends Phaser.Scene {
         return [{ x: o.x, ground, width: o === this.hero ? 190 : o.body.width + 90, height: ground - o.y + (o instanceof Enemy ? o.lift : 0), alpha: o === this.hero ? 1 : o.alpha }];
       }),
     ];
-  }
-
-  /**
-   * 背景與地形（左右重複的圖）：遠景半速、中景 3/4 速捲動；地面上面一排是地表、下面是土；
-   * 單向平台用平台圖上半部的板子，縮到平台的厚度
-   */
-  private drawBackground(map: MapData) {
-    if (map.cave) return drawCave(this, map, this.solids);
-    const { height } = this.scale;
-    const { width, top: sky } = this.view;
-    const { far, farTint, mid, midTint, ground, painted, props = 'forest_props' } = map.theme;
-    // 捲動係數 f 的圖層要涵蓋的寬度：畫面寬，加上鏡頭捲到底時這一層跟著移動的距離
-    const span = (f: number) => width + (this.mapWidth - width) * f;
-    // 鏡頭縮小時，捲到最左邊的 scrollX 不是 0：捲動慢的圖層要往左挪，左緣才對得齊
-    const left = (f: number) => ((this.scale.width - width) / 2) * (1 - f);
-    const imageHeight = (key: string) => this.textures.get(key).getSourceImage().height;
-    const back = this.add.tileSprite(left(0.5), sky, span(0.5), GROUND_Y - sky, far).setOrigin(0).setScrollFactor(0.5, 1).setTileScale(painted ? (GROUND_Y - sky) / imageHeight(far) : BACKDROP.farScale);
-    if (farTint !== undefined) back.setTint(farTint);
-    drawFog(this, map, 'far');
-    const midScale = painted ? (GROUND_Y - sky) / imageHeight(mid) : BACKDROP.midScale;
-    const midHeight = imageHeight(mid) * midScale;
-    this.add.tileSprite(left(0.75), GROUND_Y - midHeight, span(0.75), midHeight, mid).setOrigin(0).setScrollFactor(0.75, 1).setTileScale(midScale).setTint(midTint ?? 0xffffff);
-    drawFog(this, map, 'mid');
-    drawShafts(this, map, { left: left(0.75), top: sky, width: span(0.75) });
-
-    if (painted) {
-      const { groundScale, groundSurface, tuft, platformScale, platformSurface, propScale, propBase } = PAINTED;
-      for (const [art, x] of map.decor ?? []) this.add.image(x, GROUND_Y, art).setOrigin(0.5, 1).setScale(PAINTED.decorScale);
-      for (const p of map.props ?? []) this.add.image(p.x, GROUND_Y, props, p.kind).setOrigin(0.5, propBase / 512).setScale(propScale);
-      const above = tuft * groundScale;
-      this.add
-        .tileSprite(0, GROUND_Y - above, this.mapWidth, height - GROUND_Y + above, `${ground}_ground`)
-        .setOrigin(0)
-        .setTileScale(groundScale)
-        .setTilePosition(0, groundSurface - tuft);
-      for (const p of map.platforms) this.add.image(p.x, p.top - platformSurface * platformScale, `${ground}_platform`, `${p.w}`).setOrigin(0).setScale(platformScale);
-      return;
-    }
-
-    const top = imageHeight(`ground_top_${ground}`) * BACKDROP.groundScale;
-    this.add.tileSprite(0, GROUND_Y, this.mapWidth, top, `ground_top_${ground}`).setOrigin(0).setTileScale(BACKDROP.groundScale);
-    this.add.tileSprite(0, GROUND_Y + top, this.mapWidth, height - GROUND_Y - top, `ground_fill_${ground}`).setOrigin(0).setTileScale(BACKDROP.groundScale);
-    for (const p of map.platforms) {
-      this.add.tileSprite(p.x, p.top, p.w, PLATFORM_THICKNESS, `platform_${ground}`).setOrigin(0).setTileScale(PLATFORM_THICKNESS / BACKDROP.platformBoard);
-    }
   }
 }

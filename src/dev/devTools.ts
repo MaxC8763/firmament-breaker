@@ -322,7 +322,7 @@ const moodView = (scene: Stage): GameState['mood'] => {
   const counts: Record<string, number> = {};
   for (const o of all) if ('texture' in o && o.visible) counts[o.texture.key] = (counts[o.texture.key] ?? 0) + 1;
   // list 照畫的順序排（算繪前依 depth 穩定排序）
-  const front = Math.min(...[scene.door, scene.hero, ...scene.enemies, ...scene.npcs].map((o) => list.indexOf(o)));
+  const front = Math.min(...[scene.door.image, scene.hero, ...scene.enemies, ...scene.npcs].map((o) => list.indexOf(o)));
   return {
     counts,
     shadows: all.flatMap((o) => ('list' in o ? (o.list as Phaser.GameObjects.Image[]) : [])).filter((s) => s.visible).length,
@@ -633,7 +633,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         map: scene.entry.map,
         entry: { hp: scene.entry.hp, mp: scene.entry.mp },
         doorOpen: scene.isDoorOpen(),
-        doorHint: scene.doorHint.visible ? scene.doorHint.text : null,
+        doorHint: scene.door.hint.visible ? scene.door.hint.text : null,
         complete: scene.complete,
         paused: scene.scene.isPaused(),
         pauseMenu: scene.scene.isActive('Pause') ? (scene.scene.get('Pause') as Pause).view() : null,
