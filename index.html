@@ -7,7 +7,18 @@
     <style>
       html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
       #game { width: 100%; height: 100%; }
-      #loading { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; font: 28px sans-serif; color: #201a33; pointer-events: none; background: #cfe3ef; }
+      /* 載入畫面：字在右下角，小悠站在字的上面打盹。尺寸照遊戲的 1920×1080 寫，跟著視窗縮放 */
+      #loading { --px: min(100vw / 1920, 100vh / 1080); position: fixed; inset: 0; display: grid; place-content: end; justify-items: end; gap: calc(12 * var(--px)); margin: 0; padding: calc(56 * var(--px)); font: max(16px, calc(36 * var(--px))) sans-serif; color: #fff; pointer-events: none; background: #0a1b3a; }
+      #loading::before, #loading::after { grid-area: 1 / 1; }
+      /* loading.webp 橫排四格：打盹兩格、嚇醒、站好 */
+      #loading::before { content: ''; width: calc(256 * var(--px)); aspect-ratio: 1; background: url(/loading.webp) 0 / 400%; animation: doze 1.33s steps(1) infinite; }
+      #loading::after { content: 'Zzz'; justify-self: end; width: calc(28 * var(--px)); margin-top: calc(-24 * var(--px)); font: bold calc(40 * var(--px)) / 1.2 sans-serif; animation: zzz 1.5s steps(1) infinite; }
+      /* 載完了，或出錯停住 */
+      #loading.awake::before { animation: wake 0.6s steps(1) forwards; }
+      #loading.awake::after { display: none; }
+      @keyframes doze { 50% { background-position-x: 33.333%; } }
+      @keyframes zzz { 0% { content: 'Z'; } 33.3% { content: 'Zz'; } 66.7% { content: 'Zzz'; } }
+      @keyframes wake { 0% { background-position-x: 66.667%; } 75%, 100% { background-position-x: 100%; } }
     </style>
   </head>
   <body>

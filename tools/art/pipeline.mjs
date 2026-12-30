@@ -5,7 +5,7 @@
  * art/export（手繪）與 art/placeholder（佔位圖）以單張為單位合併 → 用 lanczos3 縮成 1x 寫進 art/build/1x/
  * → 算每張圖的不透明範圍與貼地距離 → 寫 art/build/manifest.json → 打包 atlas。
  * export 的圖尺寸不是「meta 的畫布 × scale」時，印出錯誤並改用佔位圖，遊戲不會因此壞掉。
- * 遊戲用的檔案（主角等的 atlas.png／.json、怪物的 foes.png／.json、異空系的 void.png／.json、manifest.json）寫在 art/build/game/，也就是 Vite 的 publicDir；
+ * 遊戲用的檔案（主角等的 atlas.png／.json、怪物的 foes.png／.json、異空系的 void.png／.json、manifest.json、載入畫面的 loading.webp）寫在 art/build/game/，也就是 Vite 的 publicDir；
  * 1x 單張只給對齊工具用，不會進正式建置。
  *
  * manifest.json：
@@ -58,6 +58,10 @@ export function measure(data, width, height, groundY) {
 
 /** 這一組圖放在哪一張 atlas：主角、特效、道具、立繪一張；怪物一張；異空系另外一張（史萊姆王吞了異空柱，也放這裡）。都放在一起很快就超過貼圖的上限 */
 const atlasOf = (group) => (!group.startsWith('enemies/') ? 'art' : /^enemies\/(void_|slime_king\/)/.test(group) ? 'void' : 'foes');
+
+/** 載入畫面的小悠：這四格各裁出腳底附近的一塊，橫排成一張 loading.webp（index.html 照這個順序播） */
+const LOADING = ['hero/doze/doze_00', 'hero/doze/doze_01', 'hero/wake/wake_00', 'hero/wake/wake_01'];
+const LOADING_BOX = { left: 196, top: 238, width: 256, height: 256 };
 
 const sizeOf = (file) =>
   sharp(file).metadata().then(({ width, height }) => `${width}×${height}`, () => '讀不到的檔案');
@@ -145,6 +149,13 @@ export async function buildArt({ placeholderDir, exportDir, buildDir, log = cons
   const gameDir = path.join(buildDir, 'game');
   const inAtlas = (atlas) => Object.keys(manifest.images).filter((k) => atlasOf(k) === atlas);
   for (const [atlas, file] of [['art', 'atlas'], ['foes', 'foes'], ['void', 'void']]) await packAtlas(manifest, path.join(buildDir, '1x'), gameDir, file, inAtlas(atlas));
+  if (LOADING.every((k) => k in manifest.images)) {
+    const tiles = await Promise.all(LOADING.map((k) => sharp(path.join(buildDir, '1x', `${k}.png`)).extract(LOADING_BOX).toBuffer()));
+    await sharp({ create: { width: 1024, height: 256, channels: 4, background: '#0000' } })
+      .composite(tiles.map((input, i) => ({ input, left: i * 256, top: 0 })))
+      .webp({ quality: 90 })
+      .toFile(path.join(gameDir, 'loading.webp'));
+  }
   const text = JSON.stringify(manifest, null, 2) + '\n';
   writeFileSync(path.join(gameDir, 'manifest.json'), text);
   writeFileSync(path.join(buildDir, 'manifest.json'), text);

@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
+import { musicOf, ROUTE } from '../data/maps';
 import { installSceneTools } from '../dev/devTools';
 import { cleared } from '../save';
-import { playMusic } from './music';
+import { loadMusic, playMusic } from './music';
 import { FIRST_TALK_KEY } from './Stage';
 
 /** 換場淡出、淡入各多久 */
@@ -51,17 +52,23 @@ export class Title extends Phaser.Scene {
     this.input.keyboard!.on(Phaser.Input.Keyboard.Events.ANY_KEY_DOWN, (e: KeyboardEvent) => {
       if (!e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !/^F\d/.test(e.key)) this.leave();
     });
-    playMusic(this, 'gemlight');
+    // 接著要播的先備好：大地圖的，或第一關的
+    void playMusic(this, 'gemlight').then(() => loadMusic(this, this.next === 'WorldMap' ? 'berry_trail' : musicOf(ROUTE[0])));
 
     if (import.meta.env.DEV) installSceneTools(this, () => ({ title: { leaving: this.leaving } }));
     // smoke 與 e2e 靠這個旗標判斷遊戲已經起來
     document.body.dataset.game = 'ready';
   }
 
+  /** 還沒打過任何一關先看開場，不然到大地圖 */
+  private get next() {
+    return cleared().length && !this.registry.get(FIRST_TALK_KEY) ? 'WorldMap' : 'Opening';
+  }
+
   private leave() {
     if (this.leaving) return;
     this.leaving = true;
     this.sound.play('pickup');
-    fadeOut(this, () => this.scene.start(cleared().length && !this.registry.get(FIRST_TALK_KEY) ? 'WorldMap' : 'Opening'));
+    fadeOut(this, () => this.scene.start(this.next));
   }
 }

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Boot, loading } from './scenes/Boot';
+import { Boot, wake } from './scenes/Boot';
 import { Dialogue } from './scenes/Dialogue';
 import { GameOver } from './scenes/GameOver';
 import { Opening } from './scenes/Opening';
@@ -14,8 +14,7 @@ class Game extends Phaser.Game {
     try {
       super.step(time, delta);
     } catch (e) {
-      loading.textContent = '遊戲出錯了，請重新整理網頁';
-      document.body.append(loading);
+      wake('遊戲出錯了，請重新整理網頁');
       throw e;
     }
   }

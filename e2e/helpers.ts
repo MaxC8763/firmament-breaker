@@ -22,6 +22,9 @@ export async function hold(page: Page, url: Parameters<Page['route']>[0]) {
   return release;
 }
 
+/** 載入畫面正在播的動畫：打盹是 doze 和 zzz，醒來是 wake */
+export const loadingAnims = (page: Page) => page.evaluate(() => document.getAnimations().map((a) => (a as CSSAnimation).animationName).sort());
+
 /**
  * 截圖：打開算繪，等兩幀確定畫過了再拍，拍完關掉。CI 沒有顯示卡，蓋滿畫面的光影會讓每一幀慢三倍，
  * 所以平常拍照先藏起來；mood＝這支測試要看光影。留作紀錄的截圖一律有光影

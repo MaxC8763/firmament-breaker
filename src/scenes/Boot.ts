@@ -7,6 +7,7 @@ import { FIRST_FILES } from '../data/tuning';
 import { entryFromQuery } from '../dev/stageList';
 import { versioned } from '../update';
 import { paintMood } from './mood';
+import { downloadMusic } from './music';
 import { paintPuffs } from './puffs';
 import { FIRST_TALK_KEY, PRACTICE_KEY } from './Stage';
 
@@ -16,7 +17,9 @@ const SOUNDS = import.meta.glob<string>('../../assets/sfx/*', { query: '?url', i
 // 長條劍氣的圖集頁（npm run art:beam 產生；source/ 底下的原檔不載入）
 const BEAM_PAGES = import.meta.glob<string>('../../art/a_beam/*.webp', { query: '?url', import: 'default', eager: true });
 /** index.html 裡蓋在畫面上的「載入中」 */
-export const loading = document.querySelector('#loading')!;
+const loading = document.querySelector('#loading')!;
+/** 驚醒演多久：和 index.html 的 wake 一樣長 */
+const WAKE_MS = 600;
 
 let loaded = false;
 /** 等著全部載完才做的事 */
@@ -28,11 +31,14 @@ export function whenLoaded(scene: Phaser.Scene, then: () => void) {
   scene.scene.pause();
   document.body.append(loading);
 }
-/** 少了任何一個檔案，後面都會出錯：不管玩到哪裡都蓋上提示 */
-function fail() {
-  loading.textContent = '載入失敗，請重新整理網頁';
+/** 蓋上載入畫面，小悠醒著，字換成 text：之後進度不再更新 */
+export function wake(text: string) {
+  loading.textContent = text;
+  loading.className = 'awake';
   document.body.append(loading);
 }
+/** 少了任何一個檔案，後面都會出錯：不管玩到哪裡都蓋上提示 */
+const fail = () => wake('載入失敗，請重新整理網頁');
 const fileKey = (path: string) => path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.'));
 
 // 先載標題、開場、大地圖用得到的檔就開始，自己留在背後載其餘的：美術管線產出的 atlas（主角等一張、怪物一張、異空系一張）
@@ -45,7 +51,7 @@ export class Boot extends Phaser.Scene {
   preload() {
     this.load.on(Phaser.Loader.Events.PROGRESS, (done: number) => {
       // 遊戲在背後還在載的時候出錯停住：路上的檔案照樣會到，不要蓋掉寫好的提示
-      if (loading.textContent!.startsWith('載入中')) loading.textContent = `載入中… ${Math.floor(done * 100)}%`;
+      if (!loading.className) loading.textContent = `載入中… ${Math.floor(done * 100)}%`;
     });
     this.queue(true);
     // 下載的同時先畫好霧、塵、光的小圖：第一次來的瀏覽器要畫 0.3 秒，等看得到標題才畫，標題會停住
@@ -76,13 +82,29 @@ export class Boot extends Phaser.Scene {
     // ?url 的網址已經是完整路徑，不再加前綴
     this.load.setPath('');
     BEAM.pages.forEach((p, i) => this.load.image(beamTexture(i), BEAM_PAGES[`../../art/a_beam/${p.file}`]));
-    // 等到遊戲的下一步才做：在那裡面出錯，才會寫出提示
-    this.load.once(Phaser.Loader.Events.COMPLETE, () => this.events.once(Phaser.Scenes.Events.UPDATE, () => this.ready()));
     this.load.start();
     if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('talk')) this.registry.set(FIRST_TALK_KEY, true);
     if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('stage')) return;
-    loading.remove();
-    this.scene.launch('Title');
+    this.startle(() => this.scene.launch('Title'));
+  }
+
+  update() {
+    // 背後的也載完了；驚醒還在演就先等。在遊戲的一步裡做：出錯才會寫出提示
+    if (this.load.isReady() && !loading.className) this.ready();
+  }
+
+  /** 載完的瞬間小悠驚醒，演完才做 then（換場景） */
+  private startle(then: () => void) {
+    wake('載入中… 100%');
+    // 照真的時間：遊戲的時鐘會把載完前卡住的那一下補進來，驚醒就變短
+    setTimeout(() => {
+      then();
+      // 新的場景在下一步建好、畫出來：到那時才收，中間不會閃過空的畫面
+      this.game.events.once(Phaser.Core.Events.PRE_STEP, () => {
+        loading.remove();
+        loading.className = '';
+      });
+    }, WAKE_MS);
   }
 
   private ready() {
@@ -121,16 +143,21 @@ export class Boot extends Phaser.Scene {
     six('mine_props', MINE_PROPS);
     six('mine_hazards', ['crystal_0', 'crystal_1', 'crystal_2', 'vent_rest', 'vent_warn', 'vent_blow']);
     loaded = true;
-    loading.remove();
     // smoke 與 e2e 靠這個旗標知道背後的也載完了
     document.body.dataset.files = 'ready';
-    waiting?.();
+    void downloadMusic();
+    if (waiting) return this.startle(() => {
+      waiting!();
+      this.scene.stop();
+    });
     this.scene.stop();
     // 開發模式可以用網址直接到大地圖（?stage=map），或直接進某一關的某一張、不記進度；其他一律先到標題。加 talk=1 就播初遇的台詞
     const stage = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('stage') : null;
-    if (stage !== null && stage !== 'map') {
+    if (stage === null) return;
+    loading.remove();
+    if (stage !== 'map') {
       this.registry.set(PRACTICE_KEY, true);
       this.scene.start('Stage', entryFromQuery(window.location.search));
-    } else if (stage === 'map') this.scene.start('WorldMap');
+    } else this.scene.start('WorldMap');
   }
 }
