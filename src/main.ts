@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Boot } from './scenes/Boot';
+import { Boot, loading } from './scenes/Boot';
 import { Dialogue } from './scenes/Dialogue';
 import { GameOver } from './scenes/GameOver';
 import { Opening } from './scenes/Opening';
@@ -9,7 +9,19 @@ import { Title } from './scenes/Title';
 import { WorldMap } from './scenes/WorldMap';
 import { reloadIfStale } from './update';
 
-const start = () => new Phaser.Game({
+class Game extends Phaser.Game {
+  step(time: number, delta: number) {
+    try {
+      super.step(time, delta);
+    } catch (e) {
+      loading.textContent = '遊戲出錯了，請重新整理網頁';
+      document.body.append(loading);
+      throw e;
+    }
+  }
+}
+
+const start = () => new Game({
   type: Phaser.AUTO,
   parent: 'game',
   width: 1920,

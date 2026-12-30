@@ -15,7 +15,7 @@ const SOUNDS = import.meta.glob<string>(['../../assets/sfx/*', '../../assets/mus
 // 長條劍氣的圖集頁（npm run art:beam 產生；source/ 底下的原檔不載入）
 const BEAM_PAGES = import.meta.glob<string>('../../art/a_beam/*.webp', { query: '?url', import: 'default', eager: true });
 /** index.html 裡蓋在畫面上的「載入中」 */
-const loading = document.querySelector('#loading')!;
+export const loading = document.querySelector('#loading')!;
 const fileKey = (path: string) => path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.'));
 
 // 載入美術管線產出的 atlas（主角等一張、怪物一張、異空系一張）與 manifest，替每個有格的資料夾建好動畫

@@ -54,3 +54,35 @@ test('有檔案載入失敗：寫出來請玩家重新整理，不會停在空�
   expect(await page.evaluate(() => document.body.dataset.game)).toBeUndefined();
   expect(errors).toEqual([]);
 });
+
+test('遊戲出錯停住：畫面寫出來請玩家重新整理，console 照樣看得到錯誤', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?stage=forest-1');
+  await page.waitForFunction(() => document.body.dataset.game === 'ready');
+  await expect(page.locator('#loading')).toHaveCount(0);
+  // 從下一幀起，畫圖就丟錯誤
+  await page.evaluate(() => {
+    WebGLRenderingContext.prototype.drawElements = () => {
+      throw new Error('畫不出來');
+    };
+  });
+  await expect(page.locator('#loading')).toHaveText('遊戲出錯了，請重新整理網頁');
+  await page.screenshot({ path: shotPath('crash') });
+  expect(errors).toEqual(['畫不出來']);
+});
+
+test('按鍵處理出錯，遊戲還在跑：不會跳出出錯的畫面', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?stage=forest-1');
+  await page.waitForFunction(() => document.body.dataset.game === 'ready');
+  await page.evaluate(() => window.addEventListener('keydown', () => {
+    throw new Error('按鍵出錯');
+  }));
+  await page.keyboard.press('ArrowRight');
+  const { tick } = await page.evaluate(() => (window as any).__game.getState());
+  await page.waitForFunction((tick) => (window as any).__game.getState().tick > tick + 10, tick);
+  await expect(page.locator('#loading')).toHaveCount(0);
+  expect(errors).toEqual(['按鍵出錯']);
+});
