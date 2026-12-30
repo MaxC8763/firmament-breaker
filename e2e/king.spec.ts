@@ -172,7 +172,7 @@ test('場地的平台：從地面跳一次就上得去；史萊姆王過來時�
     const jump = () => { send('keyup', 'z', 90); setTimeout(() => send('keydown', 'z', 90), 20); };
     r.run ??= 0;
     ${RUN}
-    if (!r.jumped && s.hero.x > 2290) { r.jumped = true; r.king = e.x; jump(); }
+    if (!r.jumped && s.hero.x > 2250) { r.jumped = true; r.king = e.x; jump(); }
     if (r.jumped && y < 600) r.air = true;
     if (r.air && !r.twice && y > r.last) { r.twice = true; jump(); }
     r.last = y;
