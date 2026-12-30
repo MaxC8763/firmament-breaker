@@ -9,7 +9,7 @@ import { versioned } from '../update';
 import { paintMood } from './mood';
 import { downloadMusic } from './music';
 import { paintPuffs } from './puffs';
-import { FIRST_TALK_KEY, PRACTICE_KEY } from './Stage';
+import { FIRST_TALK_KEY, PRACTICE_KEY } from './shared';
 
 // 背景與地形的圖不進 atlas：用 Vite 的 ?url 拿到建置後的網址（已經含正式站的子路徑），鍵是檔名（不含副檔名）
 const IMAGES = import.meta.glob<string>(['../../assets/backgrounds/*', '../../assets/terrain/*.png', '../../assets/props/*.png', '../../assets/portraits/*', '../../assets/town/*'], { query: '?url', import: 'default', eager: true });

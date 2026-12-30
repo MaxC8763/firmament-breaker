@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { SPEAKER, type Line, type Talk } from '../data/dialogue';
-import { onKey, SOUND_EVENT } from './Stage';
+import { onKey, playUi, textStyle } from './shared';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
 /** 對話框的範圍；立繪左上角的位置，圖剛好畫到對話框裡面一點，下面不會露出來 */
@@ -49,7 +49,7 @@ export class Dialogue extends Phaser.Scene {
   create() {
     this.portrait = this.add.image(PORTRAIT.x, PORTRAIT.y, 'yuu_normal').setOrigin(0);
     this.panel(BOX);
-    const text = (x: number, y: number, s: string, size: number, color: string) => this.add.text(x, y, s, { fontFamily: 'sans-serif', fontSize: `${size}px`, color });
+    const text = (x: number, y: number, s: string, size: number, color: string) => this.add.text(x, y, s, textStyle(size, 0, color));
     this.speaker = text(BOX.x + 60, BOX.y + 28, SPEAKER, 34, '#ffe14d');
     this.words = text(BOX.x + 60, BOX.y + 88, '', 42, '#ffffff').setLineSpacing(16);
     this.hint = text(BOX.x + BOX.w - 40, BOX.y + BOX.h - 24, 'SPACE 下一句　Esc 跳過', 26, '#b9b3cc').setOrigin(1);
@@ -67,7 +67,7 @@ export class Dialogue extends Phaser.Scene {
   next() {
     const line = this.rest.shift();
     if (line) return this.show(line);
-    if (this.picked !== null) this.play('pause_select');
+    if (this.picked !== null) playUi(this, 'pause_select');
     this.close(this.picked ?? 0);
   }
 
@@ -96,7 +96,7 @@ export class Dialogue extends Phaser.Scene {
   /** 最後一句：右上方出現選項，游標在第一項 */
   private ask(choices: [string, string]) {
     this.panel(CHOICE);
-    this.options = choices.map((s, i) => this.add.text(CHOICE.x + 40, CHOICE.y + CHOICE.h / 2 + (i - 0.5) * CHOICE.row, s, { fontFamily: 'sans-serif', fontSize: '36px' }).setOrigin(0, 0.5));
+    this.options = choices.map((s, i) => this.add.text(CHOICE.x + 40, CHOICE.y + CHOICE.h / 2 + (i - 0.5) * CHOICE.row, s, textStyle(36)).setOrigin(0, 0.5));
     this.hint.setText('↑↓ 選擇　SPACE 確認');
     this.picked = 0;
     this.mark();
@@ -105,19 +105,13 @@ export class Dialogue extends Phaser.Scene {
   private choose(d: number) {
     if (this.picked === null) return;
     this.picked = Phaser.Math.Wrap(this.picked + d, 0, this.options.length);
-    this.play('pause_move');
+    playUi(this, 'pause_move');
     this.mark();
   }
 
   /** 選到的是黃色，前面有箭頭 */
   private mark() {
     this.options.forEach((o, i) => o.setText(`${i === this.picked ? '▶' : '　'} ${this.choices![i]}`).setColor(i === this.picked ? '#ffe14d' : '#ffffff'));
-  }
-
-  /** 開發模式和關卡的音效記在一起 */
-  private play(sfx: 'pause_move' | 'pause_select') {
-    this.sound.play(sfx);
-    this.scene.get('Stage').events.emit(SOUND_EVENT, sfx);
   }
 
   /** 跳過整段；有選項的等於選最後一項 */

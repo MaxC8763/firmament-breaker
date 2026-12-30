@@ -1,12 +1,13 @@
 import Phaser from 'phaser';
 import type { Npc as NpcData } from '../data/npcs';
 import { GROUND_Y, HERO, ticks } from '../data/tuning';
+import { textStyle } from '../scenes/shared';
 
 /** 圖在遊戲裡的縮放；主角離多近可以說話（px） */
 const SCALE = 0.5;
 export const TALK_RANGE = 80;
 /** 「SPACE」的字：居民頭上和野莓上面 */
-export const TALK_HINT = { fontFamily: 'sans-serif', fontStyle: 'bold', fontSize: '40px', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 8 };
+export const TALK_HINT = { ...textStyle(40, 8), fontStyle: 'bold' };
 /** 「SPACE」離地多高：比主角高，矮的居民也不會被主角擋住 */
 export const TALK_HINT_UP = 280;
 

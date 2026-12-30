@@ -4,6 +4,7 @@ import hitboxes from '../data/hitboxes.json';
 import type { Manifest } from '../data/manifest';
 import { GROUND_Y, HERO, TICK_HZ, ticks } from '../data/tuning';
 import type { InputFrame } from '../input/input';
+import { textStyle } from '../scenes/shared';
 import { HeroState, heroView, newHero, slideLean, tickHero, type HeroInput, type HeroMoves } from './heroLogic';
 
 // 主角的薄殼：物理 body、動畫、翻面；決策都在 heroLogic
@@ -36,7 +37,7 @@ export class Hero extends Phaser.Physics.Arcade.Sprite {
     this.webFiles = web.frames!.map((f) => `enemies/mine_spider/web/${f.file}`);
     this.web = scene.add.sprite(0, 0, web.atlas, this.webFiles[0]).setOrigin(web.pivot![0] / web.canvas[0], web.pivot![1] / web.canvas[1]).setVisible(false);
     this.zzz = scene.add
-      .text(0, 0, '', { fontFamily: 'sans-serif', fontSize: '40px', fontStyle: 'bold', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 6 })
+      .text(0, 0, '', { ...textStyle(40, 6), fontStyle: 'bold' })
       .setOrigin(0, 1);
   }
 

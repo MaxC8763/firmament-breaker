@@ -19,7 +19,8 @@ import { cutinProgress, heroView, HeroState, phaseOf, webHero, type Attack, type
 import type { Dialogue } from '../scenes/Dialogue';
 import type { GameOver } from '../scenes/GameOver';
 import type { Pause } from '../scenes/Pause';
-import { CUTIN_TEXTURE, FLASH_FRAME, HIT_EVENT, KO_LINES, MELT, onKey, SOUND_EVENT, type Stage } from '../scenes/Stage';
+import { FLASH_FRAME, HIT_EVENT, MELT, onKey, SOUND_EVENT, textStyle } from '../scenes/shared';
+import { CUTIN_TEXTURE, KO_LINES, type Stage } from '../scenes/Stage';
 import { installStageSelect, STAGE_SELECT_KEY } from './StageSelect';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
@@ -429,7 +430,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
       const a = e.logic.armor;
       if (a.max === 0) continue;
       let t = armorTexts.get(e);
-      if (!t) armorTexts.set(e, (t = scene.add.text(0, 0, '', { fontFamily: 'sans-serif', fontSize: '26px', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 5 }).setOrigin(0.5).setDepth(1001)));
+      if (!t) armorTexts.set(e, (t = scene.add.text(0, 0, '', textStyle(26, 5)).setOrigin(0.5).setDepth(1001)));
       t.setPosition(e.x, e.y - 250).setText(a.broken > 0 ? `破甲 ${(a.broken / TICK_HZ).toFixed(1)} 秒` : `霸體 ${a.left}／${a.max}`);
     }
     boxes.lineStyle(2, COLOR.cross);
@@ -477,7 +478,7 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
     const count = attack.contacts.get(g.logic)?.count ?? 0;
     const label = `${result === 'damage' ? damage : '—'}  ${count}/${attack.spec.maxHits}`;
     const text = scene.add
-      .text(g.x, g.y - 170, label, { fontFamily: 'sans-serif', fontSize: '28px', color: result === 'damage' ? '#ffe14d' : '#cfcfcf', stroke: '#1b1b1b', strokeThickness: 5 })
+      .text(g.x, g.y - 170, label, textStyle(28, 5, result === 'damage' ? '#ffe14d' : '#cfcfcf'))
       .setOrigin(0.5)
       .setDepth(1001);
     scene.tweens.add({ targets: text, y: text.y - 60, alpha: 0, duration: 700, onComplete: () => text.destroy() });

@@ -14,7 +14,7 @@ import { handPoint, newSword, stepSword, type Sword } from '../combat/sword';
 import { hitVolume, mixTick, nextKey, type HitSound, type SfxVariants } from '../combat/sfx';
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
-import { DIALOGUE, STAGE_TALK, type DialogueId, type Talk } from '../data/dialogue';
+import { DIALOGUE, STAGE_TALK, type Talk } from '../data/dialogue';
 import type { Manifest } from '../data/manifest';
 import { DEMO, DEMO_ROWS, demoFrame, litCaps, rowAt, TOUR_END, tourAt } from '../data/demo';
 import { FOOD_KEY, take, type Food } from '../data/food';
@@ -41,7 +41,7 @@ import { drawFog, drawMood, drawShafts, type Standing } from './mood';
 import { loadMusic, playMusic } from './music';
 import { drawAfterimage } from './afterimage';
 import { drawDust, drawRings, DUST_TICKS } from './puffs';
-import { FADE_MS, fadeOut } from './Title';
+import { FADE_MS, fadeOut, FIRST_TALK_KEY, FLASH_FRAME, HIT_EVENT, MELT, onKey, played, PRACTICE_KEY, SOUND_EVENT, talked, textStyle } from './shared';
 
 const HITBOXES = hitboxes as unknown as HitboxData;
 const { storm } = SUPER_D;
@@ -53,8 +53,6 @@ type Bullet = { p: Projectile; kind: 'gunner' | 'poison_slime' | 'mine_spider'; 
 const STAGE_SOUNDS = ['storm', ...SFX_EVENTS.a_beam_wind.keys, ...KO_SFX, ...SPIDER_SFX];
 /** 集中線的物件名稱：開發模式用來找它 */
 export const KO_LINES = 'ko_lines';
-/** 融化的動畫：哪一組圖、第一格畫成多高 */
-export const MELT = { group: 'enemies/void_melt/melt', height: 300 };
 
 /** 命中時播斬擊那一組音效的招式（裂空刃、旋風刀的斬擊照舊播 hit） */
 const SLASH_HIT_MOVES: readonly Move[] = ['x1', 'x2', 'x3', 'a_slash'];
@@ -71,7 +69,7 @@ const BACKDROP = { farScale: 1.45, midScale: 0.7, groundScale: 1.5, platformBoar
 const PAINTED = { groundScale: 0.7, groundSurface: 300, tuft: 11, platformScale: 0.4, platformSurface: 7, propScale: 0.45, propBase: 460, decorScale: 0.6 };
 
 /** 門上面的「↑」 */
-const UP = { fontFamily: 'sans-serif', fontSize: '72px', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 8 };
+const UP = textStyle(72, 8);
 
 /** 頭目的血條：畫面上方中央 */
 const BOSS_BAR = { y: 40, w: 800, h: 26 };
@@ -145,12 +143,6 @@ export interface FlyingSword {
   attack: AttackInstance;
 }
 
-/** 命中時發給開發模式的事件：(雜兵, 結果, 這一段的傷害, 攻擊實例) */
-export const HIT_EVENT = 'hit';
-/** 播音效時發給開發模式的事件：(音效的鍵) */
-export const SOUND_EVENT = 'sound';
-/** 飛劍轉向時十字閃光的圖（atlas 的格名） */
-export const FLASH_FRAME = 'effects/s_flash/s_flash_00';
 /** A 的 cut-in 畫在這張場景自己的畫布貼圖上；場景結束時拿掉，下一個場景重建一張 */
 export const CUTIN_TEXTURE = 'cutin_canvas';
 
@@ -193,35 +185,6 @@ const KEYS: Record<Button, number> = {
   superD: Phaser.Input.Keyboard.KeyCodes.D,
   talk: Phaser.Input.Keyboard.KeyCodes.SPACE,
 };
-
-/**
- * 按一下 code 就呼叫 fn，同一個按鍵事件只處理一次：Phaser 4.2.1 的鍵盤外掛在同一幀收到下一個按鍵時，
- * 會把這一幀已經處理過的按鍵事件從頭重播。開關暫停畫面的鍵、選單的鍵、作弊鍵共用這份記錄，一次按鍵不會被處理兩次。
- * 按鍵在場景關閉時連同監聽一起移除
- */
-const handledKeys = new WeakSet<KeyboardEvent>();
-export function onKey(scene: Phaser.Scene, code: number, fn: () => void) {
-  scene.input.keyboard!.addKey(code).on(Phaser.Input.Keyboard.Events.DOWN, (_key: Phaser.Input.Keyboard.Key, event: KeyboardEvent) => {
-    // 換場景時還按著的鍵會一直重複送出，在新場景裡不算按了一下
-    if (event.repeat || handledKeys.has(event)) return;
-    handledKeys.add(event);
-    fn();
-  });
-}
-
-/** 記在 registry：開發模式從網址或選關清單進的關卡，過關不記進度。從大地圖進關卡時關掉 */
-export const PRACTICE_KEY = 'practice';
-/** 記在 registry，只有開發模式開得了：打過的關、不記進度的關，初遇的台詞也照樣播 */
-export const FIRST_TALK_KEY = 'firstTalk';
-/** 這次開遊戲播過的對話：死亡重來、再進同一關都不重播 */
-const played = new Set<DialogueId>();
-/** 這次開遊戲和每位居民說過幾次話：每次換下一段 */
-const talked = new Map<string, number>();
-/** 忘掉播過的對話，下一次進關卡當成第一次來 */
-export function forgetTalks() {
-  played.clear();
-  talked.clear();
-}
 
 export class Stage extends Phaser.Scene {
   /** 這張地圖和進入時的 HP／MP（死亡重來用） */
@@ -517,11 +480,11 @@ export class Stage extends Phaser.Scene {
     // HUD 畫在關卡場景裡、不跟鏡頭捲動；死亡重來時跟著場景重畫
     this.hud = this.add.graphics().setScrollFactor(0).setDepth(900);
     this.mpText = this.add
-      .text(HUD.x + HUD.mpWidth + 16, HUD.mpY - 6, '', { fontFamily: 'sans-serif', fontSize: '26px', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 5 })
+      .text(HUD.x + HUD.mpWidth + 16, HUD.mpY - 6, '', textStyle(26, 5))
       .setScrollFactor(0)
       .setDepth(900);
     this.bossName = this.add
-      .text(this.scale.width / 2, BOSS_BAR.y + 34, '', { fontFamily: 'sans-serif', fontSize: '30px', color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 6 })
+      .text(this.scale.width / 2, BOSS_BAR.y + 34, '', textStyle(30, 6))
       .setOrigin(0.5, 0)
       .setScrollFactor(0)
       .setDepth(900);
@@ -1450,7 +1413,7 @@ export class Stage extends Phaser.Scene {
     this.add.graphics().setScrollFactor(0).setDepth(950).fillStyle(0x000000, 0.55).fillRect(0, 0, width, height);
     const text = (y: number, s: string, size: number) =>
       this.add
-        .text(width / 2, y, s, { fontFamily: 'sans-serif', fontSize: `${size}px`, color: '#ffffff', stroke: '#1b1b1b', strokeThickness: 8 })
+        .text(width / 2, y, s, textStyle(size, 8))
         .setOrigin(0.5)
         .setScrollFactor(0)
         .setDepth(951);

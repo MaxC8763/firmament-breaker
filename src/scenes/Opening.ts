@@ -4,8 +4,8 @@ import { levelStart, ROUTE } from '../data/maps';
 import { installSceneTools } from '../dev/devTools';
 import { whenLoaded } from './Boot';
 import type { Dialogue, DialogueData } from './Dialogue';
-import { onKey } from './Stage';
-import { FADE_MS, fadeOut, glow } from './Title';
+import { FADE_MS, fadeOut, onKey } from './shared';
+import { glow } from './Title';
 
 /** 流星雨的鏡頭從天空移到小鎮要多久 */
 const PAN_MS = 10_000;
