@@ -4,7 +4,7 @@ import { ARMOR_FX } from '../data/tuning';
 import { FAR_LEGS, FAR_TINT, layout, NEAR_LEGS, shinOf, type Placed } from './abyssLayout';
 import { LEGS } from './abyssLegs';
 import { roarOf } from './abyssLogic';
-import { EnemyState, type EnemyLogic } from './enemyLogic';
+import { EnemyState, type EnemyLogic } from './enemyState';
 
 /** 近的四條腿畫在主角前面，從底下跑過去才像穿過牠 */
 const NEAR_DEPTH = 1;

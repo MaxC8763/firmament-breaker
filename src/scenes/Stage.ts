@@ -24,7 +24,8 @@ import { CAMERA, CAVE_FOLLOW_Y, DASH, bossOf, ENEMIES, GROUND_Y, HERO, KO, KO_SF
 import { installDevTools } from '../dev/devTools';
 import { abyssProne, abyssSpan, aiming, entering, roarMouth, roarOf, walkIn, watchArena } from '../entities/abyssLogic';
 import { Enemy } from '../entities/Enemy';
-import { contact, EnemyState, hurtEnemy, melts, swingActive } from '../entities/enemyLogic';
+import { contact, hurtEnemy, melts, swingActive } from '../entities/enemyLogic';
+import { EnemyState } from '../entities/enemyState';
 import { airborne, isForest, openingCool, spitBall } from '../entities/forestLogic';
 import { isPillar, maySpawn, spawnKinds } from '../entities/pillarLogic';
 import { isSpider, lookAround, webBall } from '../entities/spiderLogic';

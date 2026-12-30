@@ -1,6 +1,6 @@
 // 史萊姆王的連續泰山壓頂：深蹲之後，跳出畫面 → 影子跟著主角 → 影子固定 → 落下 → 停頓，重複幾次。不 import phaser，數值從 tuning 來
 import { FOREST, GROUND_Y, ticks, type ForestAttack } from '../data/tuning';
-import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyLogic';
+import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyState';
 import { slideSpeed, type ForestMove } from './forestLogic';
 
 type Slam = Extract<ForestAttack, { type: 'slam' }>;

@@ -11,7 +11,8 @@ import { abyssHurt, placeAbyss } from './abyssLogic';
 import { airborne, attackAction, bounceLift, gravityOf, hopView, hurtRect, starTicks } from './forestLogic';
 import { frameAt } from './heroLogic';
 import { isPillar, pillarAction } from './pillarLogic';
-import { attackFrame, dummySway, EnemyState, holdTicks, newEnemy, resetEnemy, skinOf, tickEnemy, type EnemyLogic } from './enemyLogic';
+import { attackFrame, dummySway, holdTicks, newEnemy, resetEnemy, skinOf, tickEnemy } from './enemyLogic';
+import { EnemyState, type EnemyLogic } from './enemyState';
 import { shadowOf } from './slimeKing';
 import { isSpider, spiderAction } from './spiderLogic';
 

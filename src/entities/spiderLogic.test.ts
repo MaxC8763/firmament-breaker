@@ -9,7 +9,8 @@ import hitboxes from '../data/hitboxes.json';
 import { STAGES, type MapData, type Platform } from '../data/maps';
 import type { SafeSpot } from '../data/mine';
 import { ENEMIES, GRAVITY, TICK_HZ, ticks } from '../data/tuning';
-import { contact, EnemyState, hurtEnemy, newEnemy, resetEnemy, tickEnemy } from './enemyLogic';
+import { contact, hurtEnemy, newEnemy, resetEnemy, tickEnemy } from './enemyLogic';
+import { EnemyState } from './enemyState';
 import { lookAround, webBall } from './spiderLogic';
 
 const SPIDER = ENEMIES.mine_spider;

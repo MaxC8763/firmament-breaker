@@ -3,7 +3,8 @@ import { newAttack, strike } from '../combat/attack';
 import { MOVE_HIT } from '../combat/moves';
 import { ENEMIES, ticks } from '../data/tuning';
 import { doorOpen } from '../data/maps';
-import { contact, EnemyState, hurtEnemy, newEnemy, tickEnemy } from './enemyLogic';
+import { contact, hurtEnemy, newEnemy, tickEnemy } from './enemyLogic';
+import { EnemyState } from './enemyState';
 import { maySpawn, pillarAction, spawnKinds } from './pillarLogic';
 
 const DEATH_TICKS = 30;

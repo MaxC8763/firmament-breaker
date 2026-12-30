@@ -5,7 +5,8 @@ import { overlaps, toWorld } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import type { ArtGroup } from '../data/manifest';
 import { FOREST, GROUND_Y, HERO, TICK_HZ, ticks, type ForestAttack } from '../data/tuning';
-import { contact, EnemyState, hurtEnemy, newEnemy, tickEnemy, type EnemyLogic } from './enemyLogic';
+import { contact, hurtEnemy, newEnemy, tickEnemy } from './enemyLogic';
+import { EnemyState, type EnemyLogic } from './enemyState';
 import { attackAction, forestFrame, hurtRect, openingCool } from './forestLogic';
 import { shadowOf } from './slimeKing';
 

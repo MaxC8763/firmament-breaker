@@ -3,7 +3,7 @@ import { lob, type Projectile } from '../combat/projectile';
 import hitboxes from '../data/hitboxes.json';
 import type { ArtFrame, ArtGroup } from '../data/manifest';
 import { FOREST, GRAVITY, GROUND_Y, TICK_HZ, ticks, type ForestAttack, type ForestKind } from '../data/tuning';
-import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyLogic';
+import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyState';
 import { launchSpeed } from './heroLogic';
 import { offscreen, slamDazed, slamJump, tickSlam } from './slimeKing';
 

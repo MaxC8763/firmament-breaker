@@ -1,6 +1,6 @@
 // 異空柱的決策：站著不動、只扣血，定時生出異空擬體。受擊與死亡的流程和其他敵人共用 enemyLogic；不 import phaser，數值從 tuning 來
 import { ENEMIES, ticks, type EnemyKind } from '../data/tuning';
-import type { EnemyLogic, EnemyOutput } from './enemyLogic';
+import type { EnemyLogic, EnemyOutput } from './enemyState';
 import { isForest } from './forestLogic';
 
 const { hp, everyMs, warnMs, range, max } = ENEMIES.void_pillar;

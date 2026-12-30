@@ -4,7 +4,7 @@ import { toWorld, type Box, type Rect } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import { ENEMIES, ENEMY, TICK_HZ, ticks, type FoeSfx } from '../data/tuning';
 import { FRONT, pullFoot, standing, strideFeet, turned, walkFeet, type Foot, type Point } from './abyssLegs';
-import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyLogic';
+import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyState';
 import { slideSpeed } from './forestLogic';
 
 const ABYSS = ENEMIES.abyss_spider;

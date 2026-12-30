@@ -7,7 +7,7 @@ import hitboxes from '../data/hitboxes.json';
 import type { Platform } from '../data/maps';
 import type { SafeSpot } from '../data/mine';
 import { ENEMIES, GRAVITY, TICK_HZ, ticks, WEB } from '../data/tuning';
-import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyLogic';
+import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyState';
 import { airborne, flightTicks, frameIn, slideSpeed } from './forestLogic';
 import { launchSpeed } from './heroLogic';
 
