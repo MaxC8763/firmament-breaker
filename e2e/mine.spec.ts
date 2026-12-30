@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { shotPath } from './env';
 import { MINE_1 } from '../src/data/mine';
 import { ready, rec, shoot, shootFailure, state, until, untilRec, watch, xxx } from './helpers';
+import { HERO, WEB } from '../src/data/tuning';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
 test.describe.configure({ timeout: 120_000 });
@@ -245,7 +246,7 @@ test('礦山：隔一段距離的蜘蛛會吐黏網，打中就纏住變慢，�
   expect([hero.hp, hero.state]).toEqual([1000, 'Idle']);
   await shoot(page, { path: shotPath('mine-web-on') });
   await page.keyboard.down('ArrowLeft');
-  await until(page, 's.hero.vx === -120');
+  await until(page, `Math.abs(s.hero.vx + ${HERO.walkSpeed * WEB.slow}) < 0.1`);
   await page.keyboard.up('ArrowLeft');
   await stand(page, 700, 1080);
   for (const cuts of [1, 2]) {
