@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { shotPath } from './env';
 import { MINE_1 } from '../src/data/mine';
-import { ready, rec, shoot, shootFailure, state, until, untilRec, watch, xxx } from './helpers';
+import { ready, rec, resumeGame, shoot, shootFailure, state, until, untilRec, watch, xxx } from './helpers';
 import { HERO, WEB } from '../src/data/tuning';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
@@ -232,28 +232,34 @@ test('礦山：蜘蛛會走過來跳咬，打倒會倒下；被推到晶刺上�
   await ready(page, MAP_1);
   await game(page, 'setCaveT(0)');
   await stand(page, 1000 - 60, 1080);
-  // 走路 → 跳咬
+  // 走路 → 預備 → 跳咬，各定格拍一張。不定格的話，電腦慢時拍一張就過了兩三秒，牠咬兩下就把主角撞下平台，之後不再跳
   await game(page, 'placeEnemy(0, 1640, 1080)');
-  await watch(page, `const e = s.enemies.find((x) => x.id === 1); if (e) { r[e.state] = true; r.min = Math.min(r.min ?? 9999, e.x); } if (s.hero.hp < 1000) r.hp ??= s.hero.hp;`);
-  await untilRec(page, 'r.Walk');
-  await shoot(page, { path: shotPath('mine-spider-walk') });
-  await game(page, 'placeEnemy(0, 1300, 1080)');
-  await stand(page, 1500, 1080);
-  await until(page, "s.enemies[0].frame.includes('attack_01')");
-  await shoot(page, { path: shotPath('mine-spider-windup') });
-  await until(page, 's.enemies[0].y < 1040');
-  await shoot(page, { path: shotPath('mine-spider-bite') });
+  await watch(page, `
+    if (s.hero.hp < 1000) r.hp ??= s.hero.hp;
+    const e = s.enemies.find((x) => x.id === 1);
+    const at = e?.frame.includes('death_01') ? 'death' : e?.frame.includes('attack_01') ? 'windup' : e?.state === 'Attack' && e.y < 1040 ? 'bite' : e?.state === 'Walk' ? 'walk' : null;
+    if (at && !(r.stops ??= []).includes(at)) { r.stops.push(at); window.__game.pause(); }
+  `);
+  for (const at of ['walk', 'windup', 'bite']) {
+    await untilRec(page, `r.stops?.at(-1) === '${at}'`);
+    await shoot(page, { path: shotPath(`mine-spider-${at}`) });
+    await resumeGame(page);
+    if (at !== 'walk') continue;
+    await game(page, 'placeEnemy(0, 1300, 1080)');
+    await stand(page, 1500, 1080);
+  }
   await untilRec(page, 'r.hp');
   expect((await rec(page)).hp).toBe(930);
   await until(page, "s.hero.state === 'Idle'");
-  // 倒下
+  // 倒下：一格很短，一幀只跑一個 tick 才一定看得到
+  await game(page, 'oneTickPerFrame(true)');
   await game(page, 'hitEnemies(1)');
   await stand(page, 700, 1080);
   await game(page, 'placeEnemy(0, 1080, 1100)');
-  await until(page, "s.enemies.length === 3 || s.enemies[0].frame.includes('death_01')");
+  await untilRec(page, "r.stops.at(-1) === 'death'");
   await shoot(page, { path: shotPath('mine-spider-death') });
+  await resumeGame(page);
   await until(page, "!s.enemies.some((e) => e.id === 1)");
-  expect((await rec(page)).Attack).toBe(true);
 });
 
 test('礦山：異空柱在平台上生出紅黑色的蜘蛛，牠會自己下到地面，不會掉進晶刺坑', async ({ page }) => {
@@ -275,16 +281,22 @@ test('礦山：異空柱在平台上生出紅黑色的蜘蛛，牠會自己下�
 
 test('礦山：隔一段距離的蜘蛛會吐黏網，打中就纏住變慢，揮三段解除', async ({ page }) => {
   await ready(page, MAP_1);
+  // 預備 → 網飛過來 → 纏住，各定格拍一張。不定格的話，電腦慢時拍完網早就打中了，蜘蛛改成追過來咬、不再吐
+  await watch(page, `
+    const at = s.hero.web.on ? 'on' : s.bullets[0]?.x < 1250 ? 'fly' : s.enemies[0].frame.includes('spit_01') ? 'windup' : null;
+    if (!at || (r.stops ??= []).includes(at)) return;
+    r.stops.push(at);
+    if (at === 'on') window.__game.enemyAttacks(false);
+    window.__game.pause();
+  `);
   await stand(page, 940, 1080);
-  await until(page, "s.enemies[0].frame.includes('spit_01')");
-  await shoot(page, { path: shotPath('mine-web-windup') });
-  await until(page, 's.bullets.length === 1 && s.bullets[0].x < 1250');
-  await shoot(page, { path: shotPath('mine-web-fly') });
-  await until(page, 's.hero.web.on');
-  await game(page, 'enemyAttacks(false)');
-  const { hero } = await state(page);
-  expect([hero.hp, hero.state]).toEqual([1000, 'Idle']);
-  await shoot(page, { path: shotPath('mine-web-on') });
+  for (const at of ['windup', 'fly', 'on']) {
+    await untilRec(page, `r.stops?.at(-1) === '${at}'`);
+    const { hero } = await state(page);
+    expect([hero.hp, hero.state]).toEqual([1000, 'Idle']);
+    await shoot(page, { path: shotPath(`mine-web-${at}`) });
+    await resumeGame(page);
+  }
   await page.keyboard.down('ArrowLeft');
   await until(page, `Math.abs(s.hero.vx + ${HERO.walkSpeed * WEB.slow}) < 0.1`);
   await page.keyboard.up('ArrowLeft');

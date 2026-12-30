@@ -159,9 +159,10 @@ test('深淵巨蛛：沒有出招時從底下走得過去、在地上砍不到�
 test('深淵巨蛛的斜咬：站著不動扣 120，頭停在低處時從地上砍得到', async ({ page }) => {
   await fight(page, { boss: 1600, hero: 1040, attacks: true });
   await phase(page, 'back');
+  await watch(page, 'if (s.hero.hp < 1000) r.hp ??= s.hero.hp;');
   await shoot(page, { path: shotPath('abyss-bite-windup') });
-  await until(page, 's.hero.hp < 1000');
-  expect((await state(page)).hero.hp).toBe(880);
+  await untilRec(page, 'r.hp');
+  expect((await rec(page)).hp).toBe(880);
   await shoot(page, { path: shotPath('abyss-bite') });
   // 下一次：站在頭會落下的旁邊，無敵著砍
   await page.keyboard.press('3');
@@ -197,13 +198,14 @@ test('深淵巨蛛的重踏：抬起前半身再踩下，站在底下扣 250、�
 
 test('深淵巨蛛破甲：趴在地上不動，碰到不受傷，地面的三段斬每一段都打得中；時間到站起來', async ({ page }) => {
   await fight(page, { boss: 1500, hero: 1180 });
+  // 每個階段從第幾個 tick 開始，在網頁裡記：電腦慢的時候，等到牠趴下才回頭問時間，已經過了好幾步
+  await watch(page, 'const n = r.cuts ??= {}, { hp, abyss } = s.enemies[0]; r[abyss.phase] ??= s.tick; if (r.hp > hp && s.hero.move) n[s.hero.move] = true; r.hp = hp;');
   await game(page, 'hitEnemies(28)');
   await phase(page, 'down');
-  const { tick, enemies: [{ x }] } = await state(page);
+  const { enemies: [{ x }] } = await state(page);
   await page.keyboard.down('ArrowRight');
   await until(page, 's.hero.facing === 1 && s.hero.x > 1200');
   await page.keyboard.up('ArrowRight');
-  await watch(page, 'const n = r.cuts ??= {}, { hp } = s.enemies[0]; if (r.hp > hp && s.hero.move) n[s.hero.move] = true; r.hp = hp;');
   await xxx(page);
   await until(page, "s.hero.state === 'Idle'");
   expect(Object.keys((await rec(page)).cuts)).toEqual(['x1', 'x2', 'x3']);
@@ -212,8 +214,8 @@ test('深淵巨蛛破甲：趴在地上不動，碰到不受傷，地面的三�
   expect(s.enemies[0]).toMatchObject({ x, outlined: false });
   expect(s.hero.hp).toBe(1000);
   await phase(page, 'rise');
-  const up = await state(page);
-  expect(up.tick - tick).toBeGreaterThan(290);
+  const { down, rise } = await rec(page);
+  expect(rise - down).toBeGreaterThan(290);
   await until(page, "s.enemies[0].abyss.phase === 'stand' && s.enemies[0].outlined");
 });
 
