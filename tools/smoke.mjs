@@ -3,7 +3,7 @@
  * 對部署好的網站做冒煙測試：npm run smoke -- <網址> [--sha <commit>]
  *
  * 1. 有 --sha 時，輪詢 <網址>version.json 直到 commit 對上（最多 15 分鐘），確認測到的是這次的版本
- * 2. 用 Chromium 開網頁，等遊戲設好 data-game="ready"
+ * 2. 用 Chromium 開網頁，等看得到標題（data-game="ready"），再等其餘的檔在背後載完（data-files="ready"）
  * 3. 不能有 console error；截圖存到 test-results/smoke.png
  */
 import { chromium } from '@playwright/test';
@@ -55,6 +55,8 @@ async function main() {
     await page.goto(base);
     await page.waitForFunction(() => document.body.dataset.game === 'ready', null, { timeout: 60_000 });
     await page.screenshot({ path: 'test-results/smoke.png' });
+    // 載完，或中途蓋上提示（少了檔、出錯）為止：蓋上提示時 console 一定有錯誤
+    await page.waitForFunction(() => document.body.dataset.files || document.querySelector('#loading'), null, { timeout: 60_000 });
     if (errors.length) throw new Error(`console error：\n${errors.join('\n')}`);
   } finally {
     await browser.close();
