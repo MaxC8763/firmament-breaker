@@ -292,7 +292,7 @@ describe('跳躍', () => {
     expect(w.step().vy).toBeNull();
   });
 
-  test('跑跳保持跑速，空中轉向後降為 300 px/s，放開方向就不動', () => {
+  test('跑跳保持跑速，空中轉向後降為走路的速度，放開方向就不動', () => {
     const w = new World();
     w.step([], ['right']);
     w.step([], ['right']);

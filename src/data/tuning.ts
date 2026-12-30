@@ -25,11 +25,12 @@ export const INPUT = {
 export const HERO = {
   /** 入口：地圖左端 */
   startX: 240,
-  walkSpeed: 300,
+  /** 改了要重算產生器裡走路每一張的時間，腳才不會打滑 */
+  walkSpeed: 400,
   /** 先試原本 480 的 1.2 倍 */
   runSpeed: 576,
   /** 空中轉向後、或不是跑跳時的水平速度 */
-  airTurnSpeed: 300,
+  airTurnSpeed: 400,
   gravity: GRAVITY,
   /** 起跳速度由高度在 60 Hz 步長下反推 */
   jumpHeight: 300,

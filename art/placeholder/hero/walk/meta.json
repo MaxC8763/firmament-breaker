@@ -8,37 +8,37 @@
     492
   ],
   "scale": 2,
-  "fps": 12,
+  "fps": 60,
   "loop": true,
   "frames": [
     {
       "file": "walk_00",
-      "hold": 1,
+      "hold": 4,
       "grounded": true
     },
     {
       "file": "walk_01",
-      "hold": 1,
+      "hold": 4,
       "grounded": true
     },
     {
       "file": "walk_02",
-      "hold": 1,
+      "hold": 3,
       "grounded": true
     },
     {
       "file": "walk_03",
-      "hold": 1,
+      "hold": 4,
       "grounded": true
     },
     {
       "file": "walk_04",
-      "hold": 1,
+      "hold": 4,
       "grounded": true
     },
     {
       "file": "walk_05",
-      "hold": 1,
+      "hold": 3,
       "grounded": true
     }
   ]

@@ -55,8 +55,8 @@ test('往右跑時鏡頭往前移，看得到比較遠的前方；停下來就�
   console.log(`跑步時主角在畫面中心後方 ${-Math.round(running as number)} px；往左走時在中心前方 ${-Math.round(walking)} px`);
   expect(running).toBeLessThanOrEqual(-90);
   expect(running).toBeGreaterThanOrEqual(-120);
-  expect(walking).toBeLessThan(-20);
-  expect(walking).toBeGreaterThan(-36);
+  expect(walking).toBeLessThan(-30);
+  expect(walking).toBeGreaterThan(-46);
 });
 
 test('跑步中按 ←＋X：當下轉身出招，往原來的方向滑一小段才停', async ({ page }) => {
