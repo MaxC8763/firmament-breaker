@@ -782,7 +782,7 @@ test.describe('長條劍氣', () => {
     const foes = logs[1].find((s) => s.beams.length > 0)!.enemies;
     const expected = foes.map((e) => firstReach(left[0], hurtbox(e)));
     console.log(`面向左，前端射到各隻的 tick：${foes.map((e, i) => `${e.kind} ${expected[i]}`).join('、')}`);
-    expect(foes.filter((e, i) => expected[i] !== null).map((e) => e.kind).sort()).toEqual(['grunt', 'grunt', 'gunner']);
+    expect(foes.filter((_, i) => expected[i] !== null).map((e) => e.kind).sort()).toEqual(['grunt', 'grunt', 'gunner']);
     expect(foes.map((e) => firstHit(left.at(-1)!, e))).toEqual(expected);
   });
 
