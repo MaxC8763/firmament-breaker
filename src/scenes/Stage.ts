@@ -38,6 +38,7 @@ import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
 import { drawBossSilk, drawCave, drawRails, drawVents, dropShadow, showDrop } from './caveView';
 import { keyHint, lightCaps } from './keyHint';
 import { drawFog, drawMood, drawShafts, type Standing } from './mood';
+import { drawAfterimage } from './afterimage';
 import { drawDust, drawRings, DUST_TICKS } from './puffs';
 import { FADE_MS, fadeOut } from './Title';
 
@@ -165,6 +166,8 @@ const WALL = 24;
 const ARENA_PAN_MS = 500;
 /** 城鎮兩端的「離開城鎮」：離邊緣多近才顯示、離邊緣與地面多遠 */
 const EXIT = { near: 400, margin: 40, up: 380 };
+/** 回起點的路牌：離多近看得到提示、按 ↑ 有用，提示離地多高 */
+const SIGN = { near: 240, hintUp: 290 };
 
 /** 飛行中的劍氣 */
 export interface Wave {
@@ -294,12 +297,14 @@ export class Stage extends Phaser.Scene {
   tour: { t: number; skip: Phaser.GameObjects.Container; then: () => void } | null;
   /** 城鎮左端、右端的「離開城鎮」；不是城鎮就是空的 */
   exitHints: Phaser.GameObjects.Container[];
+  /** 回起點的路牌上面的「↑ 回到起點」，順序同地圖的 signs */
+  signHints: Phaser.GameObjects.Container[];
   /** 終點的野莓上面的「SPACE」 */
   goalHint: Phaser.GameObjects.Text | null;
   door: Phaser.GameObjects.Image;
   /** 礦坑的門；不是礦山就沒有 */
   doorHint: Phaser.GameObjects.Text;
-  /** 第一關起點的三行操作提示；其他地圖是空的 */
+  /** 第一關起點的四行操作提示；其他地圖是空的 */
   startHints: Phaser.GameObjects.Container[];
   /** 右上角的「ENTER 操作說明」 */
   pauseHint: Phaser.GameObjects.Container;
@@ -327,6 +332,8 @@ export class Stage extends Phaser.Scene {
   caveT: number;
   /** 噴口與毒煙；礦山才有 */
   private showVents: (t: number) => void;
+  /** 裂空刃的殘影與劍光 */
+  afterimage: ReturnType<typeof drawAfterimage>;
   /** 深淵巨蛛咆哮的霧圈；沒有牠的地圖不建 */
   private showRings: ReturnType<typeof drawRings> | null;
   /** 深淵巨蛛自己落下之前飄下來的蛛絲；一樣只有牠的地圖才有 */
@@ -440,11 +447,12 @@ export class Stage extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off(Phaser.Scenes.Events.POST_UPDATE, onDrawn));
     this.showVents = drawVents(this, map.cave?.vents ?? []);
     const { manifest } = this;
-    // 第一關起點的路牌上方：開頭用得到的三個操作，畫在角色後面，跟著地圖捲動。技能等有 MP 才放得出來，留給操作說明
+    // 第一關起點的路牌上方：開頭用得到的操作，畫在角色後面，跟著地圖捲動。技能等有 MP 才放得出來，留給操作說明
     this.startHints =
       this.entry.stage === FIRST_STAGE && this.entry.map === 0
         ? [
-            keyHint(this, 354, 483, ['←', '→'], '移動（連按兩下：跑步）'),
+            keyHint(this, 354, 414, ['←', '→'], '移動'),
+            keyHint(this, 354, 483, ['→', '→'], '跑步（連按兩下，第二下按住）'),
             keyHint(this, 414, 552, ['Z'], '跳躍（長按跳更高，空中再按：二段跳）'),
             keyHint(this, 414, 621, ['X'], '攻擊（連按：三段斬）'),
           ]
@@ -459,6 +467,12 @@ export class Stage extends Phaser.Scene {
     // 城鎮的兩端：走近才顯示，再往外走就離開
     this.exitHints = map.town ? ['←', '→'].map((cap) => keyHint(this, EXIT.margin, GROUND_Y - EXIT.up, [cap], '離開城鎮').setVisible(false)) : [];
     this.exitHints[1]?.setX(this.mapWidth - EXIT.margin - this.exitHints[1].getBounds().width);
+    // 回起點的路牌：擺設的箭頭指向右邊，左右翻過來。鏡頭縮小，字也一樣大
+    this.signHints = (map.signs ?? []).map((x) => {
+      this.add.image(x, GROUND_Y, 'forest_props', 'sign').setOrigin(0.5, PAINTED.propBase / 512).setScale(PAINTED.propScale).setFlipX(true);
+      const hint = keyHint(this, 0, GROUND_Y - SIGN.hintUp, ['↑'], '回到起點').setScale(1 / this.zoom);
+      return hint.setX(x - hint.getBounds().width / 2).setVisible(false);
+    });
     this.npcs = (map.npcs ?? []).map((n) => new Npc(this, n));
     const { goal } = map;
     // 野莓靠近右端的牆，字靠右對齊才不會超出畫面。鏡頭縮小也一樣大
@@ -484,6 +498,7 @@ export class Stage extends Phaser.Scene {
     this.showRings = boss?.logic.abyss ? drawRings(this) : null;
     this.showSilk = boss?.logic.abyss ? drawBossSilk(this) : null;
     this.hero = new Hero(this, manifest);
+    this.afterimage = drawAfterimage(this, this.hero);
     if (map.cave) this.hero.setPosition(this.safe.x, this.safe.y);
     if (this.entry.boss) this.hero.setX(map.arena!.start - 100);
     if (this.entry.x !== undefined) this.hero.setX(this.entry.x);
@@ -828,6 +843,7 @@ export class Stage extends Phaser.Scene {
       this.tick(frame);
     }
     this.hero.show();
+    this.afterimage.show();
     if (this.demo) this.demo.row.setPosition(this.hero.x - this.demo.row.getBounds().width / 2, this.hero.y - 380);
     for (const e of this.enemies) e.show();
     // 靜止中敵方彈丸的動畫也停住
@@ -953,6 +969,10 @@ export class Stage extends Phaser.Scene {
       if (next) this.leave(next);
       else this.finish();
     }
+    // 站在回起點的路牌前按 ↑：平地的地圖沒有別的安全位置，送回去就是入口
+    const sign = hero.body.blocked.down && hero.body.bottom >= GROUND_Y - 1 ? (this.map.signs ?? []).findIndex((x) => Math.abs(hero.x - x) <= SIGN.near) : -1;
+    this.signHints.forEach((o, i) => o.setVisible(i === sign));
+    if (sign >= 0 && frame.pressed.up && ready) this.sendBack();
     if (this.map.town && !this.talking) {
       this.exitHints[0].setVisible(hero.x < EXIT.near);
       this.exitHints[1].setVisible(hero.x > this.mapWidth - EXIT.near);

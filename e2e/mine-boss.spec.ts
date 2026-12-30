@@ -129,7 +129,7 @@ test('深淵巨蛛進場：走到一個地方就停住，牠從畫面外一步�
   await page.keyboard.up('ArrowRight');
   // 上了平台，鏡頭跟著往上
   await game(page, 'enemyAttacks(false)');
-  await game(page, 'placeHero(900, 1580)');
+  await game(page, 'placeHero(360, 1510)');
   await until(page, 's.camera.view.top < 1070');
   expect((await state(page)).bounds).toEqual({ left: 24, right: 2856 });
 });
@@ -218,7 +218,7 @@ test('深淵巨蛛破甲：趴在地上不動，碰到不受傷，地面的三�
 });
 
 test('深淵巨蛛的天花板落蛛：蹲下、跳到畫面外打不到，影子之後掉下四隻，平台上方的掉在平台上；落下砸到扣 250', async ({ page }) => {
-  await fight(page, { boss: 1440, hero: 900, y: 1580, attacks: true });
+  await fight(page, { boss: 1440, hero: 360, y: 1510, attacks: true });
   await game(page, 'setBossHp(1400)');
   await watch(page, `
     const b = s.enemies.find((e) => e.abyss);
@@ -230,7 +230,7 @@ test('深淵巨蛛的天花板落蛛：蹲下、跳到畫面外打不到，影�
     hold('dusty', s.dust.some((d) => d.width === 900 && d.t >= 8));
     r.most = Math.max(r.most ?? 0, s.enemies.length - 1);
     if (s.drops.length) r.drop = s.drops[0].y;
-    for (const e of s.enemies) if (!e.abyss && e.y === 1580) r.onLedge = true;
+    for (const e of s.enemies) if (!e.abyss && e.y === 1510) r.onLedge = true;
     if (b.abyss.phase === 'drum') r.high = b.y;
     (r.silk ??= {})[b.abyss.phase] = s.bossSilk;
     for (const d of s.dust) (r.dust ??= {})[d.width] ??= b.abyss.phase;
@@ -240,7 +240,7 @@ test('深淵巨蛛的天花板落蛛：蹲下、跳到畫面外打不到，影�
   await untilRec(page, 'r.phases?.includes("crouch")');
   await shoot(page, { path: shotPath('abyss-crouch') });
   await untilRec(page, 'r.drop && r.onLedge');
-  expect((await rec(page)).drop).toBe(1580);
+  expect((await rec(page)).drop).toBe(1510);
   await game(page, 'placeHero(2300, 1980)');
   await untilRec(page, 'r.dropping');
   await shoot(page, { path: shotPath('abyss-drops') });
@@ -285,8 +285,8 @@ test('打倒深淵巨蛛：場上的蜘蛛一起倒下，鏡頭拉近牠；演�
   expect(r.view.right).toBeGreaterThan(r.boss + 300);
   // 鏡頭回到主角身上，還是上下左右都跟
   await until(page, 's.camera.zoom === 1 && s.camera.view.bottom === 2160');
-  await game(page, 'placeHero(2700, 1980)');
-  await until(page, "s.hero.x === 2700 && s.hero.state === 'Idle'");
+  await game(page, 'placeHero(2520, 1980)');
+  await until(page, "s.hero.x === 2520 && s.hero.state === 'Idle'");
   await page.keyboard.press('ArrowUp');
   await until(page, 's.complete');
 });

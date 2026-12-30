@@ -13,7 +13,7 @@
   "frames": [
     {
       "file": "run_00",
-      "hold": 7,
+      "hold": 6,
       "grounded": true
     },
     {
@@ -23,7 +23,7 @@
     },
     {
       "file": "run_02",
-      "hold": 6,
+      "hold": 5,
       "grounded": true
     },
     {
@@ -33,7 +33,7 @@
     },
     {
       "file": "run_04",
-      "hold": 7,
+      "hold": 6,
       "grounded": true
     },
     {
@@ -43,7 +43,7 @@
     },
     {
       "file": "run_06",
-      "hold": 6,
+      "hold": 5,
       "grounded": true
     },
     {

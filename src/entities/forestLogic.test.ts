@@ -312,9 +312,8 @@ describe('毒液史萊姆的酸液球', () => {
     expect(ball.x - from).toBeCloseTo(spit.minPx, 0);
   });
 
-  test('出手那一刻開始走路，往哪邊走球都打不中', () => {
-    // 再近就先撞到怪物本身
-    for (let gap = 180; gap <= spit.range; gap += 10)
+  test('出手那一刻開始走路，往哪邊走球都打不中；貼在 200 以內迎面走才會撞上', () => {
+    for (let gap = 200; gap <= spit.range; gap += 10)
       for (const dir of [1, -1]) {
         let x = 1000 + gap;
         const { ball } = shot(x);
@@ -802,8 +801,9 @@ describe('史萊姆王的飛撲重壓', () => {
       for (let gap = 450; gap <= 650; gap += 10) expect({ gap, late, hit: struck(gap, -1, HERO.runSpeed, late) }).toEqual({ gap, late, hit: false });
   });
 
-  test('起跳那一刻才往外走，躲不開', () => {
-    for (let gap = 300; gap <= 500; gap += 10) expect({ gap, hit: struck(gap, 1, HERO.walkSpeed) }).toEqual({ gap, hit: true });
+  test('起跳那一刻就往外走躲得開；晚 0.25 秒才走就躲不開，要用跑的', () => {
+    for (let gap = 350; gap <= 500; gap += 10)
+      expect({ gap, now: struck(gap, 1, HERO.walkSpeed), late: struck(gap, 1, HERO.walkSpeed, ticks(250)), run: struck(gap, 1, HERO.runSpeed, ticks(250)) }).toEqual({ gap, now: false, late: true, run: false });
   });
 
   test('在空中被打破霸體：回到一般重力落下', () => {

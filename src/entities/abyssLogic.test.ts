@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { overlaps, toWorld } from '../combat/hitbox';
+import { caveCourse, Sim } from '../data/courseSim';
 import hitboxes from '../data/hitboxes.json';
+import { PLATFORM_THICKNESS, STAGES } from '../data/maps';
 import { ENEMIES, ENEMY, GRAVITY, HERO, TICK_HZ, ticks } from '../data/tuning';
 import { FRONT, kneeAt, LEGS, standing } from './abyssLegs';
 import { layout } from './abyssLayout';
@@ -9,6 +11,9 @@ import { EnemyState, hurtEnemy, newEnemy, tickEnemy } from './enemyLogic';
 
 const ABYSS = ENEMIES.abyss_spider;
 const [WIDTH, GROUND] = [2880, 1980];
+/** 巨蛛的巢穴，與裡面最高的平台 */
+const NEST = STAGES['mine-1'].maps.at(-1)!;
+const TOP = Math.min(...NEST.platforms.map((p) => p.top));
 
 /** 場地上的巨蛛與站在 hero 的主角：決策、重力都照遊戲的順序 */
 class Fight {
@@ -328,11 +333,41 @@ describe('深淵巨蛛', () => {
   });
 
   test('斜咬咬得到站在平台上的主角', () => {
-    for (const up of [200, 400]) {
-      const f = new Fight(1000, { x: 1500, y: GROUND - up });
+    for (const y of new Set(NEST.platforms.map((p) => p.top))) {
+      const f = new Fight(1000, { x: 1500, y });
       f.run(300);
-      expect(f.hits, `${up}`).toContainEqual({ damage: 120, attack: true });
+      expect(f.hits, `${y}`).toContainEqual({ damage: 120, attack: true });
     }
+  });
+
+  test('被逼到牆邊：站在最高的平台上，跑跳加二段跳越得過巨蛛，不會碰到牠', () => {
+    const course = caveCourse(NEST);
+    for (const side of [1, -1] as const) {
+      // 從左邊往右跳；右邊左右對稱
+      const mirror = (x: number) => (side > 0 ? x : WIDTH - x);
+      const f = new Fight(mirror(ABYSS.margin), { x: mirror(100), y: TOP }, side > 0 ? -1 : 1);
+      f.attacks = false;
+      f.run(1);
+      const boxes = f.world(abyssHurt(f.logic));
+      for (const from of [60, 100, 140]) {
+        const s = new Sim(course, mirror(from), TOP);
+        const dir = side > 0 ? 'right' : 'left';
+        s.step([], [dir]);
+        s.step([], [dir]);
+        s.step([dir, 'jump'], ['jump']);
+        for (let t = 1; !s.ground || t < 3; t++) {
+          s.step([dir, 'jump'], t === 27 ? ['jump'] : []);
+          expect(boxes.some((b) => overlaps(b, toWorld(hitboxes.hurtbox, s.x, s.y, 1))), `從 ${from} 起跳的第 ${t} 個 tick`).toBe(false);
+        }
+        expect([s.y, mirror(s.x) > 760]).toEqual([GROUND, true]);
+      }
+    }
+  });
+
+  test('低的平台底下站得下主角，掉下來的蜘蛛落在上面碰不到她', () => {
+    const low = Math.max(...NEST.platforms.map((p) => p.top));
+    expect(low + PLATFORM_THICKNESS).toBeLessThan(GROUND + hitboxes.hurtbox.y);
+    expect(low + PLATFORM_THICKNESS).toBeGreaterThan(GROUND + hitboxes.hurtbox.y - 40);
   });
 
   test('重踏：抬起 900 ms，踩下扣 250、畫面震動；之後前腳砍得到，碰到不受傷', () => {

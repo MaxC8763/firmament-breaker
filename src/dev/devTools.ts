@@ -107,6 +107,8 @@ export interface GameState {
   drops: { x: number; y: number }[];
   /** 這張地圖的光影：每一種圖看得到幾張、腳下有幾個陰影；behind＝全部畫在門與所有角色後面 */
   mood: { counts: Record<string, number>; shadows: number; behind: boolean };
+  /** 裂空刃的殘影：分身看得到幾個、有沒有劍光 */
+  afterimage: { ghosts: number; streak: boolean };
   /** 重擊落地的揚塵；behindHero＝畫在主角後面 */
   dust: { x: number; width: number; t: number; behindHero: boolean }[];
   /** 地圖上還沒被吃掉的道具 */
@@ -115,6 +117,8 @@ export interface GameState {
   npcs: { name: string; x: number; facing: 1 | -1; hint: boolean }[];
   /** 走近城鎮的左端、右端，看得到「離開城鎮」 */
   exitHints: boolean[];
+  /** 跳躍挑戰地面上的每個路牌，看不看得到「↑ 回到起點」 */
+  signHints: boolean[];
   /** 站在終點的野莓前面，看得到「SPACE」 */
   goalHint: boolean;
   /** 進跳躍挑戰的開場鏡頭播到第幾個 tick；沒在播是 null */
@@ -569,9 +573,11 @@ export function installDevTools(scene: Stage, manifest: Manifest) {
         bossSilk: scene.children.list.flatMap((o) => (o instanceof Phaser.GameObjects.Container && o.visible && !scene.drops.some((d) => d.view === o) ? o.list : [])).filter((o) => o instanceof Phaser.GameObjects.Image && o.texture.key === 'floating_silk').length,
         drops: scene.drops.map(({ x, y }) => ({ x, y })),
         mood: moodView(scene),
+        afterimage: scene.afterimage.view(),
         dust: scene.dust.map(({ x, width, t, view }) => ({ x, width, t, behindHero: scene.children.getIndex(view) < scene.children.getIndex(scene.hero) })),
         npcs: scene.npcs.map((n) => ({ name: n.who.name, x: n.x, facing: n.flipX ? -1 : 1, hint: n.hint.visible })),
         exitHints: scene.exitHints.map((o) => o.visible),
+        signHints: scene.signHints.map((o) => o.visible),
         goalHint: !!scene.goalHint?.visible,
         tour: scene.tour && scene.tour.t,
         entrance: !!scene.entrance,

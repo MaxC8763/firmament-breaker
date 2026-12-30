@@ -289,12 +289,13 @@ const ACTIONS = {
   ]),
   walk: A(
     [25, 12, -10, -25, -12, 10].map((lf, i) =>
-      F(1, { lean: 4, legF: lf, legB: -lf, armB: lf * 0.8 - 4, armF: 20 + (i % 3) * 2, sword: 62 + (i % 3) })),
-    { loop: true },
+      F([4, 4, 3][i % 3], { lean: 4, legF: lf, legB: -lf, armB: lf * 0.8 - 4, armF: 20 + (i % 3) * 2, sword: 62 + (i % 3) })),
+    // 和跑步一樣 1 格＝1 tick：一圈 22 tick 走約 150 px，步伐的大小不變
+    { loop: true, fps: 60 },
   ),
   run: A(
     [40, 18, 2, -22, -42, -18, -2, 22].map((lf, i) =>
-      F([7, 2, 6, 4][i % 4], { lean: 14, legF: lf, legB: -lf, armB: lf, armF: -25, sword: -58, headY: i % 4 === 0 ? 1 : 0 })),
+      F([6, 2, 5, 4][i % 4], { lean: 14, legF: lf, legB: -lf, armB: lf, armF: -25, sword: -58, headY: i % 4 === 0 ? 1 : 0 })),
     // 1 格＝1 tick：每張停多久照踩著地的腳往後掃的距離算，掃的速度才和跑速一樣
     { loop: true, fps: 60 },
   ),

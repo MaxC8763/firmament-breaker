@@ -172,10 +172,16 @@ export const MINE_1: MapData[] = [
       beams: [],
       silk: 700,
       start: { x: 240, y: 1980 },
-      door: { x: 2700, y: 1980 },
+      // 右邊兩塊低平台的中間
+      door: { x: 2520, y: 1980 },
     },
     arena: { left: 0, start: 620, music: 'hundred_legs' },
-    platforms: [plat(420, 1780, 240), plat(780, 1580, 240), plat(1860, 1580, 240), plat(2220, 1780, 240)],
+    // 兩側各四塊，左右對稱。低的（離地 280）剛好高過主角的頭，掉下來的蜘蛛會落在上面；
+    // 最高的（離地 660）跑跳加二段跳，越得過把主角逼到牆邊的巨蛛
+    platforms: [
+      ...[plat(0, 1320, 240), plat(0, 1510, 480), plat(0, 1700, 240), plat(480, 1700, 240)],
+      ...[plat(2640, 1320, 240), plat(2400, 1510, 480), plat(2640, 1700, 240), plat(2160, 1700, 240)],
+    ],
     enemies: [{ kind: 'abyss_spider', x: 2520, y: 1980 }],
     items: [],
     theme: { ...THEME, far: 'mine_nest_far' },
