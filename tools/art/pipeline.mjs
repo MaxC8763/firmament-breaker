@@ -9,7 +9,8 @@
  * 1x 單張只給對齊工具用，不會進正式建置。
  *
  * manifest.json：
- *   groups[資料夾]：那個資料夾的 meta.json（metaFrom＝它來自哪一層、atlas＝圖在哪一張貼圖）；enemies/void_<怪物> 由原版的圖轉成紅黑色
+ *   groups[資料夾]：那個資料夾的 meta.json（metaFrom＝它來自哪一層、atlas＝圖在哪一張貼圖）；enemies/void_<怪物> 由原版的圖轉成紅黑色；
+ *     走路撫平上下起伏，每個 tick 一張（<file>_<第幾個 tick>，見 steady.mjs）
  *   images[key]：key＝去掉 .png 的相對路徑（動作的格是 <資料夾>/<file>，特效是 <資料夾>/fx/<fx>），也是 atlas 的格名；
  *     source、mtime、canvas（1x）、bounds（alpha ≥ 128 的範圍 [左, 上, 右, 下)）、trim（alpha > 0 的範圍）、
  *     edge（碰到畫布邊緣）、ground（最下緣和地平線的距離，1x，正＝低於地平線；沒有腳底 pivot 的圖是 null）
@@ -21,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { packAtlas } from './atlas.mjs';
 import { candidates, groundOf, imagesOf, listGroups, pickMeta } from './sources.mjs';
+import { STEADY, steadyFrames } from './steady.mjs';
 import { ownBody, toVoid, voidGroups } from './void.mjs';
 
 const ALPHA = 128; // 不透明的門檻，和佔位圖產生器一致
@@ -73,6 +75,14 @@ export async function buildArt({ placeholderDir, exportDir, buildDir, log = cons
     const derived = voidGroups(group, meta);
     for (const v of derived) manifest.groups[v.group] = { metaFrom: from, ...v.meta, atlas: atlasOf(v.group) };
     let missing = 0;
+    const steady = STEADY[group];
+    const pics = [];
+    const put = async (to, name, data, { canvas: [w, h], pivot }, { from: source, file }) => {
+      const out = path.join(buildDir, '1x', `${name}.png`);
+      mkdirSync(path.dirname(out), { recursive: true });
+      await sharp(data, { raw: { width: w, height: h, channels: 4 } }).png().toFile(out);
+      manifest.images[name] = { group: to, source, mtime: statSync(file).mtime.toISOString(), canvas: [w, h], ...measure(data, w, h, pivot?.[1]) };
+    };
 
     for (const { key, canvas, pivot } of imagesOf(group, meta, dirs)) {
       const [w, h] = canvas;
@@ -97,26 +107,31 @@ export async function buildArt({ placeholderDir, exportDir, buildDir, log = cons
         continue;
       }
 
+      const at = { canvas, pivot };
+      if (steady) {
+        const name = key.slice(group.length + 1);
+        pics.push({ name, chosen, file: chosen.file, hold: meta.frames.find((f) => f.file === name).hold });
+        continue;
+      }
       const { data: own } = await sharp(chosen.file)
         .resize(w, h, { kernel: 'lanczos3' })
         .ensureAlpha()
         .raw()
         .toBuffer({ resolveWithObject: true });
-      const put = async (to, name, data) => {
-        const out = path.join(buildDir, '1x', `${name}.png`);
-        mkdirSync(path.dirname(out), { recursive: true });
-        await sharp(data, { raw: { width: w, height: h, channels: 4 } }).png().toFile(out);
-        manifest.images[name] = {
-          group: to,
-          source: chosen.from,
-          mtime: statSync(chosen.file).mtime.toISOString(),
-          canvas: [w, h],
-          ...measure(data, w, h, pivot?.[1]),
-        };
-      };
-      await put(group, key, body === null ? own : toVoid(own, body, { floor: 16 }));
+      await put(group, key, body === null ? own : toVoid(own, body, { floor: 16 }), at, chosen);
       const file = key.slice(group.length + 1);
-      for (const v of derived) if (v.meta.frames.some((f) => f.file === file)) await put(v.group, `${v.group}/${file}`, toVoid(own, v.body));
+      for (const v of derived) if (v.meta.frames.some((f) => f.file === file)) await put(v.group, `${v.group}/${file}`, toVoid(own, v.body), at, chosen);
+    }
+    if (steady) {
+      const { canvas, pivot, frames } = meta;
+      const ticks = [];
+      for (const [i, { from, data, width, height }] of (await steadyFrames(pics, steady)).entries()) {
+        const name = `${pics[from].name}_${String(i).padStart(2, '0')}`;
+        const small = await sharp(data, { raw: { width, height, channels: 4 } }).resize(...canvas, { kernel: 'lanczos3' }).raw().toBuffer();
+        await put(group, `${group}/${name}`, small, { canvas, pivot }, pics[from].chosen);
+        ticks.push({ ...frames.find((f) => f.file === pics[from].name), file: name, hold: 1 });
+      }
+      manifest.groups[group].frames = ticks;
     }
     // 空中版要和地面版一格對一格：缺任何一格就整組不用，遊戲照地面版顯示
     if (missing && groundOf(group)) {

@@ -13,12 +13,12 @@
   "frames": [
     {
       "file": "walk_00",
-      "hold": 4,
+      "hold": 5,
       "grounded": true
     },
     {
       "file": "walk_01",
-      "hold": 4,
+      "hold": 5,
       "grounded": true
     },
     {
@@ -28,12 +28,12 @@
     },
     {
       "file": "walk_03",
-      "hold": 4,
+      "hold": 5,
       "grounded": true
     },
     {
       "file": "walk_04",
-      "hold": 4,
+      "hold": 5,
       "grounded": true
     },
     {
