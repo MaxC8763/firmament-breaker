@@ -6,22 +6,35 @@ const URLS = import.meta.glob<string>('../../assets/music/*', { query: '?url', i
 const KEEP = 3;
 /** 用到的，最近的在後面 */
 let kept: Music[] = [];
+/** 下載好、還沒解開的檔 */
+const files = new Map<Music, Promise<Blob>>();
 const pending = new Set<Music>();
 /** 現在該播的那一首；還在下載時，載好了才播 */
 let current: Music | undefined;
 
-/** 先載好：之後要播就不用等。已經有的、正在載的不重載；載不到就沒有聲音，下次要播再試 */
-export async function loadMusic(scene: Phaser.Scene, key: Music) {
+/** 下載過的、正在下載的不重來。不用場景的 loader：換了場景，它就不載了 */
+function download(key: Music) {
+  if (!files.has(key)) files.set(key, fetch(URLS[`../../assets/music/${key}.mp3`]).then((res) => (res.ok ? res.blob() : Promise.reject(res.status))));
+  return files.get(key)!;
+}
+
+/** 一首一首全部下載好：要播的時候只剩解開，約 0.1 秒 */
+export async function downloadMusic() {
+  for (const key of MUSIC) await download(key).catch(() => files.delete(key));
+}
+
+/** 先解開：之後要播就不用等。載不到就沒有聲音，下次要播再試 */
+export async function loadMusic(scene: Phaser.Scene, key: Music | undefined) {
+  if (!key) return;
   const { cache, sound } = scene;
   kept = [...kept.filter((k) => k !== key), key];
   while (kept.length > KEEP) cache.audio.remove(kept.shift()!);
   if (cache.audio.exists(key) || pending.has(key)) return;
   pending.add(key);
-  // 不用場景的 loader：換了場景，它就不載了
-  const song = await fetch(URLS[`../../assets/music/${key}.mp3`])
-    .then((res) => res.arrayBuffer())
+  const song = await download(key)
+    .then((file) => file.arrayBuffer())
     .then((data) => (sound as Phaser.Sound.WebAudioSoundManager).context.decodeAudioData(data))
-    .catch(() => undefined);
+    .catch(() => void files.delete(key));
   pending.delete(key);
   if (!song || !kept.includes(key)) return;
   cache.audio.add(key, song);

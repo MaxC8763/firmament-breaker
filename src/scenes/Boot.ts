@@ -7,6 +7,7 @@ import { FIRST_FILES } from '../data/tuning';
 import { entryFromQuery } from '../dev/stageList';
 import { versioned } from '../update';
 import { paintMood } from './mood';
+import { downloadMusic } from './music';
 import { paintPuffs } from './puffs';
 import { FIRST_TALK_KEY, PRACTICE_KEY } from './Stage';
 
@@ -125,6 +126,7 @@ export class Boot extends Phaser.Scene {
     // smoke 與 e2e 靠這個旗標知道背後的也載完了
     document.body.dataset.files = 'ready';
     waiting?.();
+    void downloadMusic();
     this.scene.stop();
     // 開發模式可以用網址直接到大地圖（?stage=map），或直接進某一關的某一張、不記進度；其他一律先到標題。加 talk=1 就播初遇的台詞
     const stage = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('stage') : null;

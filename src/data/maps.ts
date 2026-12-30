@@ -462,6 +462,8 @@ export const STAGES = {
   test: { name: '測試關', maps: MAPS },
 } satisfies Record<string, StageData>;
 export type StageId = keyof typeof STAGES;
+/** 這一關平常的音樂 */
+export const musicOf = (stage: StageId) => (STAGES[stage] as StageData).music;
 
 /** 冒險的順序，也是大地圖上的點：打過一關就解鎖下一關。測試關不在裡面，也不進存檔 */
 export const ROUTE: readonly StageId[] = ['forest-1', 'forest-2', 'forest-3', 'salgia', 'mine-1'];

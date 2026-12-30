@@ -43,6 +43,8 @@ test('還沒載完就在大地圖選關：蓋上「載入中」，亂按沒有�
   for (const key of ['ArrowRight', 'z', 'c', 'Enter', 'Escape', 'ArrowRight']) await page.keyboard.press(key);
   const { worldMap, credits } = await state(page);
   expect({ worldMap, credits }).toEqual({ worldMap: before.worldMap, credits: null });
+  // 等的時候先備好那一關的音樂
+  await until(page, "s.songs.includes('sunbeam_dash')");
   release();
   await until(page, "s.stage === 'forest-2' && !s.paused");
   await expect(loading).toHaveCount(0);

@@ -18,7 +18,7 @@ import { DIALOGUE, STAGE_TALK, type DialogueId, type Talk } from '../data/dialog
 import type { Manifest } from '../data/manifest';
 import { DEMO, DEMO_ROWS, demoFrame, litCaps, rowAt, TOUR_END, tourAt } from '../data/demo';
 import { FOOD_KEY, take, type Food } from '../data/food';
-import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, MINE_DOOR, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, startOf, widthOf, type Entry, type MapData, type Platform, type StageData, type StageId } from '../data/maps';
+import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, MINE_DOOR, musicOf, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, startOf, widthOf, type Entry, type MapData, type Platform, type StageId } from '../data/maps';
 import { talkOf } from '../data/npcs';
 import { CAMERA, CAVE_FOLLOW_Y, DASH, bossOf, ENEMIES, GROUND_Y, HERO, KO, KO_SFX, MUSIC, SFX_EVENTS, SFX_GAIN, SOUND, SPIDER_SFX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, VENT, WALL_SHAKE, WAVE, ticks, type EnemyKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
@@ -357,7 +357,7 @@ export class Stage extends Phaser.Scene {
 
   /** 這一關平常的音樂 */
   private get stageMusic(): Music | undefined {
-    return (STAGES[this.entry.stage] as StageData).music;
+    return musicOf(this.entry.stage);
   }
 
   /** 現在這張小地圖的資料 */
@@ -499,7 +499,7 @@ export class Stage extends Phaser.Scene {
     if (demo) this.hero.body.reset(DEMO.x, map.platforms[0].top);
     // 關卡的歌好了再載頭目的，開戰就能播
     void playMusic(this, this.stageMusic).then(() => {
-      for (const { arena } of STAGES[this.entry.stage].maps as MapData[]) if (arena?.music) void loadMusic(this, arena.music);
+      for (const { arena } of STAGES[this.entry.stage].maps as MapData[]) void loadMusic(this, arena?.music);
     });
     this.hero.logic.hp = this.entry.hp;
     this.hero.logic.mp = this.entry.mp;
