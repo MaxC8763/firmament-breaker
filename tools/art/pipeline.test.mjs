@@ -276,3 +276,28 @@ describe('atlas', () => {
     await expect(packAtlas({ images }, tmp, tmp, 'foes', Object.keys(images))).rejects.toThrow(/foes.*4096/);
   });
 });
+
+describe('載入畫面的小悠', () => {
+  test('打盹兩格、嚇醒、站好，照順序橫排成一張；換了手繪就跟著換', async () => {
+    const meta = (...files) => ({ ...META, canvas: [768, 512], pivot: [384, 492], frames: files.map((file) => ({ file, hold: 1 })) });
+    json('placeholder/hero/doze/meta.json', meta('doze_00', 'doze_01'));
+    json('placeholder/hero/wake/meta.json', meta('wake_00', 'wake_01'));
+    // 每一格的方塊從不同的 x 開始，認得出是哪一格；都踩在地平線上
+    const frame = (rel, left) => png(rel, { w: 1536, h: 1024, left: left * 2, right: 800, top: 900, bottom: 984 });
+    await frame('placeholder/hero/doze/doze_00.png', 210);
+    await frame('placeholder/hero/doze/doze_01.png', 220);
+    await frame('placeholder/hero/wake/wake_00.png', 230);
+    await frame('placeholder/hero/wake/wake_01.png', 240);
+    await frame('export/hero/wake/wake_00.png', 250);
+    await build();
+    const strip = readFileSync(path.join(tmp, 'build/game/loading.webp'));
+    expect(await sharp(strip).metadata()).toMatchObject({ width: 1024, height: 256 });
+    const boxes = [];
+    for (const i of [0, 1, 2, 3]) {
+      const tile = await sharp(strip).extract({ left: i * 256, top: 0, width: 256, height: 256 }).ensureAlpha().raw().toBuffer();
+      boxes.push(measure(tile, 256, 256).bounds);
+    }
+    // 每格是畫布上從 (196, 238) 開始的 256×256：腳底離下緣 2 px
+    expect(boxes).toEqual([210, 220, 250, 240].map((left) => [left - 196, 450 - 238, 400 - 196, 254]));
+  });
+});

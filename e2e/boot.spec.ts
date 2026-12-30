@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { shotPath } from './env';
-import { hold } from './helpers';
+import { hold, loadingAnims } from './helpers';
 
 test('遊戲開機先到標題，沒有 console error', async ({ page }) => {
   const errors: string[] = [];
@@ -35,6 +35,7 @@ test('載入的時候看得到進度，載完就收起來', async ({ page }) => 
   await page.goto('/');
   const loading = page.locator('#loading');
   await expect(loading).toHaveText(/^載入中… [1-9]\d?%$/, { timeout: 60_000 });
+  expect(await loadingAnims(page)).toEqual(['doze', 'zzz']);
   await page.screenshot({ path: shotPath('loading') });
   release();
   await page.waitForFunction(() => document.body.dataset.game === 'ready');
@@ -47,6 +48,7 @@ test('有檔案載入失敗：寫出來請玩家重新整理，不會停在空�
   await page.route('**/title_logo.webp', (route) => route.abort());
   await page.goto('/');
   await expect(page.locator('#loading')).toHaveText('載入失敗，請重新整理網頁', { timeout: 60_000 });
+  expect(await loadingAnims(page)).toEqual(['wake']);
   expect(await page.evaluate(() => document.body.dataset.game)).toBeUndefined();
   expect(errors).toEqual([]);
 });
@@ -64,6 +66,7 @@ test('遊戲出錯停住：畫面寫出來請玩家重新整理，console 照樣
     };
   });
   await expect(page.locator('#loading')).toHaveText('遊戲出錯了，請重新整理網頁');
+  expect(await loadingAnims(page)).toEqual(['wake']);
   await page.screenshot({ path: shotPath('crash') });
   expect(errors).toEqual(['畫不出來']);
 });

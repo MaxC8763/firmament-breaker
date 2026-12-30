@@ -17,7 +17,7 @@ const SOUNDS = import.meta.glob<string>('../../assets/sfx/*', { query: '?url', i
 // 長條劍氣的圖集頁（npm run art:beam 產生；source/ 底下的原檔不載入）
 const BEAM_PAGES = import.meta.glob<string>('../../art/a_beam/*.webp', { query: '?url', import: 'default', eager: true });
 /** index.html 裡蓋在畫面上的「載入中」 */
-export const loading = document.querySelector('#loading')!;
+const loading = document.querySelector('#loading')!;
 
 let loaded = false;
 /** 等著全部載完才做的事 */
@@ -29,11 +29,14 @@ export function whenLoaded(scene: Phaser.Scene, then: () => void) {
   scene.scene.pause();
   document.body.append(loading);
 }
-/** 少了任何一個檔案，後面都會出錯：不管玩到哪裡都蓋上提示 */
-function fail() {
-  loading.textContent = '載入失敗，請重新整理網頁';
+/** 蓋上載入畫面，小悠醒著，字換成 text：之後進度不再更新 */
+export function wake(text: string) {
+  loading.textContent = text;
+  loading.className = 'awake';
   document.body.append(loading);
 }
+/** 少了任何一個檔案，後面都會出錯：不管玩到哪裡都蓋上提示 */
+const fail = () => wake('載入失敗，請重新整理網頁');
 const fileKey = (path: string) => path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.'));
 
 // 先載標題、開場、大地圖用得到的檔就開始，自己留在背後載其餘的：美術管線產出的 atlas（主角等一張、怪物一張、異空系一張）
@@ -46,7 +49,7 @@ export class Boot extends Phaser.Scene {
   preload() {
     this.load.on(Phaser.Loader.Events.PROGRESS, (done: number) => {
       // 遊戲在背後還在載的時候出錯停住：路上的檔案照樣會到，不要蓋掉寫好的提示
-      if (loading.textContent!.startsWith('載入中')) loading.textContent = `載入中… ${Math.floor(done * 100)}%`;
+      if (!loading.className) loading.textContent = `載入中… ${Math.floor(done * 100)}%`;
     });
     this.queue(true);
     // 下載的同時先畫好霧、塵、光的小圖：第一次來的瀏覽器要畫 0.3 秒，等看得到標題才畫，標題會停住
