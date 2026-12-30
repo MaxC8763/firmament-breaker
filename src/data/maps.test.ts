@@ -118,7 +118,7 @@ describe('地圖資料', () => {
     expect(theme).toMatchObject({ far: 'forest_void_far', mid: 'forest_void_mid', ground: 'forest_void', props: 'forest_void_props', painted: true });
   });
 
-  test.each(['forest-1', 'forest-2', 'forest-3'] as const)('%s：頭目在場地裡，入口在場地外；只有史萊姆王的場地裡有平台', (stage) => {
+  test.each(['forest-1', 'forest-2', 'forest-3'] as const)('%s：頭目在場地裡，入口在場地外；森林裡只有史萊姆王的場地有平台', (stage) => {
     const { arena, enemies, platforms } = STAGES[stage].maps.at(-1)!;
     const boss = enemies.find((e) => 'boss' in ENEMIES[e.kind])!;
     expect(boss.x).toBeGreaterThan(arena!.start);
@@ -176,7 +176,7 @@ describe('地圖資料', () => {
     for (const id of ['salgia', 'salgia-practice'] as const) for (const [art] of STAGES[id].maps[0].decor!) expect(images).toContain(`../../assets/town/${art}.webp`);
   });
 
-  test('戰鬥的關卡都是 3840 寬，也不是城鎮', () => {
+  test('森林的關卡和測試關都是 3840 寬，也不是城鎮', () => {
     for (const stage of ['forest-1', 'forest-2', 'forest-3', 'test'] as const)
       for (const map of STAGES[stage].maps as MapData[]) {
         expect(widthOf(map)).toBe(WORLD_WIDTH);

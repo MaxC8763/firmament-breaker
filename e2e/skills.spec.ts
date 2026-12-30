@@ -459,10 +459,10 @@ test.describe('A 的 cut-in', () => {
     // 站在 1200：鏡頭已經往右捲動過。截圖不要判定框
     await standOnMap3(page, 1200, 1);
     if ((await state(page)).devShown) await pressOnce(page, 'Backquote', '!s.devShown');
-    // 鏡頭跟上主角再按 A。k0（畫布還是空的）、k3、k13、退場、收成一條線與劍氣的 f17 各定格一次
+    // 鏡頭跟上主角再按 A：走了一步，鏡頭也沒動。k0（畫布還是空的）、k3、k13、退場、收成一條線與劍氣的 f17 各定格一次
     await beamWatch(page, `
-      if (!r.pressed && Math.abs(s.cameraX - r.cam) < 0.01) { r.pressed = true; game.oneTickPerFrame(true); press('a', 'KeyA', 65); }
-      r.cam = s.cameraX;
+      if (!r.pressed && s.tick !== r.tick && Math.abs(s.cameraX - r.cam) < 0.01) { r.pressed = true; game.oneTickPerFrame(true); press('a', 'KeyA', 65); }
+      Object.assign(r, { cam: s.cameraX, tick: s.tick });
       const at = s.hero.cutin !== null ? 'k' + Math.round(s.hero.cutin * ${CUTIN}) : s.beams[0]?.age === 17 ? 'f17' : null;
       r.stops ??= [];
       if (['k0', 'k3', 'k13', 'k${EXIT}', 'k${LINE}', 'f17'].includes(at) && !r.stops.includes(at)) {
@@ -782,7 +782,7 @@ test.describe('長條劍氣', () => {
     const foes = logs[1].find((s) => s.beams.length > 0)!.enemies;
     const expected = foes.map((e) => firstReach(left[0], hurtbox(e)));
     console.log(`面向左，前端射到各隻的 tick：${foes.map((e, i) => `${e.kind} ${expected[i]}`).join('、')}`);
-    expect(foes.filter((e, i) => expected[i] !== null).map((e) => e.kind).sort()).toEqual(['grunt', 'grunt', 'gunner']);
+    expect(foes.filter((_, i) => expected[i] !== null).map((e) => e.kind).sort()).toEqual(['grunt', 'grunt', 'gunner']);
     expect(foes.map((e) => firstHit(left.at(-1)!, e))).toEqual(expected);
   });
 

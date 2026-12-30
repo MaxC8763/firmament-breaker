@@ -68,7 +68,7 @@ const modesOf = (s: any): string[] => [...new Set([...s.xMoveLog.flatMap((m: any
 const describe = (log: any[]) =>
   log.map((m) => `${m.action} 往前 ${m.moved.toFixed(1)}／${m.planned} 後退 ${m.pushed.toFixed(1)} ${m.modes.join('/')} 最小間距 ${Number.isFinite(m.minGap) ? m.minGap.toFixed(1) : '-'}`).join('；');
 
-test('空地：XXX 的往前和以前一樣，X2 80、X3 160 px，沒有被往後推', async ({ page }) => {
+test('空地：XXX 的 X2 往前 80、X3 往前 160 px，沒有被往後推', async ({ page }) => {
   // 入口前方 600 px 內沒有敵人
   const s0 = await state(page);
   expect(Math.min(...s0.enemies.map((e: any) => e.x - s0.hero.x))).toBeGreaterThan(600);

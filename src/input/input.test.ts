@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { INPUT, ticks } from '../data/tuning';
-import { bufferPresses, frameOf, newRunTracker, takeBuffered, snapFrame, takePress, TICK_MS, trackRun, type Buffered } from './input';
+import { bufferPresses, followRate, frameOf, newRunTracker, takeBuffered, snapFrame, takePress, TICK_MS, trackRun, type Buffered } from './input';
 
 describe('雙擊跑步', () => {
   test('250 ms 內連按兩下同一個方向，按著就是跑', () => {
@@ -92,5 +92,20 @@ describe('每幀的時間換成 tick', () => {
     const seconds = 300;
     const total = ticksPerFrame(hz, 0.5, hz * seconds, snapFrame).reduce((a, b) => a + b);
     expect(Math.abs(total / seconds / 60 - 1)).toBeLessThan(0.001);
+  });
+});
+
+describe('每步追一點的鏡頭，一次追好幾步', () => {
+  /** 從 0 追到 100，每次追剩下的 rate */
+  const chase = (...rates: number[]) => rates.reduce((at, rate) => at + (100 - at) * rate, 0);
+
+  test('走 1 步就是原本的比例；沒走步就不動', () => {
+    expect(followRate(0.12, 1)).toBeCloseTo(0.12, 12);
+    expect(followRate(0.12, 0)).toBe(0);
+  });
+
+  test('一次追 2 步和連追兩次一樣遠；追兩次各半步和追 1 步一樣遠', () => {
+    expect(chase(followRate(0.12, 2))).toBeCloseTo(chase(0.12, 0.12), 9);
+    expect(chase(followRate(0.12, 0.5), followRate(0.12, 0.5))).toBeCloseTo(chase(0.12), 9);
   });
 });

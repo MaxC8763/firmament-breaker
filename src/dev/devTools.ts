@@ -222,7 +222,7 @@ export interface GameState {
   camera: { zoom: number; view: Box };
   /** HUD 有沒有顯示 */
   hud: boolean;
-  /** 按鍵提示佔的範圍；沒有或收起來是 null。start＝第一關起點的三行（世界座標），pause＝右上角的操作說明（畫面座標） */
+  /** 按鍵提示佔的範圍；沒有或收起來是 null。start＝第一關起點的四行（世界座標），pause＝右上角的操作說明（畫面座標） */
   hints: { start: Box | null; pause: Box | null };
   bounds: { left: number; right: number };
   /** 開著的音樂：檔名 → 播放中或暫停、播到第幾秒 */

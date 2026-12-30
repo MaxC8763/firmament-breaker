@@ -1,7 +1,7 @@
 // 1920×1080 的遊戲畫面、對話畫面、cut-in 示意，縮小畫在預覽畫布上；座標都是 1x 像素
 
-// 地面高度和遊戲 src/data/tuning.ts 的 GROUND_Y 一致；那邊改了這裡也要改
-const SCREEN = { w: 1920, h: 1080, ground: 900 };
+// 地面高度和遊戲 src/data/tuning.ts 的 GROUND_Y 一致；那邊改了這裡也要改（測試會核對）
+export const SCREEN = { w: 1920, h: 1080, ground: 900 };
 
 /** 判定框：座標相對 (ox, oy)；style：line＝實線框、fill＝實線框加半透明填色、dash＝虛線框 */
 export function drawShape(ctx, s, ox, oy, color, style) {

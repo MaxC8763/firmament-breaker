@@ -292,7 +292,7 @@ test('往左跑到地圖左端的牆再放開：撞牆就不滑，幾個 tick �
   await untilRec(page, 'r.idle !== undefined');
   const { lastRun, idle } = await rec(page);
   console.log(`放開後 ${idle.tick - lastRun} tick 就回到待機`);
-  // 沒撞牆的話要滑約 50 tick；一幀最多補跑 6 tick，留兩幀的餘裕
+  // 沒撞牆的話要滑約 45 tick；一幀最多補跑 6 tick，留兩幀的餘裕
   expect(idle.tick - lastRun).toBeLessThanOrEqual(15);
   expect(idle.x).toBeLessThanOrEqual(60);
 });

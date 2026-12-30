@@ -37,7 +37,7 @@ test('跳躍挑戰：鏡頭縮小，多看到的在上面；右上角的提示�
 
 test('跳躍挑戰：跑到每個平台的邊緣，都看得到下一個平台的邊', async ({ page }) => {
   await ready(page, JUMP);
-  // 鏡頭每幀追一次：一幀只跑一個 tick，才和 60 fps 時看到的一樣
+  // 一幀只跑一個 tick：電腦慢的時候也按得準，剛跑出邊緣就停下來看，還沒往下掉
   await game(page, 'oneTickPerFrame(true)');
   for (const [i, p] of platforms.slice(0, -1).entries()) {
     // 上一輪的煞車滑行停了才放：滑到平台中間才起跑，鏡頭來不及移到前面

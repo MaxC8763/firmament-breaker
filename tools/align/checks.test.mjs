@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
+import { GROUND_Y } from '../../src/data/tuning.ts';
 import { bodyWarning, checkFrame, worst } from './public/checks.js';
+import { SCREEN } from './public/preview.js';
 
 const manifest = (img, errors = []) => ({ images: img ? { 'hero/a/a_00': img } : {}, errors });
 const frame = { file: 'a_00', grounded: true };
@@ -28,4 +30,8 @@ test('body 下緣不在腳底時警告：主角在遊戲裡會陷進地面或浮
   expect(bodyWarning(hb(-200, 195))).toBe('body 下緣在腳底上方 5 px：主角在遊戲裡會陷進地面');
   expect(bodyWarning(hb(-200, 203))).toBe('body 下緣在腳底下方 3 px：主角在遊戲裡會浮空');
   expect(bodyWarning({})).toBeNull();
+});
+
+test('預覽的地面和遊戲裡一樣高', () => {
+  expect(SCREEN.ground).toBe(GROUND_Y);
 });

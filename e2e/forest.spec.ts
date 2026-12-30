@@ -34,7 +34,7 @@ test('網址指定關卡與第幾張：直接進那一張；不存在的關卡�
   expect(await state(page)).toMatchObject({ stage: 'forest-1', map: 0, hero: { hp: 1000, mp: 0 } });
 });
 
-test('第一關第 1 張的起點有三行操作提示，往前走一個畫面就看不到，其他地圖沒有；右上角的操作說明每張都有、位置不變', async ({ page }) => {
+test('第一關第 1 張的起點有四行操作提示，往前走一個畫面就看不到，其他地圖沒有；右上角的操作說明每張都有、位置不變', async ({ page }) => {
   for (const query of ['forest-1&map=2', 'forest-1&map=3', 'forest-2', 'forest-3', 'test']) {
     await ready(page, `?stage=${query}`);
     const { hints } = await state(page);

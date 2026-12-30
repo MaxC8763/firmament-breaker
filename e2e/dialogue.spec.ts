@@ -18,8 +18,8 @@ async function enter(page: Page, stage: string, done: string[] = []) {
   await page.keyboard.press('z');
   await until(page, `s.stage === '${stage}'`);
 }
-/** 一句一句看完：文字與表情照資料的順序。each＝每一句做的事 */
-async function read(page: Page, id: keyof typeof DIALOGUE, each = async (_face: string) => {}, key = 'z') {
+/** 一句一句看完：文字與表情照資料的順序。只給全部都是小悠說的那幾段用。each＝每一句做的事 */
+async function read(page: Page, id: 'forest1' | 'forest2' | 'king' | 'forestEnd', each = async (_face: string) => {}, key = 'z') {
   for (const { text, face } of DIALOGUE[id]) {
     await until(page, `s.dialogue?.text === '${text}' && s.dialogue.face === '${face}' && s.dialogue.portrait === 'yuu_${face}' && !s.dialogue.dim`);
     await each(face);

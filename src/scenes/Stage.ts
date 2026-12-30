@@ -31,7 +31,7 @@ import { isSpider, lookAround, webBall } from '../entities/spiderLogic';
 import { Hero } from '../entities/Hero';
 import { Npc, TALK_HINT, TALK_HINT_UP, TALK_RANGE } from '../entities/Npc';
 import { activeFrame, casting, cutinProgress, dropInputs, eatItem, frameAt, HeroState, hurtHero, runDirection, skipToRecovery, spikeHero, standAgain, standFor, swingSoundDue, webHero, type Attack, type Move, type XSpace } from '../entities/heroLogic';
-import { direction, noButtons, snapFrame, TICK_MS, type Button, type InputFrame } from '../input/input';
+import { direction, followRate, noButtons, snapFrame, TICK_MS, type Button, type InputFrame } from '../input/input';
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
@@ -246,7 +246,7 @@ export class Stage extends Phaser.Scene {
   private spawnKinds: EnemyKind[];
   /** 開場之後加進來幾隻敵人：編號用 */
   private added: number;
-  /** 地圖上的道具；吃掉的藏起來，會再生的時間到了再出現 */
+  /** 地圖上還沒吃掉的道具 */
   items: { kind: 'hp' | 'mp'; sprite: Phaser.GameObjects.Sprite }[];
   waves: Wave[];
   /** 這一局生成過幾道劍氣 */
@@ -302,7 +302,7 @@ export class Stage extends Phaser.Scene {
   /** 終點的野莓上面的「SPACE」 */
   goalHint: Phaser.GameObjects.Text | null;
   door: Phaser.GameObjects.Image;
-  /** 礦坑的門；不是礦山就沒有 */
+  /** 門上面的字：開了是「↑」；礦坑的門關著時按 ↑，寫還剩幾隻敵人 */
   doorHint: Phaser.GameObjects.Text;
   /** 第一關起點的四行操作提示；其他地圖是空的 */
   startHints: Phaser.GameObjects.Container[];
@@ -782,7 +782,15 @@ export class Stage extends Phaser.Scene {
     for (const o of [this.hud, this.mpText, this.bossName]) o.setVisible(on);
   }
 
+  /** 鏡頭照走了 n 步的量去追主角 */
+  private follow(n: number) {
+    this.cameras.main.setLerp(followRate(CAMERA.follow, n), this.map.cave ? followRate(CAVE_FOLLOW_Y, n) : 0);
+  }
+
   update(_time: number, delta: number) {
+    const time = Math.min(snapFrame(delta), this.maxDeltaMs);
+    // 對話、關卡完成、淡出時遊戲不走步，鏡頭照經過的時間追
+    this.follow(time / TICK_MS);
     if (this.talking) {
       // 待機的動畫照播：外框要跟著換到同一格
       for (const e of this.enemies) e.show();
@@ -805,9 +813,11 @@ export class Stage extends Phaser.Scene {
     const held = noButtons();
     for (const b of Object.keys(KEYS) as Button[]) held[b] = this.keys[b].isDown;
 
-    this.elapsed += Math.min(snapFrame(delta), this.maxDeltaMs);
+    this.elapsed += time;
+    let steps = 0;
     while (this.elapsed >= TICK_MS && !this.restarting && !this.complete && !this.talking) {
       this.elapsed -= TICK_MS;
+      steps++;
       if (this.ko) {
         this.tickKo(this.ko);
         continue;
@@ -842,6 +852,7 @@ export class Stage extends Phaser.Scene {
       this.pressed = noButtons();
       this.tick(frame);
     }
+    if (!this.restarting) this.follow(steps);
     this.hero.show();
     this.afterimage.show();
     if (this.demo) this.demo.row.setPosition(this.hero.x - this.demo.row.getBounds().width / 2, this.hero.y - 380);
@@ -1366,7 +1377,7 @@ export class Stage extends Phaser.Scene {
       const boxes = e.hurtboxes().filter((b) => !this.map.cave || (b.top < bottom && top < b.bottom));
       return e.logic.abyss && boxes.length ? [abyssSpan(e.logic, boxes, DASH.ms)] : boxes;
     });
-    const walls = this.walls(this.heroBody());
+    const walls = { ...this.walls(this.heroBody()) };
     // 巨蛛還沒進場：衝到開戰的地方為止，不會衝到牠要走進來的那邊
     if (this.fight?.state === 'waiting' && this.fight.boss.logic.abyss) walls.right = Math.min(walls.right, this.map.arena!.start + 60);
     const end = resolveDash({ x, dir, distance: Math.max(0, DASH.distance - gone), body: hitboxes.body }, spans.map((s) => dashSpan(s, hitboxes.body, hitboxes.hurtbox)), walls, DASH.gap);
@@ -1887,7 +1898,7 @@ export class Stage extends Phaser.Scene {
       const web = b.kind === 'mine_spider';
       const caught = web && !!hit?.catchWeb();
       if (hit && !web) this.strikeEnemy(p.attack!, hit, Math.sign(p.vx), 'hero_hurt');
-      const gone = hit || result === 'wall' || result === 'cut' || (result === 'hero' && (web ? webHero(this.hero.logic) : this.hurt(p.damage, Math.sign(p.vx))));
+      const gone = hit || result === 'wall' || result === 'cut' || (result === 'hero' && (web ? !this.ko && webHero(this.hero.logic) : this.hurt(p.damage, Math.sign(p.vx))));
       if (!gone) {
         sprite.setPosition(p.x, p.y);
         return true;
