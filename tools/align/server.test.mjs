@@ -2,9 +2,15 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { formatHitboxes } from './hitboxes.mjs';
 import { createServer, resolveUrl } from './server.mjs';
+
+// 先確認檔案在、再打開，中間檔案可能被換掉：gone.png 一打開就已經不見
+vi.mock('node:fs', async (load) => {
+  const fs = await load();
+  return { ...fs, createReadStream: (file) => fs.createReadStream(String(file).endsWith('gone.png') ? `${file}.x` : file) };
+});
 
 const dirs = { buildDir: 'art/build', placeholderDir: 'art/placeholder' };
 
@@ -26,6 +32,21 @@ describe('對齊工具伺服器的網址對應', () => {
     }
     expect(resolveUrl('/build/..%2f..%2fpackage.json', dirs)).toBeNull();
   });
+});
+
+test('讀圖的瞬間檔案被換掉：只有那個請求失敗，工具照樣開著', async () => {
+  const buildDir = mkdtempSync(path.join(os.tmpdir(), 'align-read-'));
+  for (const name of ['gone.png', 'ok.png']) writeFileSync(path.join(buildDir, name), name);
+  const server = createServer({ ...dirs, buildDir });
+  await new Promise((ok) => server.listen(0, 'localhost', ok));
+  const get = (name) => fetch(`http://localhost:${server.address().port}/build/${name}`, { signal: AbortSignal.timeout(3000) }).then((res) => res.text());
+  try {
+    await expect(get('gone.png')).rejects.toThrow(/terminated|fetch failed/);
+    expect(await get('ok.png')).toBe('ok.png');
+  } finally {
+    server.close();
+    rmSync(buildDir, { recursive: true, force: true });
+  }
 });
 
 describe('存判定框', () => {

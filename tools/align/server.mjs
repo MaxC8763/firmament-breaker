@@ -92,7 +92,8 @@ export function createServer(dirs) {
       return;
     }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' });
-    createReadStream(file).pipe(res);
+    // 確認過才打開，中間檔案可能被管線換掉：只中斷這個請求，網頁一秒後會再要一次
+    createReadStream(file).on('error', () => res.destroy()).pipe(res);
   });
 }
 
