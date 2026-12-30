@@ -39,7 +39,7 @@ test('載完的瞬間驚醒，演完、換好畫面才收起來；載完前要�
   const log: [string, number][] = await page.evaluate(() => (window as any).__loading);
   expect(log.map(([what]) => what)).toEqual(['打盹', '載入中… 100%', '標題', '打盹', '載入中… 100%', 'forest-1']);
   // 驚醒演 0.6 秒
-  for (const i of [2, 5]) expect(log[i][1] - log[i - 1][1]).toBeGreaterThan(500);
+  for (const i of [2, 5]) expect(log[i][1] - log[i - 1][1]).toBeGreaterThan(550);
 });
 
 test('還沒載完就在大地圖選關：蓋上「載入中」，亂按沒有反應，載完進選的那一關', async ({ page }) => {

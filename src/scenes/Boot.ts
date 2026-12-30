@@ -96,14 +96,15 @@ export class Boot extends Phaser.Scene {
   /** 載完的瞬間小悠驚醒，演完才做 then（換場景） */
   private startle(then: () => void) {
     wake('載入中… 100%');
-    this.time.delayedCall(WAKE_MS, () => {
+    // 照真的時間：遊戲的時鐘會把載完前卡住的那一下補進來，驚醒就變短
+    setTimeout(() => {
       then();
       // 新的場景在下一步建好、畫出來：到那時才收，中間不會閃過空的畫面
       this.game.events.once(Phaser.Core.Events.PRE_STEP, () => {
         loading.remove();
         loading.className = '';
       });
-    });
+    }, WAKE_MS);
   }
 
   private ready() {
