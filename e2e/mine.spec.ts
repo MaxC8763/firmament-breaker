@@ -51,6 +51,46 @@ test('礦山：從入口開始，牆、地面、天花板都擋得住，鏡頭�
   await shoot(page, { path: shotPath('mine-1-bottom') });
 });
 
+test('144 Hz 的螢幕，在礦山邊跑邊跳：鏡頭只在遊戲有走步的那幾幀動，主角在畫面上不會來回抖', async ({ page }) => {
+  // 換掉網頁的時鐘，每幀剛好過 1/144 秒：測試的電腦快慢都一樣
+  await page.addInitScript((step) => {
+    const raf = window.requestAnimationFrame.bind(window);
+    let now = performance.now();
+    let last = -1;
+    const day = Date.now() - now;
+    window.requestAnimationFrame = (cb) => raf((t) => {
+      if (t !== last) [last, now] = [t, now + step];
+      cb(now);
+    });
+    performance.now = () => now;
+    Date.now = () => Math.round(day + now);
+  }, 1000 / 144);
+  await empty(page, 2);
+  await until(page, "s.hero.state === 'Idle'");
+  // 連按兩下 → 跑起來，0.6 秒時跳
+  await watch(page, `
+    const key = (type, key, code, keyCode) => window.dispatchEvent(new KeyboardEvent(type, { key, code, keyCode }));
+    r.n = (r.n ?? -1) + 1;
+    if (r.n === 7 || r.n === 22) key('keydown', 'ArrowRight', 'ArrowRight', 39);
+    if (r.n === 14) key('keyup', 'ArrowRight', 'ArrowRight', 39);
+    if (r.n === 86) key('keydown', 'z', 'KeyZ', 90);
+    const { left, top } = s.camera.view;
+    if (r.n) {
+      const x = Math.abs(left - r.left), y = Math.abs(top - r.top);
+      if (s.tick === r.tick) { r.idle = (r.idle ?? 0) + 1; r.still = Math.max(r.still ?? 0, x, y); }
+      else { r.x = (r.x ?? 0) + x; r.y = (r.y ?? 0) + y; }
+    }
+    Object.assign(r, { tick: s.tick, left, top });
+  `);
+  await untilRec(page, 'r.n > 259');
+  const { idle, still, x, y } = await rec(page);
+  console.log(`沒走步的 ${idle} 幀裡鏡頭最多動 ${still.toFixed(2)} px；有走步的左右共動 ${Math.round(x)}、上下 ${Math.round(y)} px`);
+  expect(idle).toBeGreaterThan(100);
+  expect(still).toBeLessThan(0.01);
+  expect(x).toBeGreaterThan(300);
+  expect(y).toBeGreaterThan(50);
+});
+
 test('礦山：↓＋Z 只穿得過單向平台，穿不過岩石', async ({ page }) => {
   await empty(page);
   await stand(page, 2400, 1640);

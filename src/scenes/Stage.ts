@@ -31,7 +31,7 @@ import { isSpider, lookAround, webBall } from '../entities/spiderLogic';
 import { Hero } from '../entities/Hero';
 import { Npc, TALK_HINT, TALK_HINT_UP, TALK_RANGE } from '../entities/Npc';
 import { activeFrame, casting, cutinProgress, dropInputs, eatItem, frameAt, HeroState, hurtHero, runDirection, skipToRecovery, spikeHero, standAgain, standFor, swingSoundDue, webHero, type Attack, type Move, type XSpace } from '../entities/heroLogic';
-import { direction, noButtons, snapFrame, TICK_MS, type Button, type InputFrame } from '../input/input';
+import { direction, followRate, noButtons, snapFrame, TICK_MS, type Button, type InputFrame } from '../input/input';
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
 import { CUTIN_PARTS, CUTIN_SIZE, drawCutin, type CutinLayers } from './cutin';
@@ -782,7 +782,15 @@ export class Stage extends Phaser.Scene {
     for (const o of [this.hud, this.mpText, this.bossName]) o.setVisible(on);
   }
 
+  /** 鏡頭照走了 n 步的量去追主角 */
+  private follow(n: number) {
+    this.cameras.main.setLerp(followRate(CAMERA.follow, n), this.map.cave ? followRate(CAVE_FOLLOW_Y, n) : 0);
+  }
+
   update(_time: number, delta: number) {
+    const time = Math.min(snapFrame(delta), this.maxDeltaMs);
+    // 對話、關卡完成、淡出時遊戲不走步，鏡頭照經過的時間追
+    this.follow(time / TICK_MS);
     if (this.talking) {
       // 待機的動畫照播：外框要跟著換到同一格
       for (const e of this.enemies) e.show();
@@ -805,9 +813,11 @@ export class Stage extends Phaser.Scene {
     const held = noButtons();
     for (const b of Object.keys(KEYS) as Button[]) held[b] = this.keys[b].isDown;
 
-    this.elapsed += Math.min(snapFrame(delta), this.maxDeltaMs);
+    this.elapsed += time;
+    let steps = 0;
     while (this.elapsed >= TICK_MS && !this.restarting && !this.complete && !this.talking) {
       this.elapsed -= TICK_MS;
+      steps++;
       if (this.ko) {
         this.tickKo(this.ko);
         continue;
@@ -842,6 +852,7 @@ export class Stage extends Phaser.Scene {
       this.pressed = noButtons();
       this.tick(frame);
     }
+    if (!this.restarting) this.follow(steps);
     this.hero.show();
     this.afterimage.show();
     if (this.demo) this.demo.row.setPosition(this.hero.x - this.demo.row.getBounds().width / 2, this.hero.y - 380);
