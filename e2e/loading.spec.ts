@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { FIRST_FILES } from '../src/data/tuning';
 import { hold, pressOnce, ready, shootFailure, state, until } from './helpers';
 
 // CI 的瀏覽器用軟體算繪，幀率低，整支測試給寬一點的時間
@@ -6,6 +7,13 @@ test.describe.configure({ timeout: 120_000 });
 test.afterEach(shootFailure);
 
 const PROGRESS = /^載入中… \d+%$/;
+/** 先載的以外，圖、音效與音樂全部扣住；allow＝另外放行的 */
+const holdRest = (page: Page, ...allow: string[]) =>
+  hold(page, ({ pathname, searchParams }) => {
+    const key = /(\w+)\.(png|webp|mp3|ogg|wav|json)$/.exec(pathname)?.[1];
+    // 開發伺服器把圖的網址也當成程式送一次（帶著 import），那些照常
+    return !!key && !searchParams.has('import') && ![...FIRST_FILES, ...allow].includes(key);
+  });
 
 test('還沒載完就跳過開場：蓋上「載入中」，載完自動進第一關', async ({ page }) => {
   const release = await hold(page, '**/atlas.png');
@@ -43,4 +51,33 @@ test('標題出來之後才有檔案載入失敗：照樣寫出來請玩家重�
   await page.route('**/void.png', (route) => route.abort());
   await ready(page, '');
   await expect(page.locator('#loading')).toHaveText('載入失敗，請重新整理網頁', { timeout: 60_000 });
+});
+
+test('載完之後建立場景時出錯：寫出來請玩家重新整理，console 照樣看得到錯誤', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route('**/manifest.json', (route) => route.fulfill({ json: {} }));
+  // 不用 ready：它關掉算繪，關著的時候出錯不會寫提示
+  await page.goto('/');
+  await expect(page.locator('#loading')).toHaveText('遊戲出錯了，請重新整理網頁', { timeout: 60_000 });
+  expect(errors).toHaveLength(1);
+});
+
+test('背後還在載的時候遊戲出錯：提示不會被載入的進度蓋掉', async ({ page }) => {
+  const release = await holdRest(page);
+  await page.goto('/');
+  await page.waitForFunction(() => document.body.dataset.game === 'ready', null, { timeout: 60_000 });
+  await page.evaluate(() => {
+    WebGLRenderingContext.prototype.drawElements = () => {
+      throw new Error('畫不出來');
+    };
+  });
+  const loading = page.locator('#loading');
+  await expect(loading).toHaveText('遊戲出錯了，請重新整理網頁');
+  const arrived = page.waitForEvent('requestfinished', (r) => /\.(png|webp)$/.test(r.url()));
+  release();
+  await arrived;
+  // 等網頁處理完這個檔，進度才會更新
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
+  await expect(loading).toHaveText('遊戲出錯了，請重新整理網頁');
 });

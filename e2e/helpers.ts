@@ -11,11 +11,11 @@ export async function ready(page: Page, query = '?stage=test') {
   await page.evaluate(() => (window as any).__game.render(false));
 }
 
-/** 扣住網址符合 glob 的檔案，不讓它載好；呼叫回傳的函式才放行 */
-export async function hold(page: Page, glob: string) {
+/** 扣住網址符合的檔案，不讓它載好；呼叫回傳的函式才放行 */
+export async function hold(page: Page, url: Parameters<Page['route']>[0]) {
   let release = () => {};
   const held = new Promise<void>((done) => (release = done));
-  await page.route(glob, async (route) => {
+  await page.route(url, async (route) => {
     await held;
     await route.continue();
   });

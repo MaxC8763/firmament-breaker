@@ -43,7 +43,10 @@ export class Boot extends Phaser.Scene {
   }
 
   preload() {
-    this.load.on(Phaser.Loader.Events.PROGRESS, (done: number) => void (loading.textContent = `載入中… ${Math.floor(done * 100)}%`));
+    this.load.on(Phaser.Loader.Events.PROGRESS, (done: number) => {
+      // 遊戲在背後還在載的時候出錯停住：路上的檔案照樣會到，不要蓋掉寫好的提示
+      if (loading.textContent!.startsWith('載入中')) loading.textContent = `載入中… ${Math.floor(done * 100)}%`;
+    });
     this.queue(true);
     // 下載的同時先畫好霧、塵、光的小圖：第一次來的瀏覽器要畫 0.3 秒，等看得到標題才畫，標題會停住
     this.events.once(Phaser.Scenes.Events.UPDATE, () => {
@@ -73,7 +76,8 @@ export class Boot extends Phaser.Scene {
     // ?url 的網址已經是完整路徑，不再加前綴
     this.load.setPath('');
     BEAM.pages.forEach((p, i) => this.load.image(beamTexture(i), BEAM_PAGES[`../../art/a_beam/${p.file}`]));
-    this.load.once(Phaser.Loader.Events.COMPLETE, () => this.ready());
+    // 等到遊戲的下一步才做：在那裡面出錯，才會寫出提示
+    this.load.once(Phaser.Loader.Events.COMPLETE, () => this.events.once(Phaser.Scenes.Events.UPDATE, () => this.ready()));
     this.load.start();
     if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('talk')) this.registry.set(FIRST_TALK_KEY, true);
     if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('stage')) return;
