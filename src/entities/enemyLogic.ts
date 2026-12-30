@@ -2,12 +2,12 @@
 import { armorDamage, armored, newArmor, tickArmor } from '../combat/armor';
 import type { Rect } from '../combat/hitbox';
 import { canDie, newTarget } from '../combat/attack';
-import type { ArtFrame, ArtGroup } from '../data/manifest';
+import { turnTo } from '../combat/motion';
+import { frameAt, type ArtFrame, type ArtGroup } from '../data/manifest';
 import { abyssHarm, newAbyss, settleAbyss, tickAbyss } from './abyssLogic';
-import { ENEMIES, ENEMY, FOREST, GROUND_Y, TICK_HZ, ticks, type EnemyKind } from '../data/tuning';
+import { ENEMIES, ENEMY, FOREST, GROUND_Y, ticks, type EnemyKind } from '../data/tuning';
 import { airborne, forestAttacking, forestFrame, forestHit, harmless, isForest, openingCool, tickForest } from './forestLogic';
 import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyState';
-import { frameAt } from './heroLogic';
 import { isPillar, tickPillar } from './pillarLogic';
 import { biteHit, isSpider, spiderAttacking, spiderFrame, tickSpider } from './spiderLogic';
 
@@ -215,7 +215,7 @@ function decide(e: EnemyLogic, heroX: number, heroInReach: boolean, frozen: bool
 /** 重甲兵：朝主角走；主角在揮擊範圍內、距上次揮擊滿 swingEveryMs 就揮 */
 function heavy(e: EnemyLogic, dx: number, heroInReach: boolean): EnemyOutput {
   if (heroInReach && e.timer === 0) {
-    if (dx) e.facing = dx > 0 ? 1 : -1;
+    turnTo(e, dx);
     e.state = EnemyState.Attack;
     e.attackT = 0;
     e.timer = ticks(ENEMIES.heavy.swingEveryMs);
@@ -229,13 +229,13 @@ function heavy(e: EnemyLogic, dx: number, heroInReach: boolean): EnemyOutput {
 function chase(e: EnemyLogic, dx: number, range: number, speed: number): EnemyOutput {
   e.state = Math.abs(dx) <= range ? EnemyState.Walk : EnemyState.Idle;
   if (e.state === EnemyState.Idle || dx === 0) return { vx: 0 };
-  e.facing = dx > 0 ? 1 : -1;
+  turnTo(e, dx);
   return { vx: e.facing * speed };
 }
 
 /** 砲手：不動、面向主角那側；主角在射程內滿 intervalMs 就出招，射擊動作的發射格生成彈丸 */
 function gunner(e: EnemyLogic, dx: number): EnemyOutput {
-  if (dx) e.facing = dx > 0 ? 1 : -1;
+  turnTo(e, dx);
   if (Math.abs(dx) > ENEMIES.gunner.range) e.timer = 0;
   else if (++e.timer >= ticks(ENEMIES.gunner.intervalMs)) {
     e.state = EnemyState.Attack;
@@ -257,6 +257,3 @@ function attacking(e: EnemyLogic): EnemyOutput {
   const firstActive = frame.phase === 'active' && frameAt(e.attack!, e.attackT - 1)?.phase !== 'active';
   return { vx: 0, shoot: e.kind === 'gunner' && firstActive };
 }
-
-/** 死亡動畫的長度：meta 的 hold 合計換成 tick */
-export const holdTicks = (holds: number[], fps: number) => (holds.reduce((a, b) => a + b, 0) * TICK_HZ) / fps;

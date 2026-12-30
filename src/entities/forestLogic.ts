@@ -1,10 +1,10 @@
 // 森林怪物的決策：一彈一彈地前進，出招分成預備、攻擊、收招三段。受擊、霸體、死亡和其他雜兵共用 enemyLogic；不 import phaser，數值從 tuning 來
+import { arc, launchSpeed, slideSpeed, turnTo } from '../combat/motion';
 import { lob, type Projectile } from '../combat/projectile';
 import hitboxes from '../data/hitboxes.json';
 import type { ArtFrame, ArtGroup } from '../data/manifest';
 import { FOREST, GRAVITY, GROUND_Y, TICK_HZ, ticks, type ForestAttack, type ForestKind } from '../data/tuning';
 import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyState';
-import { launchSpeed } from './heroLogic';
 import { offscreen, slamDazed, slamJump, tickSlam } from './slimeKing';
 
 /**
@@ -50,7 +50,7 @@ export function hopView(e: EnemyLogic): { lift: number; frame: number } | null {
   const { hop } = specOf(e);
   const u = hopAir(e.hopT - 1, hopTicks(hop));
   if (u === null) return { lift: 0, frame: e.hopT - 1 < hopTicks(hop) * HOP.squat ? 0 : 3 };
-  return { lift: hop.height * 4 * u * (1 - u), frame: u < 0.5 ? 1 : 2 };
+  return { lift: arc(hop.height, u), frame: u < 0.5 ? 1 : 2 };
 }
 
 /** 能自由行動的一個 tick：這一下跳完才重新看主角在哪，可以出招就出招 */
@@ -66,7 +66,7 @@ export function tickForest(e: EnemyLogic, dx: number, mayAttack: boolean): Enemy
   const n = hopTicks(hop);
   if (e.state !== EnemyState.Walk || e.hopT >= n) {
     e.hopT = 0;
-    if (dx) e.facing = dx > 0 ? 1 : -1;
+    turnTo(e, dx);
     const i = mayAttack ? attacks.findIndex((a, k) => e.cool[k] === 0 && Math.abs(dx) <= a.range && Math.abs(dx) >= (a.minRange ?? 0)) : -1;
     if (i >= 0) {
       e.state = EnemyState.Attack;
@@ -181,7 +181,7 @@ function bounceU(e: EnemyLogic): number | null {
 export function bounceLift(e: EnemyLogic): number {
   const a = current(e);
   const u = bounceU(e);
-  return a?.type === 'charge' && u !== null ? a.bounce.height * 4 * u * (1 - u) : 0;
+  return a?.type === 'charge' && u !== null ? arc(a.bounce.height, u) : 0;
 }
 
 /** 被打的範圍，也是碰到主角的範圍：長衝刺時身體壓低，跳得過去；融化突襲竄出時又高又直。打不到的時候（融化成一灘、跳到畫面外）是 null */
@@ -195,9 +195,6 @@ export function hurtRect(e: EnemyLogic) {
   }
   return hitboxes.enemies[e.kind].hurtbox;
 }
-
-/** 滑向還差 rest px 的目的地：最後一個 tick 剛好停在上面 */
-export const slideSpeed = (rest: number, speed: number) => Math.sign(rest) * Math.min(speed, Math.abs(rest) * TICK_HZ);
 
 /** 塌下的那一張顯示幾個 tick，之後都是一灘 */
 const COLLAPSE_TICKS = 8;
@@ -226,7 +223,7 @@ export function forestAttacking(e: EnemyLogic, dx: number): EnemyOutput {
     m.vx = vx;
   };
   if (m.phase === 'startup' && m.t >= ticks(a.windupMs)) {
-    if (dx) e.facing = dx > 0 ? 1 : -1;
+    turnTo(e, dx);
     // 吐球只是動作，傷害在球上：吐完直接收招
     if (a.type === 'spit') {
       enter('recovery', 0);

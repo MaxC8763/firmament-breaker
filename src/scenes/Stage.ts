@@ -15,12 +15,12 @@ import { hitVolume, mixTick, nextKey, type HitSound, type SfxVariants } from '..
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import { DIALOGUE, STAGE_TALK, type Talk } from '../data/dialogue';
-import type { Manifest } from '../data/manifest';
+import { frameAt, originOf, type Manifest } from '../data/manifest';
 import { DEMO, DEMO_ROWS, demoFrame, litCaps, rowAt, TOUR_END, tourAt } from '../data/demo';
 import { FOOD_KEY, take, type Food } from '../data/food';
 import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, MINE_DOOR, musicOf, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, startOf, widthOf, type Entry, type MapData, type Platform, type StageId } from '../data/maps';
 import { talkOf } from '../data/npcs';
-import { CAMERA, CAVE_FOLLOW_Y, DASH, bossOf, ENEMIES, GROUND_Y, HERO, KO, KO_SFX, MUSIC, SFX_EVENTS, SFX_GAIN, SOUND, SPIDER_SFX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, VENT, WALL_SHAKE, WAVE, ticks, type EnemyKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
+import { CAMERA, CAVE_FOLLOW_Y, DASH, bossOf, ENEMIES, GROUND_Y, HERO, isBoss, KO, KO_SFX, MUSIC, SFX_EVENTS, SFX_GAIN, SOUND, SPIDER_SFX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, VENT, WALL_SHAKE, WAVE, ticks, type EnemyKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { abyssProne, abyssSpan, aiming, entering, roarMouth, roarOf, walkIn, watchArena } from '../entities/abyssLogic';
 import { Enemy } from '../entities/Enemy';
@@ -31,7 +31,7 @@ import { isPillar, maySpawn, spawnKinds } from '../entities/pillarLogic';
 import { isSpider, lookAround, webBall } from '../entities/spiderLogic';
 import { Hero } from '../entities/Hero';
 import { Npc, TALK_HINT, TALK_HINT_UP, TALK_RANGE } from '../entities/Npc';
-import { activeFrame, casting, cutinProgress, dropInputs, eatItem, frameAt, HeroState, hurtHero, runDirection, skipToRecovery, spikeHero, standAgain, standFor, swingSoundDue, webHero, type Attack, type Move, type XSpace } from '../entities/heroLogic';
+import { activeFrame, casting, cutinProgress, dropInputs, eatItem, HeroState, hurtHero, runDirection, skipToRecovery, spikeHero, standAgain, standFor, swingSoundDue, webHero, type Attack, type Move, type XSpace } from '../entities/heroLogic';
 import { direction, followRate, noButtons, snapFrame, TICK_MS, type Button, type InputFrame } from '../input/input';
 import { cleared, saveClear } from '../save';
 import type { Dialogue, DialogueData } from './Dialogue';
@@ -436,11 +436,8 @@ export class Stage extends Phaser.Scene {
     if (goal) this.add.image(goal.x, goal.y, 'forest_props', 'bush').setOrigin(0.5, PAINTED.propBase / 512).setScale(PAINTED.propScale);
     this.items = map.items.map(({ kind, x, y }) => {
       const g = manifest.groups[`items/${kind}`];
-      const [cw, ch] = g.canvas;
-      const [px, py] = g.pivot ?? [cw / 2, ch];
-      return { kind, sprite: this.add.sprite(x, y, 'art', `items/${kind}/${g.frames?.[0]?.file}`).setOrigin(px / cw, py / ch) };
+      return { kind, sprite: this.add.sprite(x, y, 'art', `items/${kind}/${g.frames?.[0]?.file}`).setOrigin(...originOf(g)) };
     });
-    const isBoss = (kind: EnemyKind) => 'boss' in ENEMIES[kind];
     this.enemies = map.enemies.filter((e) => !this.entry.boss || isBoss(e.kind)).map((e, i) => {
       const enemy = new Enemy(this, manifest, e.kind, e.x, `${e.kind}${i}`, e.mimic);
       if (map.cave) enemy.placeAt(e.x, e.y!);
@@ -979,7 +976,7 @@ export class Stage extends Phaser.Scene {
   private touchCrystals() {
     const { hero } = this;
     if (!this.map.cave) return;
-    for (const e of this.enemies) if (e.logic.hp > 0 && !isPillar(e.logic) && !('boss' in ENEMIES[e.logic.kind]) && this.crystals.some((c) => overlaps(c, toWorld(hitboxes.enemies[e.logic.kind].body, e.x, e.y, 1)))) this.impale(e);
+    for (const e of this.enemies) if (e.logic.hp > 0 && !isPillar(e.logic) && !isBoss(e.logic.kind) && this.crystals.some((c) => overlaps(c, toWorld(hitboxes.enemies[e.logic.kind].body, e.x, e.y, 1)))) this.impale(e);
     if (hero.logic.state === HeroState.Dead) return;
     if (hero.body.blocked.down && safeAt(this.map.cave.safe, hero)) this.safe = { x: hero.x, y: hero.y };
     if (!this.crystals.some((c) => overlaps(c, this.heroHurtbox()))) return;
@@ -1880,10 +1877,9 @@ export class Stage extends Phaser.Scene {
   /** 異空擬體倒下：在原地播共用的融化動畫，大小照怪物的高度縮放。格由邏輯的 tick 指定，慢動作時才對得上 */
   private melt(e: Enemy) {
     this.sfx('void_melt');
-    const { canvas, pivot } = this.manifest.groups[MELT.group];
     const s = this.add
       .sprite(e.x, e.y, 'void')
-      .setOrigin(pivot![0] / canvas[0], pivot![1] / canvas[1])
+      .setOrigin(...originOf(this.manifest.groups[MELT.group]))
       .setScale(hitboxes.enemies[e.logic.kind].hurtbox.h / MELT.height)
       .setFlipX(e.logic.facing < 0)
       .play(MELT.group);

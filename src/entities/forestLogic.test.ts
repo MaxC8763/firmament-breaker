@@ -14,7 +14,7 @@ import { ENEMY, FOREST, GRAVITY, GROUND_Y, HERO, TICK_HZ, ticks, type ForestAtta
 import { contact, hurtEnemy, newEnemy, tickEnemy } from './enemyLogic';
 import { EnemyState, type EnemyLogic } from './enemyState';
 import { attackAction, bounceLift, forestFrame, gravityOf, hopView, hurtRect, spitBall, starTicks } from './forestLogic';
-import { launchSpeed } from './heroLogic';
+import { launchSpeed } from '../combat/motion';
 
 const DEATH_TICKS = 40;
 const foe = (kind: ForestKind, x = 1000) => newEnemy(kind, x, DEATH_TICKS);
