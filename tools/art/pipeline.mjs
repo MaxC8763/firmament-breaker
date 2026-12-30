@@ -66,89 +66,106 @@ const LOADING_BOX = { left: 196, top: 238, width: 256, height: 256 };
 const sizeOf = (file) =>
   sharp(file).metadata().then(({ width, height }) => `${width}×${height}`, () => '讀不到的檔案');
 
+/** 同時做，全部結束才往下：有一個出錯也等其他的寫完，馬上重跑時才不會兩邊同時寫同一個檔 */
+async function together(jobs) {
+  const done = await Promise.allSettled(jobs);
+  const failed = done.find((d) => d.status === 'rejected');
+  if (failed) throw failed.reason;
+  return done.map((d) => d.value);
+}
+
+/** 做好一組圖：寫出 1x 單張，回傳這一組要放進 manifest 的部分 */
+async function buildGroup(group, dirs, buildDir) {
+  const part = { groups: {}, images: {}, errors: [] };
+  const { from, meta } = pickMeta(group, dirs);
+  const scale = meta.scale ?? 2;
+  part.groups[group] = { metaFrom: from, ...meta, atlas: atlasOf(group) };
+  const body = ownBody(group, meta);
+  const derived = voidGroups(group, meta);
+  for (const v of derived) part.groups[v.group] = { metaFrom: from, ...v.meta, atlas: atlasOf(v.group) };
+  let missing = 0;
+  const steady = STEADY[group];
+  const pics = [];
+  const put = async (to, name, data, { canvas: [w, h], pivot }, { from: source, file }) => {
+    const out = path.join(buildDir, '1x', `${name}.png`);
+    mkdirSync(path.dirname(out), { recursive: true });
+    await sharp(data, { raw: { width: w, height: h, channels: 4 } }).png().toFile(out);
+    part.images[name] = { group: to, source, mtime: statSync(file).mtime.toISOString(), canvas: [w, h], ...measure(data, w, h, pivot?.[1]) };
+  };
+
+  for (const { key, canvas, pivot } of imagesOf(group, meta, dirs)) {
+    const [w, h] = canvas;
+    const want = `${w * scale}×${h * scale}`;
+    const problems = [];
+    let chosen;
+    for (const c of candidates(`${key}.png`, dirs)) {
+      const size = await sizeOf(c.file);
+      if (size === want) {
+        chosen = c;
+        break;
+      }
+      problems.push(`${c.from} 的圖是 ${size}，應該是 ${want}`);
+    }
+    if (problems.length || !chosen) {
+      const message = [...problems, chosen ? `改用 ${chosen.from}` : '沒有可用的圖'].join('；');
+      part.errors.push({ image: key, message });
+    }
+    if (!chosen) {
+      missing++;
+      continue;
+    }
+
+    const at = { canvas, pivot };
+    if (steady) {
+      const name = key.slice(group.length + 1);
+      pics.push({ name, chosen, file: chosen.file, hold: meta.frames.find((f) => f.file === name).hold });
+      continue;
+    }
+    const { data: own } = await sharp(chosen.file)
+      .resize(w, h, { kernel: 'lanczos3' })
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    await put(group, key, body === null ? own : toVoid(own, body, { floor: 16 }), at, chosen);
+    const file = key.slice(group.length + 1);
+    for (const v of derived) if (v.meta.frames.some((f) => f.file === file)) await put(v.group, `${v.group}/${file}`, toVoid(own, v.body), at, chosen);
+  }
+  if (steady) {
+    const { canvas, pivot, frames } = meta;
+    const ticks = [];
+    for (const [i, { from, data, width, height }] of (await steadyFrames(pics, steady)).entries()) {
+      const name = `${pics[from].name}_${String(i).padStart(2, '0')}`;
+      const small = await sharp(data, { raw: { width, height, channels: 4 } }).resize(...canvas, { kernel: 'lanczos3' }).raw().toBuffer();
+      await put(group, `${group}/${name}`, small, { canvas, pivot }, pics[from].chosen);
+      ticks.push({ ...frames.find((f) => f.file === pics[from].name), file: name, hold: 1 });
+    }
+    part.groups[group].frames = ticks;
+  }
+  // 空中版要和地面版一格對一格：缺任何一格就整組不用，遊戲照地面版顯示
+  if (missing && groundOf(group)) {
+    delete part.groups[group];
+    const message = `空中版缺 ${missing} 格，整組不用`;
+    part.errors.push({ image: group, message });
+  }
+  return part;
+}
+
 export async function buildArt({ placeholderDir, exportDir, buildDir, log = console }) {
   const dirs = { placeholderDir, exportDir };
   const manifest = { groups: {}, images: {}, errors: [] };
   // 1x 不先清空、直接覆寫：重跑時對齊工具可能還在讀；不再用到的舊檔留著無害（只認 manifest 列的圖）
 
-  for (const group of listGroups(dirs)) {
-    const { from, meta } = pickMeta(group, dirs);
-    const scale = meta.scale ?? 2;
-    manifest.groups[group] = { metaFrom: from, ...meta, atlas: atlasOf(group) };
-    const body = ownBody(group, meta);
-    const derived = voidGroups(group, meta);
-    for (const v of derived) manifest.groups[v.group] = { metaFrom: from, ...v.meta, atlas: atlasOf(v.group) };
-    let missing = 0;
-    const steady = STEADY[group];
-    const pics = [];
-    const put = async (to, name, data, { canvas: [w, h], pivot }, { from: source, file }) => {
-      const out = path.join(buildDir, '1x', `${name}.png`);
-      mkdirSync(path.dirname(out), { recursive: true });
-      await sharp(data, { raw: { width: w, height: h, channels: 4 } }).png().toFile(out);
-      manifest.images[name] = { group: to, source, mtime: statSync(file).mtime.toISOString(), canvas: [w, h], ...measure(data, w, h, pivot?.[1]) };
-    };
-
-    for (const { key, canvas, pivot } of imagesOf(group, meta, dirs)) {
-      const [w, h] = canvas;
-      const want = `${w * scale}×${h * scale}`;
-      const problems = [];
-      let chosen;
-      for (const c of candidates(`${key}.png`, dirs)) {
-        const size = await sizeOf(c.file);
-        if (size === want) {
-          chosen = c;
-          break;
-        }
-        problems.push(`${c.from} 的圖是 ${size}，應該是 ${want}`);
-      }
-      if (problems.length || !chosen) {
-        const message = [...problems, chosen ? `改用 ${chosen.from}` : '沒有可用的圖'].join('；');
-        manifest.errors.push({ image: key, message });
-        log.error(`✗ ${key}：${message}`);
-      }
-      if (!chosen) {
-        missing++;
-        continue;
-      }
-
-      const at = { canvas, pivot };
-      if (steady) {
-        const name = key.slice(group.length + 1);
-        pics.push({ name, chosen, file: chosen.file, hold: meta.frames.find((f) => f.file === name).hold });
-        continue;
-      }
-      const { data: own } = await sharp(chosen.file)
-        .resize(w, h, { kernel: 'lanczos3' })
-        .ensureAlpha()
-        .raw()
-        .toBuffer({ resolveWithObject: true });
-      await put(group, key, body === null ? own : toVoid(own, body, { floor: 16 }), at, chosen);
-      const file = key.slice(group.length + 1);
-      for (const v of derived) if (v.meta.frames.some((f) => f.file === file)) await put(v.group, `${v.group}/${file}`, toVoid(own, v.body), at, chosen);
-    }
-    if (steady) {
-      const { canvas, pivot, frames } = meta;
-      const ticks = [];
-      for (const [i, { from, data, width, height }] of (await steadyFrames(pics, steady)).entries()) {
-        const name = `${pics[from].name}_${String(i).padStart(2, '0')}`;
-        const small = await sharp(data, { raw: { width, height, channels: 4 } }).resize(...canvas, { kernel: 'lanczos3' }).raw().toBuffer();
-        await put(group, `${group}/${name}`, small, { canvas, pivot }, pics[from].chosen);
-        ticks.push({ ...frames.find((f) => f.file === pics[from].name), file: name, hold: 1 });
-      }
-      manifest.groups[group].frames = ticks;
-    }
-    // 空中版要和地面版一格對一格：缺任何一格就整組不用，遊戲照地面版顯示
-    if (missing && groundOf(group)) {
-      delete manifest.groups[group];
-      const message = `空中版缺 ${missing} 格，整組不用`;
-      manifest.errors.push({ image: group, message });
-      log.error(`✗ ${group}：${message}`);
-    }
+  // 各組同時做；照固定的順序合併，和誰先做完無關
+  for (const part of await together(listGroups(dirs).map((group) => buildGroup(group, dirs, buildDir)))) {
+    Object.assign(manifest.groups, part.groups);
+    Object.assign(manifest.images, part.images);
+    manifest.errors.push(...part.errors);
   }
+  for (const { image, message } of manifest.errors) log.error(`✗ ${image}：${message}`);
 
   const gameDir = path.join(buildDir, 'game');
   const inAtlas = (atlas) => Object.keys(manifest.images).filter((k) => atlasOf(k) === atlas);
-  for (const [atlas, file] of [['art', 'atlas'], ['foes', 'foes'], ['void', 'void']]) await packAtlas(manifest, path.join(buildDir, '1x'), gameDir, file, inAtlas(atlas));
+  await together([['art', 'atlas'], ['foes', 'foes'], ['void', 'void']].map(([atlas, file]) => packAtlas(manifest, path.join(buildDir, '1x'), gameDir, file, inAtlas(atlas))));
   if (LOADING.every((k) => k in manifest.images)) {
     const tiles = await Promise.all(LOADING.map((k) => sharp(path.join(buildDir, '1x', `${k}.png`)).extract(LOADING_BOX).toBuffer()));
     await sharp({ create: { width: 1024, height: 256, channels: 4, background: '#0000' } })
