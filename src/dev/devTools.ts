@@ -244,6 +244,8 @@ export interface SceneView {
   title?: { leaving: boolean };
   opening?: { image: string; fading: boolean; top: number; bottom: number };
   dialogue?: GameState['dialogue'];
+  /** 看得到、卻用到還沒載好的圖的東西有幾個 */
+  missing?: number;
 }
 
 interface Tools {
@@ -306,6 +308,9 @@ const musicState = (scene: Phaser.Scene): GameState['music'] =>
 
 const songs = ({ cache }: Phaser.Scene) => MUSIC.filter((key) => cache.audio.exists(key));
 
+const missing = ({ scene }: Phaser.Scene) =>
+  scene.manager.getScenes(true).flatMap((s) => s.children.getAll('visible', true) as Phaser.GameObjects.Image[]).filter((o) => o.texture?.key === '__MISSING').length;
+
 const cameraView = ({ zoom, worldView: v }: Phaser.Cameras.Scene2D.Camera) => ({ zoom, view: { left: v.left, right: v.right, top: v.top, bottom: v.bottom } });
 
 const moodParts = (scene: Stage) => scene.children.list.filter((o) => o.name === MOOD_NAME) as (Phaser.GameObjects.Image | Phaser.GameObjects.Container)[];
@@ -351,7 +356,7 @@ const renderSwitch = (game: Phaser.Game) => (on: boolean) => {
 /** 關卡以外的場景：view 是這個場景自己的狀態 */
 export function installSceneTools(scene: Phaser.Scene, view: () => SceneView) {
   window.__game = {
-    getState: () => ({ ...view(), music: musicState(scene), songs: songs(scene), koSound: koSound(scene) }),
+    getState: () => ({ ...view(), music: musicState(scene), songs: songs(scene), missing: missing(scene), koSound: koSound(scene) }),
     render: renderSwitch(scene.game),
   };
 }

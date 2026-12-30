@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { OPENING } from '../src/data/dialogue';
 import { FIRST_FILES } from '../src/data/tuning';
 import { hold, pressOnce, ready, shootFailure, state, until } from './helpers';
 
@@ -80,4 +81,41 @@ test('背後還在載的時候遊戲出錯：提示不會被載入的進度蓋�
   // 等網頁處理完這個檔，進度才會更新
   await page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
   await expect(loading).toHaveText('遊戲出錯了，請重新整理網頁');
+});
+
+/** 記下網頁裡的錯誤：缺了音效會丟錯誤，缺了圖不會 */
+const errorsOf = (page: Page) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  return errors;
+};
+const missing = async (page: Page) => (await state(page)).missing;
+
+test('先載的檔夠標題與開場用：其餘的都還沒載好，每一句都沒有缺圖；說完等著載入', async ({ page }) => {
+  const errors = errorsOf(page);
+  await holdRest(page, 'gemlight');
+  await ready(page, '');
+  expect(await missing(page)).toBe(0);
+  await page.keyboard.press('z');
+  for (const { image, lines } of OPENING)
+    for (const { text } of lines) {
+      await until(page, `s.opening?.image === '${image}' && s.dialogue?.text === '${text}'`);
+      expect(await missing(page), text).toBe(0);
+      await page.keyboard.press('z');
+    }
+  await expect(page.locator('#loading')).toHaveText(PROGRESS, { timeout: 60_000 });
+  expect(errors).toEqual([]);
+});
+
+test('先載的檔夠大地圖與 Credits 用：其餘的都還沒載好，沒有缺圖', async ({ page }) => {
+  const errors = errorsOf(page);
+  await page.addInitScript(() => localStorage.setItem('firmament-breaker:cleared', '["forest-1"]'));
+  await holdRest(page, 'gemlight', 'berry_trail');
+  await ready(page, '');
+  await page.keyboard.press('z');
+  await until(page, "s.worldMap && s.music.berry_trail?.state === 'playing'");
+  expect(await missing(page)).toBe(0);
+  await pressOnce(page, 'c', 's.credits');
+  expect(await missing(page)).toBe(0);
+  expect(errors).toEqual([]);
 });
