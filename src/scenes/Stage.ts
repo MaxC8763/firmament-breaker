@@ -11,7 +11,7 @@ import { stepProjectile, type Projectile } from '../combat/projectile';
 import { backRoom } from '../combat/resolveXMove';
 import { dropped, footingAt, slide, solidsOf, wallsAt, zoneBox } from '../combat/terrain';
 import { handPoint, newSword, stepSword, type Sword } from '../combat/sword';
-import { hitVolume, mixTick, nextKey, type HitSound, type SfxVariants } from '../combat/sfx';
+import { hitVolume } from '../combat/sfx';
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
 import hitboxes from '../data/hitboxes.json';
 import { DIALOGUE, STAGE_TALK, type Talk } from '../data/dialogue';
@@ -20,7 +20,7 @@ import { DEMO, DEMO_ROWS, demoFrame, litCaps, rowAt, TOUR_END, tourAt } from '..
 import { FOOD_KEY, take, type Food } from '../data/food';
 import { DOOR, doorOf, doorOpen, FIRST_STAGE, levelStart, MINE_DOOR, musicOf, nextEntry, PLATFORM_THICKNESS, ROUTE, STAGES, startOf, widthOf, type Entry, type MapData, type Platform, type StageId } from '../data/maps';
 import { talkOf } from '../data/npcs';
-import { CAMERA, CAVE_FOLLOW_Y, DASH, bossOf, ENEMIES, GROUND_Y, HERO, isBoss, KO, KO_SFX, MUSIC, SFX_EVENTS, SFX_GAIN, SOUND, SPIDER_SFX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, VENT, WALL_SHAKE, WAVE, ticks, type EnemyKind, type FoeSfx, type KoSfx, type Music, type SfxEvent } from '../data/tuning';
+import { CAMERA, CAVE_FOLLOW_Y, DASH, bossOf, ENEMIES, GROUND_Y, HERO, isBoss, KO, SOUND, SPIDER_SFX, SUPER, SUPER_A, SUPER_D, SUPER_S, TICK_HZ, VENT, WALL_SHAKE, WAVE, ticks, type EnemyKind, type Music, type SfxEvent } from '../data/tuning';
 import { installDevTools } from '../dev/devTools';
 import { abyssProne, abyssSpan, aiming, entering, roarMouth, roarOf, walkIn, watchArena } from '../entities/abyssLogic';
 import { Enemy } from '../entities/Enemy';
@@ -42,7 +42,8 @@ import { drawFog, drawMood, drawShafts, type Standing } from './mood';
 import { loadMusic, playMusic } from './music';
 import { drawAfterimage } from './afterimage';
 import { drawDust, drawRings, DUST_TICKS } from './puffs';
-import { FADE_MS, fadeOut, FIRST_TALK_KEY, FLASH_FRAME, HIT_EVENT, MELT, onKey, played, PRACTICE_KEY, SOUND_EVENT, talked, textStyle } from './shared';
+import { FADE_MS, fadeOut, FIRST_TALK_KEY, FLASH_FRAME, HIT_EVENT, MELT, onKey, played, PRACTICE_KEY, talked, textStyle } from './shared';
+import { stageSounds, type Sfx } from './stageSounds';
 
 const HITBOXES = hitboxes as unknown as HitboxData;
 const { storm } = SUPER_D;
@@ -50,8 +51,6 @@ const { beam } = SUPER_A;
 /** 彈丸；kind＝誰射的，決定圖與判定框 */
 type Bullet = { p: Projectile; kind: 'gunner' | 'poison_slime' | 'mine_spider'; sprite: Phaser.GameObjects.Sprite };
 
-/** 跟著關卡停住、換場時清掉的音效：暴風圈的循環風聲、長條劍氣的風聲、打倒頭目的音效、深淵巨蛛自己的音效（其他音效都很短，照常播完） */
-const STAGE_SOUNDS = ['storm', ...SFX_EVENTS.a_beam_wind.keys, ...KO_SFX, ...SPIDER_SFX];
 /** 集中線的物件名稱：開發模式用來找它 */
 export const KO_LINES = 'ko_lines';
 
@@ -147,11 +146,6 @@ export interface FlyingSword {
 /** A 的 cut-in 畫在這張場景自己的畫布貼圖上；場景結束時拿掉，下一個場景重建一張 */
 export const CUTIN_TEXTURE = 'cutin_canvas';
 
-/** 單獨一個檔的音效（assets/sfx/ 的檔名）：裂空刃與旋風刀的斬擊命中、飛劍刺中、暴風圈的風聲、技能與事件。有一組檔輪流播的見 SFX_EVENTS */
-export type Sfx = FoeSfx | KoSfx | 'slime_land' | 'hit' | 'stab' | 'storm' | 'dash' | 'super' | 'armor_break' | 'armor_recover' | 'gunner_shot' | 'reflect' | 'pickup' | 'door' | 'void_melt';
-/** 音效管理器建立的音效（瀏覽器支援哪一種就是哪一種） */
-type GameSound = Phaser.Sound.WebAudioSound | Phaser.Sound.HTML5AudioSound | Phaser.Sound.NoAudioSound;
-
 /** 卡頓後最多補多少時間，避免一次補跑太多 tick */
 const MAX_DELTA_MS = 100;
 /** 兩端的邊界離地圖邊緣多遠；邊界看不見，背景一直畫到地圖邊緣 */
@@ -212,14 +206,7 @@ export class Stage extends Phaser.Scene {
   /** 正在融化的異空擬體：t＝融化了幾個 tick */
   private melting: { sprite: Phaser.GameObjects.Sprite; t: number }[];
   storms: Storm[];
-  /** 暴風圈的風聲：場上有暴風圈時循環播放的那一個 */
-  private wind: GameSound | null;
-  /** 淡出中的風聲：left＝還剩幾個 tick，到 0 就清掉 */
-  private fadingWinds: { sound: GameSound; left: number }[];
-  /** 有一組檔的音效，每個事件下一次播第幾個 */
-  private variants: SfxVariants;
-  /** 這個 tick 要播的命中音效：tick 結尾一起播，才知道同一個 tick 裡有哪些聲音疊在一起 */
-  private hitSounds: HitSound[];
+  sounds: ReturnType<typeof stageSounds>;
   beams: Beam[];
   /** 正要掉下來的蜘蛛：落在 (x, y)，影子出現了幾個 tick */
   drops: { x: number; y: number; t: number; view: Phaser.GameObjects.Container }[];
@@ -351,10 +338,6 @@ export class Stage extends Phaser.Scene {
     this.added = 0;
     this.bullets = [];
     this.storms = [];
-    this.wind = null;
-    this.fadingWinds = [];
-    this.variants = {};
-    this.hitSounds = [];
     this.beams = [];
     this.drops = [];
     this.dust = [];
@@ -388,6 +371,7 @@ export class Stage extends Phaser.Scene {
 
   create() {
     const { map } = this;
+    this.sounds = stageSounds(this, () => this.ko !== null);
     this.drawBackground(map);
     this.physics.world.setBounds(WALL, 0, this.mapWidth - WALL * 2, GROUND_Y, true, true, false, true);
     // 礦山：岩石自己擋，接在物理每一步的結尾
@@ -527,14 +511,11 @@ export class Stage extends Phaser.Scene {
       });
     pauseOr(Phaser.Input.Keyboard.KeyCodes.ENTER, (d) => d.next());
     pauseOr(Phaser.Input.Keyboard.KeyCodes.ESC, (d) => d.skip());
-    // 風聲與音樂跟著關卡停住、繼續。不用 pauseAll：從暫停畫面回到大地圖不會有 RESUME，其他音效會一直停著
-    // 播完、被清掉的音效會在清單裡多留一幀，對它呼叫 pause、resume 會出錯，所以跳過
-    const stageSounds = () => [...STAGE_SOUNDS, ...MUSIC].flatMap((key) => this.sound.getAll(key)).filter((s) => !s.pendingRemove);
-    const onPause = () => stageSounds().forEach((s) => s.pause());
+    const onPause = () => this.sounds.pause();
     const onResume = () => {
       this.elapsed = 0;
       this.pressed = noButtons();
-      stageSounds().forEach((s) => s.resume());
+      this.sounds.resume();
     };
     this.events.on(Phaser.Scenes.Events.PAUSE, onPause);
     this.events.on(Phaser.Scenes.Events.RESUME, onResume);
@@ -542,7 +523,7 @@ export class Stage extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.events.off(Phaser.Scenes.Events.PAUSE, onPause);
       this.events.off(Phaser.Scenes.Events.RESUME, onResume);
-      for (const key of STAGE_SOUNDS) this.sound.removeByKey(key);
+      this.sounds.clear();
       this.anims.globalTimeScale = 1;
       this.textures.remove(CUTIN_TEXTURE);
       this.scene.stop('Dialogue');
@@ -590,14 +571,13 @@ export class Stage extends Phaser.Scene {
    * 不用 scene.pause()：那會連音樂一起停。風聲與 HUD 在對話中收起來
    */
   say(talk: Talk, then: (pick: number, skipped: boolean) => void = () => {}) {
-    const winds = STAGE_SOUNDS.flatMap((key) => this.sound.getAll(key)).filter((s) => !s.pendingRemove);
-    winds.forEach((s) => s.pause());
+    const unhush = this.sounds.hush();
     this.showHud(false);
     let result: [number, boolean] = [0, false];
     const talking = {
       over: false,
       then: () => {
-        winds.forEach((s) => s.pendingRemove || s.resume());
+        unhush();
         this.showHud(true);
         then(...result);
       },
@@ -638,7 +618,7 @@ export class Stage extends Phaser.Scene {
   /** 摘下野莓：當下就記成完成，說完話回鎮上拿派 */
   private pickBerries() {
     if (!standFor(this.hero.logic, this.map.goal!.x - this.hero.x)) return;
-    this.sfx('pickup');
+    this.sounds.sfx('pickup');
     this.save();
     this.say({ lines: DIALOGUE.berries }, () => this.fadeTo({ ...this.backInTown, pie: true }));
   }
@@ -723,7 +703,7 @@ export class Stage extends Phaser.Scene {
 
   private takeFood(got: Food) {
     this.registry.set(FOOD_KEY, take(this.registry.get(FOOD_KEY) ?? [], got));
-    this.sfx('pickup');
+    this.sounds.sfx('pickup');
   }
 
   private showHud(on: boolean) {
@@ -829,7 +809,7 @@ export class Stage extends Phaser.Scene {
     this.updateCutin();
     const open = this.isDoorOpen();
     if (open !== this.doorShown) {
-      if (open && this.doorShown === false) this.sfx('door');
+      if (open && this.doorShown === false) this.sounds.sfx('door');
       this.drawDoor(open);
     }
   }
@@ -854,10 +834,10 @@ export class Stage extends Phaser.Scene {
     if (out.dropThrough) this.drop = this.heroLedge ?? { top: this.hero.body.bottom };
     if (out.superFlash) {
       this.cameras.main.flash(SUPER.flashMs, 255, 255, 255, true);
-      this.sfx('super');
+      this.sounds.sfx('super');
     }
-    if (this.hero.logic.attack?.move === 'c_dash' && this.hero.logic.attack.t === 0) this.sfx('dash');
-    if (swingSoundDue(this.hero.logic)) this.playEvent('swing');
+    if (this.hero.logic.attack?.move === 'c_dash' && this.hero.logic.attack.t === 0) this.sounds.sfx('dash');
+    if (swingSoundDue(this.hero.logic)) this.sounds.event('swing');
     // 必殺技施放中：敵人的邏輯、動畫與敵方發射物都停住（打倒頭目的演出中不停，頭目才倒得下去）
     this.frozen = !this.ko && casting(this.hero.logic);
     this.tickFight();
@@ -877,7 +857,7 @@ export class Stage extends Phaser.Scene {
       if (out.spawn !== undefined) spawns.push([e, out.spawn]);
       if (out.drop) this.addDrop();
       if (out.dust) this.dust.push({ ...out.dust, t: 0, ...drawDust(this, out.dust, this.map.theme.ground, this.hero) });
-      if (out.sfx) this.sfx(out.sfx);
+      if (out.sfx) this.sounds.sfx(out.sfx);
       if (out.wall) this.cameras.main.shake(WALL_SHAKE.ms, WALL_SHAKE.intensity, true);
       // 咆哮時一直震，跟著吼聲慢慢減弱
       const roar = e.logic.abyss && roarOf(e.logic.abyss);
@@ -901,7 +881,7 @@ export class Stage extends Phaser.Scene {
     this.moveWaves();
     if (!this.ko) this.resolveHits();
     this.tickStorms();
-    this.tickWind();
+    this.sounds.tickWind(this.storms.length > 0);
     this.tickBeams();
     this.tickSword();
     this.moveBullets();
@@ -909,7 +889,7 @@ export class Stage extends Phaser.Scene {
     this.ventHits();
     this.swingHits();
     this.pickItems();
-    this.playHitSounds();
+    this.sounds.playHits();
     this.tickMelts();
     for (const e of this.enemies) {
       if (e.logic.state !== EnemyState.Gone) continue;
@@ -980,7 +960,7 @@ export class Stage extends Phaser.Scene {
     if (hero.logic.state === HeroState.Dead) return;
     if (hero.body.blocked.down && safeAt(this.map.cave.safe, hero)) this.safe = { x: hero.x, y: hero.y };
     if (!this.crystals.some((c) => overlaps(c, this.heroHurtbox()))) return;
-    this.playEvent('hero_hurt');
+    this.sounds.event('hero_hurt');
     if (spikeHero(hero.logic)) this.sendBack();
   }
 
@@ -988,7 +968,7 @@ export class Stage extends Phaser.Scene {
   private impale(e: Enemy) {
     this.fell(e);
     e.flash();
-    this.sfx('hit');
+    this.sounds.sfx('hit');
   }
 
   /** 不管還剩多少 HP，直接倒下 */
@@ -1131,17 +1111,15 @@ export class Stage extends Phaser.Scene {
     // 巨蛛召來的蜘蛛跟著倒下
     if (this.fight!.boss.logic.abyss) for (const e of this.enemies) if (isSpider(e.logic) && e.logic.hp > 0) this.fell(e);
     this.clearDrops();
-    for (const key of STAGE_SOUNDS) this.sound.removeByKey(key);
-    this.wind = null;
-    this.fadingWinds = [];
+    this.sounds.clear();
     this.hitstop = 0;
     this.fight!.boss.settle();
     this.hero.logic.invulnTicks = 0;
     skipToRecovery(this.hero.logic);
     dropInputs(this.hero.logic);
     playMusic(this, undefined);
-    this.playKey(koSfx(bossOf(this.fight!.boss.logic.kind).nature, this.finisher), KO.gain);
-    if (this.fight!.boss.logic.abyss) this.playKey('spider_ko', KO.gain);
+    this.sounds.playKey(koSfx(bossOf(this.fight!.boss.logic.kind).nature, this.finisher), KO.gain);
+    if (this.fight!.boss.logic.abyss) this.sounds.playKey('spider_ko', KO.gain);
     this.showHud(false);
   }
 
@@ -1406,7 +1384,7 @@ export class Stage extends Phaser.Scene {
     // 完成畫面不能暫停
     this.pauseHint.setVisible(false);
     // 之後不再跑 tick，風聲連同淡出中的一起清掉
-    for (const key of STAGE_SOUNDS) this.sound.removeByKey(key);
+    this.sounds.clear();
     const { width, height } = this.scale;
     this.add.graphics().setScrollFactor(0).setDepth(950).fillStyle(0x000000, 0.55).fillRect(0, 0, width, height);
     const text = (y: number, s: string, size: number) =>
@@ -1426,7 +1404,7 @@ export class Stage extends Phaser.Scene {
     this.items = this.items.filter(({ kind, sprite }) => {
       if (!alive || !overlaps(box, toWorld(ITEM_BOX, sprite.x, sprite.y, 1))) return true;
       eatItem(this.hero.logic, kind);
-      this.sfx('pickup');
+      this.sounds.sfx('pickup');
       sprite.destroy();
       return false;
     });
@@ -1652,35 +1630,12 @@ export class Stage extends Phaser.Scene {
     return this.enemies.filter((e) => e.logic.state !== EnemyState.Death && e.logic.state !== EnemyState.Gone && e.hittable && !this.waitingBoss(e));
   }
 
-  /** 播單獨一個檔的音效 */
-  sfx(key: Sfx) {
-    this.playKey(key, SFX_GAIN[key] ?? 1);
-  }
-
-  /** 播一個事件的音效：照順序輪流挑那一組的下一個檔 */
-  private playEvent(event: SfxEvent, volume = SFX_EVENTS[event].gain) {
-    this.playKey(nextKey(this.variants, event), volume);
-  }
-
-  /** 播 assets/sfx/ 的一個檔，volume 是 0～1（開發模式記下播了哪個檔、在哪個 tick）。打倒頭目的演出中只播擊破的音效與巨蛛的叫聲 */
-  private playKey(key: string, volume: number) {
-    if (this.ko && ![...KO_SFX, 'spider_ko'].includes(key)) return;
-    this.sound.play(key, { volume });
-    this.events.emit(SOUND_EVENT, key);
-  }
-
   /** 主角受到攻擊：真的受傷（不是無敵中、施放中、打倒頭目的演出中）才播受傷音效。回傳有沒有受傷 */
   private hurt(damage: number, dir: number): boolean {
     if (this.ko) return false;
     const hurt = hurtHero(this.hero.logic, damage, dir);
-    if (hurt) this.playEvent('hero_hurt');
+    if (hurt) this.sounds.event('hero_hurt');
     return hurt;
-  }
-
-  /** tick 結尾：一起播這個 tick 的命中音效（同一個 tick 疊在一起的照混音規則改音量） */
-  private playHitSounds() {
-    for (const s of mixTick(this.hitSounds)) this.playEvent(s.event, s.volume);
-    this.hitSounds = [];
   }
 
   /**
@@ -1698,10 +1653,10 @@ export class Stage extends Phaser.Scene {
       this.finisher = attack === this.slash?.attack ? this.slash.move.move : attack === this.sword?.attack ? 's_control' : null;
     }
     const prev = attack.lastSound;
-    if (typeof sound === 'object') this.sfx(sound.every);
+    if (typeof sound === 'object') this.sounds.sfx(sound.every);
     else if (hitSoundDue(attack, tick, ticks(SOUND.hitGapMs))) {
-      if (sound) this.hitSounds.push({ event: sound, volume: hitVolume(sound, prev, tick), first: prev === undefined });
-      else this.sfx('hit');
+      if (sound) this.sounds.hit({ event: sound, volume: hitVolume(sound, prev, tick), first: prev === undefined });
+      else this.sounds.sfx('hit');
     }
     this.hero.logic.mp = addMp(this.hero.logic.mp, mp);
     hurtEnemy(e.logic, dir, result === 'damage', attack.spec.knockback);
@@ -1743,7 +1698,7 @@ export class Stage extends Phaser.Scene {
     const view = this.add.container(x + dir * BEAM_EMITTER.x, y + BEAM_EMITTER.y, parts).setScale(dir * BEAM_SCALE, BEAM_SCALE);
     this.beams.push({ view, parts, x, y, dir, age: -1, attack: newAttack(multiHit(beam)) });
     // 風聲播一次就停（約 1.9 秒，含前面的預備與後面的餘風）；每道劍氣各播各的
-    this.playEvent('a_beam_wind');
+    this.sounds.event('a_beam_wind');
   }
 
   /**
@@ -1780,30 +1735,6 @@ export class Stage extends Phaser.Scene {
     this.storms = this.storms.filter((s) => !s.attack.ended);
   }
 
-  /**
-   * 風聲：場上有暴風圈就循環播放（同時有好幾個也只播一個）；最後一個消失時淡出，淡完就清掉，之後再放 D 就開新的。
-   * 淡出跟著 tick 走、不用 tween：tween 照牆上的時間跑，機器忙的時候和遊戲時間差很多
-   */
-  private tickWind() {
-    const fadeTicks = ticks(SOUND.windFadeMs);
-    this.fadingWinds = this.fadingWinds.filter((f) => {
-      if (--f.left > 0) {
-        f.sound.volume = f.left / fadeTicks;
-        return true;
-      }
-      f.sound.destroy();
-      return false;
-    });
-    if (this.storms.length > 0 && !this.wind) {
-      this.wind = this.sound.add('storm', { loop: true });
-      this.wind.play();
-      this.events.emit(SOUND_EVENT, 'storm');
-    } else if (this.storms.length === 0 && this.wind) {
-      this.fadingWinds.push({ sound: this.wind, left: fadeTicks });
-      this.wind = null;
-    }
-  }
-
   private spawnWave() {
     const dir = this.hero.logic.facing;
     const sprite = this.add
@@ -1823,7 +1754,7 @@ export class Stage extends Phaser.Scene {
       : kind === 'mine_spider' ? webBall(e.logic, this.hero)
       : { x: e.x + dir * muzzleX, y: e.y - muzzleY, vx: (dir * bulletSpeed) / TICK_HZ, damage: bulletDamage };
     this.bullets.push({ p, kind, sprite: this.add.sprite(p.x, p.y, 'foes').play(`enemies/${kind}/bullet`) });
-    if (kind === 'gunner') this.sfx('gunner_shot');
+    if (kind === 'gunner') this.sounds.sfx('gunner_shot');
   }
 
   /**
@@ -1848,7 +1779,7 @@ export class Stage extends Phaser.Scene {
       const result = stepProjectile(p, hitboxes.enemies[b.kind].bullet, bounds, heroBox, cuts, this.frozen, mirrors);
       if (result === 'reflect') {
         sprite.setFlipX(p.vx < 0);
-        this.sfx('reflect');
+        this.sounds.sfx('reflect');
       }
       const hit = p.attack ? this.targets().find((e) => e.hurtboxes().some((box) => overlaps(this.bulletBox(b), box))) : undefined;
       const web = b.kind === 'mine_spider';
@@ -1861,7 +1792,7 @@ export class Stage extends Phaser.Scene {
       }
       if (p.attack) p.attack.ended = true;
       sprite.destroy();
-      if (caught || (web && result === 'hero')) this.sfx('slime_land');
+      if (caught || (web && result === 'hero')) this.sounds.sfx('slime_land');
       else if (b.kind !== 'gunner' && (result === 'wall' || (web && hit))) this.splash(p, b.kind);
       return false;
     });
@@ -1869,14 +1800,14 @@ export class Stage extends Phaser.Scene {
 
   /** 酸液球在碰到的地方濺開：只是畫面，不造成傷害 */
   private splash({ x, y }: Projectile, kind: Bullet['kind']) {
-    this.sfx('slime_land');
+    this.sounds.sfx('slime_land');
     const s = this.add.sprite(x, y, 'foes').play(`enemies/${kind}/splash`);
     s.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => s.destroy());
   }
 
   /** 異空擬體倒下：在原地播共用的融化動畫，大小照怪物的高度縮放。格由邏輯的 tick 指定，慢動作時才對得上 */
   private melt(e: Enemy) {
-    this.sfx('void_melt');
+    this.sounds.sfx('void_melt');
     const s = this.add
       .sprite(e.x, e.y, 'void')
       .setOrigin(...originOf(this.manifest.groups[MELT.group]))

@@ -328,7 +328,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   /** 黃光碎掉：大小不一的碎片從身體的範圍往外飛散、淡出 */
   private shatter() {
     const { scene } = this;
-    (scene as Stage).sfx('armor_break');
+    (scene as Stage).sounds.sfx('armor_break');
     const box = this.hurtbox();
     const [cx, cy] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2];
     const { FloatBetween } = Phaser.Math;
@@ -358,7 +358,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   /** 霸體回復：一圈金色光環擴散 */
   private recover() {
-    (this.scene as Stage).sfx('armor_recover');
+    (this.scene as Stage).sounds.sfx('armor_recover');
     const ring = this.scene.add.graphics({ x: this.x, y: this.y - 110 }).setDepth(this.depth + 1);
     ring.lineStyle(10, ARMOR_FX.color, 0.9).strokeCircle(0, 0, 90);
     this.scene.tweens.add({ targets: ring, scale: 1.6, alpha: 0, duration: 450, onComplete: () => ring.destroy() });
