@@ -5,7 +5,8 @@ import { eat, FOOD_KEY, foodLine, type Food } from '../data/food';
 import { levelStart, numberOf, ROUTE, SPOTS, STAGES } from '../data/maps';
 import { installSceneTools } from '../dev/devTools';
 import { cleared, latest, unlocked } from '../save';
-import { FIRST_TALK_KEY, forgetTalks, onKey, playMusic, PRACTICE_KEY } from './Stage';
+import { playMusic } from './music';
+import { FIRST_TALK_KEY, forgetTalks, onKey, PRACTICE_KEY } from './Stage';
 
 const KEY = Phaser.Input.Keyboard.KeyCodes;
 const INK = 0x201a33;

@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { installSceneTools } from '../dev/devTools';
 import { cleared } from '../save';
-import { FIRST_TALK_KEY, playMusic } from './Stage';
+import { playMusic } from './music';
+import { FIRST_TALK_KEY } from './Stage';
 
 /** 換場淡出、淡入各多久 */
 export const FADE_MS = 400;
