@@ -154,3 +154,48 @@ test('身後是平台邊緣：退到邊緣就停住，不會被推下平台', as
   expect(r.states).not.toContain('Air');
   expect(modesOf(s)).toContain('stuck');
 });
+
+for (const kind of ['heavy', 'rabbit_chief', 'slime_king'] as const) {
+  test(`XXXC 接 X：${kind} 還有霸體，也停在牠面前接著砍，突刺碰不到牠、不會穿過去`, async ({ page }) => {
+    // 角兔走得比 X 往後退的快，砍到一半會被牠碰到：開無敵，連段才不會斷
+    await page.keyboard.press('3');
+    await until(page, 's.hero.invincible');
+    await game(page, 'enemyAttacks(false)');
+    await game(page, 'clearEnemies()');
+    await game(page, 'placeHero(700)');
+    await until(page, "s.hero.x === 700 && s.hero.state === 'Idle'");
+    const near = hitboxes.enemies[kind].hurtbox.x;
+    await game(page, `spawn('${kind}', ${700 + HURT.x + HURT.w + 60 - near})`);
+    await until(page, 's.enemies.length === 1');
+    // 每幀看招式按鍵：X1、X2 按 X，X3 按 C，出 C 之後 13 個 tick 才按 X；接滿三次 C、牠被打倒，或小悠跑到牠身後就停
+    const r = await page.evaluate(([near, front]) => new Promise<any>((done) => {
+      const w = window as any;
+      const tap = (key: string, code: string, keyCode: number) => ['keydown', 'keyup'].forEach((type) => window.dispatchEvent(new KeyboardEvent(type, { key, code, keyCode } as KeyboardEventInit)));
+      const r = { again: 0, past: false, beaten: false, gap: Infinity };
+      let last = '';
+      let since = 0;
+      const began = w.__game.getState().tick;
+      const loop = () => {
+        const { hero, enemies: [foe], tick } = w.__game.getState();
+        r.beaten = !foe || foe.hp <= 0;
+        r.past ||= !r.beaten && hero.x > foe.x;
+        // 突刺的第一個 tick 起：敵人的近緣離小悠的前緣還有多遠
+        if (!r.beaten && hero.move === 'c_dash' && tick >= since + 7) r.gap = Math.min(r.gap, foe.x + near - hero.x - front);
+        if (r.past || r.beaten || r.again === 3 || tick - began > 900) return done(r);
+        const now = hero.move ?? '';
+        if (now !== last) {
+          since = tick;
+          if (last === 'c_dash' && now === 'x1') r.again++;
+        }
+        if (now === 'c_dash' ? tick >= since + 13 : now !== last || now === '') now === 'x3' ? tap('c', 'KeyC', 67) : tap('x', 'KeyX', 88);
+        last = now;
+        requestAnimationFrame(loop);
+      };
+      loop();
+    }), [near, HURT.x + HURT.w] as const);
+    expect(r).toMatchObject({ past: false });
+    expect(r.gap).toBeGreaterThan(0);
+    // 重甲兵血少，第二次 C 就會被打倒
+    expect(r.again).toBeGreaterThanOrEqual(r.beaten ? 1 : 3);
+  });
+}

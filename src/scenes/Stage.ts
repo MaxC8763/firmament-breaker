@@ -872,7 +872,7 @@ export class Stage extends Phaser.Scene {
     const out = this.hero.step(frame, {
       // 平地上能站的只有地面與單向平台：腳底比地面高就是踩在平台上
       onPlatform: this.hero.body.blocked.down && (this.map.cave ? this.heroLedge !== null : this.hero.body.bottom < GROUND_Y - 1),
-      dashReach: (dir) => this.dashReach(dir),
+      dashReach: (dir, gone) => this.dashReach(dir, gone),
       touching: () => this.dashFoes().some((e) => !abyssProne(e.logic) && e.hurtboxes().some((b) => overlaps(this.heroHurtbox(), b))),
       enemyInView: this.enemiesInView().length > 0,
       swordHome: this.sword === null,
@@ -1357,8 +1357,8 @@ export class Stage extends Phaser.Scene {
     return this.enemies.filter((e) => e.logic.state !== EnemyState.Death && e.hittable && !isPillar(e.logic));
   }
 
-  /** 裂空刃從目前的位置往 dir 能突進多遠：不能穿牆、可以穿過敵人，衝完不碰到敵人 */
-  private dashReach(dir: 1 | -1) {
+  /** 裂空刃已經衝了 gone px，從目前的位置往 dir 還能突進多遠：不能穿牆、可以穿過敵人，衝完不碰到敵人 */
+  private dashReach(dir: 1 | -1, gone: number) {
     const x = this.hero.x;
     // 礦山有上下好幾層：只看會碰到的那一層
     const { top, bottom } = this.heroHurtbox();
@@ -1369,7 +1369,7 @@ export class Stage extends Phaser.Scene {
     const walls = this.walls(this.heroBody());
     // 巨蛛還沒進場：衝到開戰的地方為止，不會衝到牠要走進來的那邊
     if (this.fight?.state === 'waiting' && this.fight.boss.logic.abyss) walls.right = Math.min(walls.right, this.map.arena!.start + 60);
-    const end = resolveDash({ x, dir, distance: DASH.distance, body: hitboxes.body }, spans.map((s) => dashSpan(s, hitboxes.body, hitboxes.hurtbox)), walls, DASH.gap);
+    const end = resolveDash({ x, dir, distance: Math.max(0, DASH.distance - gone), body: hitboxes.body }, spans.map((s) => dashSpan(s, hitboxes.body, hitboxes.hurtbox)), walls, DASH.gap);
     return Math.abs(end - x);
   }
 

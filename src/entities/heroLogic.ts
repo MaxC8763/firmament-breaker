@@ -84,8 +84,14 @@ export interface Attack {
   queuedSkill: SkillPress | null;
   /** X 連段中按的 Z：進入收招就起跳，之後按的 X 不再接招；已經按了 X 就帶到下一招 */
   queuedJump: boolean;
-  /** 裂空刃判定期間的速度（沿著面向，px/s）：判定開始時照落點算 */
+  /** 裂空刃判定期間的速度（沿著面向，px/s）：判定開始時照落點算；停在敵人面前之後重算 */
   dashV?: number;
+  /** 突刺已經往前多少 px */
+  dashGone?: number;
+  /** 突刺的這個 tick 停在敵人面前 */
+  dashHeld?: boolean;
+  /** 停在敵人面前時按了反方向＋X：不再停，直接穿過去回頭砍 */
+  dashThrough?: boolean;
   /** 裂空刃從地面衝出平台邊緣的那個 tick（照 t 算） */
   leftAt?: number;
   /** 突刺中按了 C 或 X（slash，和按下時按著的方向）：不碰到敵人的那個 tick 就停下 */
@@ -201,8 +207,8 @@ export interface HeroInput {
   vy: number;
   /** 物理上一步被擋住的方向（牆、地圖兩端） */
   blocked: { left: boolean; right: boolean };
-  /** 從目前的位置往 dir 出裂空刃，實際能突進多遠（場景照牆與敵人算） */
-  dashReach: (dir: 1 | -1) => number;
+  /** 從目前的位置往 dir 突進，實際還能走多遠（場景照牆與敵人算）；gone＝這次突刺已經走了多少 px */
+  dashReach: (dir: 1 | -1, gone: number) => number;
   /** 主角的 hurtbox 碰著裂空刃不能停在牠身上的敵人 */
   touching: () => boolean;
   /** 畫面內（鏡頭看得到）有不是待死亡的敵人：御劍術才能發動 */
@@ -211,7 +217,7 @@ export interface HeroInput {
   swordHome: boolean;
   /** 御劍術的飛劍不再攻擊、正在飛回手上：操控姿勢結束，舉手等劍 */
   swordReturning: boolean;
-  /** X 出招期間的周遭（場景照敵人、牆與平台算）；只在 X 出招時呼叫 */
+  /** X 出招期間的周遭（場景照敵人、牆與平台算）；裂空刃停在敵人面前也用它 */
   xSpace: () => XSpace;
 }
 
@@ -752,7 +758,7 @@ function attacking(h: HeroLogic, input: HeroInput, dir: number): HeroOutput | nu
 
 /**
  * 突刺中按 C：跳到收招停下；按 X：停下出 X1，方向照按著的，沒按就照按下 X 時的。至少突刺 1 個 tick。
- * 碰著敵人就照樣突刺，穿過去才停。預備中按的 C 不算，連點兩下才不會一出招就停；空中 X 用過就不能用 X 停。
+ * 碰著敵人就照樣突刺，穿過去才停；停在敵人面前時不會碰到牠，按反方向＋X 才穿過去回頭砍。預備中按的 C 不算，連點兩下才不會一出招就停；空中 X 用過就不能用 X 停。
  * 出 X1 時回傳它的結果，其他時候回傳 null，照常做 C
  */
 function stopDash(h: HeroLogic, a: Attack, input: HeroInput, dir: number): HeroOutput | null {
@@ -767,6 +773,10 @@ function stopDash(h: HeroLogic, a: Attack, input: HeroInput, dir: number): HeroO
     if (slash) a.stop = { slash: true, dir: slash.dir };
     else if (again) a.stop ??= { slash: false, dir: 0 };
     if (!a.stop || input.touching()) return null;
+    if (a.stop.slash && a.dashHeld && (dir || a.stop.dir) === -h.facing) {
+      a.dashThrough = true;
+      return null;
+    }
   }
   if (!a.stop?.slash) {
     a.t = end;
@@ -875,16 +885,38 @@ function xMove(h: HeroLogic, input: HeroInput, lunge: number, carry: number, inA
 
 /**
  * 裂空刃：預備與收招不動；判定期間（突刺）照落點等速移動，速度在判定開始時算好。
+ * 前方有敵人時，按 C 後 holdMs 內先停在牠面前（牠走近就跟著退），之後才用剩下的時間衝過去。
  * 空中的（包括從地面衝出平台邊緣的）：預備與突刺期間不受重力、不往下掉，收招期間照一般重力下落
  */
 function dashOutput(h: HeroLogic, input: HeroInput, g: ArtGroup, frame: ArtFrame | undefined): HeroOutput {
   const a = h.attack!;
   const active = frame?.phase === 'active';
-  if (active && a.dashV === undefined) a.dashV = (input.dashReach(h.facing) / phaseTicks(g, ['active'])) * TICK_HZ;
-  const vx = active ? h.facing * a.dashV! : 0;
+  let vx = 0;
+  if (active) {
+    a.dashGone ??= 0;
+    a.dashV ??= (input.dashReach(h.facing, a.dashGone) / (swingTicks(g) - a.t)) * TICK_HZ;
+    vx = h.facing * a.dashV;
+    const held = a.t < ticks(DASH.holdMs) && !a.dashThrough ? holdAtFoe(h, input, a.dashV / TICK_HZ) : null;
+    a.dashHeld = held !== null;
+    if (held !== null) {
+      vx = held * TICK_HZ;
+      a.dashV = undefined;
+    }
+    a.dashGone += (h.facing * vx) / TICK_HZ;
+  }
   // 離開地面的那個 tick 已經被重力往下帶了一步，補回來：不然對面一樣高的平台會踩不到、撞在邊上
   if (a.air && !a.landed && frame?.phase !== 'recovery') return { vx, vy: a.t === a.leftAt ? -GRAVITY / TICK_HZ : 0, gravity: false };
   return { vx, vy: null, gravity: true };
+}
+
+/** 突刺的這個 tick 會撞上前方的敵人：回傳改成走幾 px，和牠保持 X 出招的間距；撞不到是 null */
+function holdAtFoe(h: HeroLogic, input: HeroInput, step: number): number | null {
+  const { hero, enemies, backRoom } = input.xSpace();
+  const r = resolveXMove({
+    hero, facing: h.facing, enemies, step, extraStep: 0, remaining: step,
+    backRoom, spacing: X_SPACING.gap, lookaheadMs: 0, maxPushPerTick: Math.max(step, X_SPACING.gap),
+  });
+  return r.mode === 'free' ? null : r.dx;
 }
 
 /** X1～X3（地面與空中）的揮劍音效在這個 tick 播：第一個判定格的 swingLeadTicks 前，預備比這短就在招式開始時；揮空也播 */
