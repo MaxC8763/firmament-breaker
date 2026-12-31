@@ -1,15 +1,76 @@
-// 雜兵的決策：受擊、霸體、死亡全部共用，測試雜兵的移動與出招也在這裡（森林怪物的在 forestLogic）。不 import phaser；數值依種類從 tuning 來，薄殼只負責套用結果
+// 雜兵的決策：受擊、霸體、死亡全部共用，每一種怎麼行動查 BRAINS；測試雜兵的移動與出招也在這裡（森林怪物的在 forestLogic）。不 import phaser；數值依種類從 tuning 來，薄殼只負責套用結果
 import { armorDamage, armored, newArmor, tickArmor } from '../combat/armor';
 import type { Rect } from '../combat/hitbox';
 import { canDie, newTarget } from '../combat/attack';
 import { turnTo } from '../combat/motion';
+import type { Projectile } from '../combat/projectile';
+import { FOES, type Foe } from '../data/foes';
+import type hitboxes from '../data/hitboxes.json';
 import { frameAt, type ArtFrame, type ArtGroup } from '../data/manifest';
 import { abyssHarm, newAbyss, settleAbyss, tickAbyss } from './abyssLogic';
-import { ENEMIES, ENEMY, FOREST, GROUND_Y, ticks, type EnemyKind } from '../data/tuning';
-import { airborne, forestAttacking, forestFrame, forestHit, harmless, isForest, openingCool, tickForest } from './forestLogic';
+import { ENEMIES, ENEMY, FOREST, GROUND_Y, TICK_HZ, ticks, type EnemyKind, type ForestKind } from '../data/tuning';
+import { airborne, attackAction, forestAttacking, forestFrame, forestHit, harmless, isForest, openingCool, spitBall, tickForest } from './forestLogic';
 import { EnemyState, type EnemyLogic, type EnemyOutput } from './enemyState';
 import { isPillar, tickPillar } from './pillarLogic';
-import { biteHit, isSpider, spiderAttacking, spiderFrame, tickSpider } from './spiderLogic';
+import { biteHit, spiderAction, spiderAttacking, spiderFrame, tickSpider, webBall } from './spiderLogic';
+
+/** 一種行動方式要會的事 */
+interface Brain {
+  /** 站著、走著時的一個 tick；may＝准不准出招 */
+  act: (e: EnemyLogic, dx: number, may: boolean) => EnemyOutput;
+  /** 出招中的一個 tick */
+  attack: (e: EnemyLogic, dx: number, may: boolean) => EnemyOutput;
+  /** 出招播哪個動作 */
+  action: (e: EnemyLogic) => string;
+  /** 出招顯示哪一格 */
+  frame: (e: EnemyLogic) => ArtFrame | undefined;
+  /** 現在碰到主角算不算出招打中：算的話是多少傷害，不算是 null */
+  strike: (e: EnemyLogic) => number | null;
+  /** 剛出現時，每一招還要等幾個 tick */
+  cool: (kind: EnemyKind) => number[];
+}
+
+/** 只有一個攻擊動作、照 meta 的格播完的；不出招的也用這一套 */
+const plain = {
+  attack: (e: EnemyLogic) => attacking(e),
+  action: () => 'attack',
+  frame: (e: EnemyLogic) => frameAt(e.attack!, e.attackT),
+  strike: () => null,
+  cool: () => [],
+};
+
+const BRAINS: Record<Foe['brain'], Brain> = {
+  grunt: { ...plain, act: (e, dx) => chase(e, dx, ENEMIES.grunt.chaseRange, ENEMIES.grunt.speed) },
+  gunner: { ...plain, act: gunner, attack: shooting },
+  heavy: { ...plain, act: heavy },
+  dummy: { ...plain, act: sway },
+  pillar: { ...plain, act: tickPillar },
+  forest: { act: tickForest, attack: forestAttacking, action: attackAction, frame: forestFrame, strike: forestHit, cool: (kind) => openingCool(kind as ForestKind) },
+  spider: { act: tickSpider, attack: spiderAttacking, action: spiderAction, frame: spiderFrame, strike: biteHit, cool: () => [0, 0] },
+  // 用部件拼的，沒有一格一格的圖
+  abyss: { ...plain, act: tickAbyss, attack: tickAbyss, frame: () => undefined, cool: () => [0, 0, 0] },
+};
+const brainOf = (kind: EnemyKind) => BRAINS[FOES[kind].brain];
+
+type Boxes = typeof hitboxes.enemies;
+/** 會射東西的怪物：判定框有 bullet 的那幾種 */
+export type Shooter = { [K in EnemyKind]: Boxes[K] extends { bullet: object } ? K : never }[EnemyKind];
+interface Shot {
+  /** 從哪裡出來、怎麼飛 */
+  fire: (e: EnemyLogic, hero: { x: number; y: number }) => Projectile;
+  /** 射出的音效；出招的動作自己有音效的不用 */
+  sfx?: 'gunner_shot';
+  /** 黏網：不傷人，會纏住 */
+  web: boolean;
+  /** 打到地形會濺開 */
+  splash: boolean;
+}
+/** 每一種射出的東西 */
+export const SHOTS: Record<Shooter, Shot> = {
+  gunner: { fire: bolt, sfx: 'gunner_shot', web: false, splash: false },
+  poison_slime: { fire: (e, hero) => spitBall(e, hero.x), web: false, splash: true },
+  mine_spider: { fire: webBall, web: true, splash: true },
+};
 
 export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?: ArtGroup, charge?: ArtGroup, stun?: ArtGroup): EnemyLogic => ({
   ...newTarget(ENEMIES[kind].hp),
@@ -37,7 +98,7 @@ export const newEnemy = (kind: EnemyKind, x: number, deathTicks: number, attack?
   emerge: 0,
   hopT: 0,
   move: null,
-  cool: isForest(kind) ? openingCool(kind) : kind === 'mine_spider' ? [0, 0] : kind === 'abyss_spider' ? [0, 0, 0] : [],
+  cool: brainOf(kind).cool(kind),
   wake: 0,
   abyss: kind === 'abyss_spider' ? newAbyss(x, GROUND_Y) : null,
   falling: false,
@@ -57,7 +118,7 @@ export function resetEnemy(e: EnemyLogic, home: { x: number; facing: 1 | -1 }): 
 export const skinOf = (e: EnemyLogic) => (e.mimic ? `void_${e.kind}` : e.kind);
 
 /** 倒下時融化，不播死亡動作 */
-export const melts = (e: EnemyLogic) => e.mimic || e.kind === 'void_rabbit';
+export const melts = (e: EnemyLogic) => e.mimic || FOES[e.kind].melts;
 
 /**
  * 被打中（damaged＝這一段有造成傷害；命中但不計段是 false）：硬直、往 dir 擊退，正在做的攻擊中斷、砲手的計時重來；
@@ -67,7 +128,8 @@ export const melts = (e: EnemyLogic) => e.mimic || e.kind === 'void_rabbit';
  */
 export function hurtEnemy(e: EnemyLogic, dir: number, damaged = true, knockback: number = ENEMY.knockback): void {
   if (e.state === EnemyState.Death || e.state === EnemyState.Gone) return;
-  if (e.kind === 'dummy') {
+  const { hit } = FOES[e.kind];
+  if (hit === 'sway') {
     e.hp = ENEMIES.dummy.hp;
     e.dying = false;
     e.hitBy.clear();
@@ -79,14 +141,10 @@ export function hurtEnemy(e: EnemyLogic, dir: number, damaged = true, knockback:
     e.ticks = ticks(ENEMIES.dummy.swayMs);
     return;
   }
-  // 柱子不硬直、不被擊退：只有打碎時才有反應
-  if (isPillar(e)) {
-    if (!e.dying) return;
-    knockback = 0;
-  }
-  // 巨蛛太重，推不動；趴著的時候再被打，也不會比較晚起來
-  if (e.abyss) knockback = 0;
-  let hurtTicks = e.abyss ? 0 : ticks(ENEMY.hurtMs);
+  if (hit === 'brittle' && !e.dying) return;
+  if (hit !== 'stagger') knockback = 0;
+  // 推不動的：趴著的時候再被打，也不會比較晚起來
+  let hurtTicks = hit === 'steady' ? 0 : ticks(ENEMY.hurtMs);
   if (!e.dying) {
     const { breakMs, breakStaggerMs } = ENEMIES[e.kind];
     if (damaged && armorDamage(e.armor, ticks(breakMs))) hurtTicks = ticks(breakStaggerMs);
@@ -115,22 +173,19 @@ export function dummySway(e: EnemyLogic): number {
   return e.knockVx * swayDeg * (e.ticks / ticks(swayMs)) * Math.sin((e.attackT * 4 * Math.PI) / ticks(swayMs));
 }
 
-/** 硬直中與待死亡的雜兵、異空柱、木樁、剛冒出來的擬體不造成碰撞傷害；霸體中被打不會硬直，所以照樣有碰撞傷害 */
-export const enemyHarmful = (e: EnemyLogic) => !isPillar(e) && e.kind !== 'dummy' && e.emerge === 0 && (e.state === EnemyState.Idle || e.state === EnemyState.Walk || e.state === EnemyState.Attack);
+/** 硬直中與待死亡的雜兵、剛冒出來的擬體不造成碰撞傷害；霸體中被打不會硬直，所以照樣有碰撞傷害 */
+export const enemyHarmful = (e: EnemyLogic) => FOES[e.kind].harmful && e.emerge === 0 && (e.state === EnemyState.Idle || e.state === EnemyState.Walk || e.state === EnemyState.Attack);
 
+/** 出招中播哪個動作 */
+export const attackMotion = (e: EnemyLogic) => brainOf(e.kind).action(e);
 /** 出招中顯示哪一格；不在出招是 undefined */
-export const attackFrame = (e: EnemyLogic): ArtFrame | undefined => {
-  if (e.state !== EnemyState.Attack || !e.attack) return undefined;
-  if (e.abyss) return undefined;
-  if (isSpider(e)) return spiderFrame(e);
-  return isForest(e.kind) ? forestFrame(e) : frameAt(e.attack, e.attackT);
-};
+export const attackFrame = (e: EnemyLogic) => (e.state === EnemyState.Attack && e.attack ? brainOf(e.kind).frame(e) : undefined);
 
 /** 這個 tick 碰到主角會造成多少傷害；attack＝算出招打中（一次攻擊只算一次），boxes＝碰到哪裡才算（沒給就是被打的範圍）。碰到也沒事是 null */
 export function contact(e: EnemyLogic): { damage: number; attack: boolean; boxes?: Omit<Rect, 'type'>[] } | null {
   if (e.abyss) return abyssHarm(e);
   if (!enemyHarmful(e) || harmless(e)) return null;
-  const damage = isSpider(e) ? biteHit(e) : forestHit(e);
+  const damage = brainOf(e.kind).strike(e);
   if (damage === null) return { damage: ENEMY.contactDamage, attack: false };
   return e.swingHit ? null : { damage, attack: true };
 }
@@ -183,33 +238,21 @@ function decide(e: EnemyLogic, heroX: number, heroInReach: boolean, frozen: bool
     case EnemyState.Gone:
       return { vx: 0 };
     case EnemyState.Attack:
-      if (e.abyss) return tickAbyss(e, heroX - e.x, heroInReach);
-      if (isSpider(e)) return spiderAttacking(e, heroX - e.x);
-      return isForest(e.kind) ? forestAttacking(e, heroX - e.x) : attacking(e);
-  }
-  const dx = heroX - e.x;
-  if (e.abyss) return tickAbyss(e, dx, heroInReach);
-  if (isPillar(e)) return tickPillar(e, dx, heroInReach);
-  if (e.kind === 'dummy') {
-    e.ticks = Math.max(0, e.ticks - 1);
-    e.attackT++;
-    return { vx: 0 };
+      return brainOf(e.kind).attack(e, heroX - e.x, heroInReach);
   }
   if (e.emerge > 0) {
     e.emerge--;
     e.state = EnemyState.Idle;
     return { vx: 0 };
   }
-  if (isSpider(e)) return tickSpider(e, dx, heroInReach);
-  if (isForest(e.kind)) return tickForest(e, dx, heroInReach);
-  switch (e.kind) {
-    case 'gunner':
-      return gunner(e, dx);
-    case 'heavy':
-      return heavy(e, dx, heroInReach);
-    default:
-      return chase(e, dx, ENEMIES.grunt.chaseRange, ENEMIES.grunt.speed);
-  }
+  return brainOf(e.kind).act(e, heroX - e.x, heroInReach);
+}
+
+/** 木樁：站著不動，被打了就晃 */
+function sway(e: EnemyLogic): EnemyOutput {
+  e.ticks = Math.max(0, e.ticks - 1);
+  e.attackT++;
+  return { vx: 0 };
 }
 
 /** 重甲兵：朝主角走；主角在揮擊範圍內、距上次揮擊滿 swingEveryMs 就揮 */
@@ -245,15 +288,26 @@ function gunner(e: EnemyLogic, dx: number): EnemyOutput {
   return { vx: 0 };
 }
 
-/** 出招中：照攻擊動作的格推進，出招期間不動；播完回到待機。砲手的計時在出招中照樣算，兩發之間剛好 intervalMs */
-function attacking(e: EnemyLogic): EnemyOutput {
+/** 砲手的彈丸：從腳底前方、上方出來，朝面向的方向水平飛 */
+function bolt(e: EnemyLogic): Projectile {
+  const { muzzleX, muzzleY, bulletSpeed, bulletDamage } = ENEMIES.gunner;
+  return { x: e.x + e.facing * muzzleX, y: e.y - muzzleY, vx: (e.facing * bulletSpeed) / TICK_HZ, damage: bulletDamage };
+}
+
+/** 砲手出招中：計時照樣算，兩發之間剛好 intervalMs */
+function shooting(e: EnemyLogic): EnemyOutput {
+  e.timer++;
+  return attacking(e, true);
+}
+
+/** 出招中：照攻擊動作的格推進，出招期間不動；播完回到待機。shoots＝第一個判定格要射出東西 */
+function attacking(e: EnemyLogic, shoots = false): EnemyOutput {
   e.attackT++;
-  if (e.kind === 'gunner') e.timer++;
   const frame = attackFrame(e);
   if (!frame) {
     e.state = EnemyState.Idle;
     return { vx: 0 };
   }
   const firstActive = frame.phase === 'active' && frameAt(e.attack!, e.attackT - 1)?.phase !== 'active';
-  return { vx: 0, shoot: e.kind === 'gunner' && firstActive };
+  return { vx: 0, shoot: shoots && firstActive };
 }

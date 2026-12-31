@@ -12,6 +12,7 @@ import { dropped, footingAt, slide, solidsOf, wallsAt, zoneBox } from '../combat
 import { handPoint, newSword, stepSword, type Sword } from '../combat/sword';
 import { hitVolume } from '../combat/sfx';
 import { areaOf, attackShape, overlaps, toWorld, touches, type Area, type Box, type Circle, type HitboxData } from '../combat/hitbox';
+import { FOES } from '../data/foes';
 import hitboxes from '../data/hitboxes.json';
 import { DIALOGUE, STAGE_TALK, type Talk } from '../data/dialogue';
 import { frameAt, originOf, type Manifest } from '../data/manifest';
@@ -23,11 +24,11 @@ import { CAMERA, CAVE_FOLLOW_Y, DASH, bossOf, ENEMIES, GROUND_Y, HERO, isBoss, K
 import { installDevTools } from '../dev/devTools';
 import { abyssProne, abyssSpan, aiming, entering, roarMouth, roarOf, walkIn, watchArena } from '../entities/abyssLogic';
 import { Enemy } from '../entities/Enemy';
-import { contact, hurtEnemy, melts, swingActive } from '../entities/enemyLogic';
+import { contact, hurtEnemy, melts, SHOTS, swingActive, type Shooter } from '../entities/enemyLogic';
 import { EnemyState } from '../entities/enemyState';
-import { airborne, isForest, openingCool, spitBall } from '../entities/forestLogic';
+import { airborne, isForest, openingCool } from '../entities/forestLogic';
 import { isPillar, maySpawn, spawnKinds } from '../entities/pillarLogic';
-import { isSpider, lookAround, webBall } from '../entities/spiderLogic';
+import { isSpider, lookAround } from '../entities/spiderLogic';
 import { Hero } from '../entities/Hero';
 import { Npc, TALK_HINT, TALK_HINT_UP, TALK_RANGE } from '../entities/Npc';
 import { activeFrame, casting, dropInputs, eatItem, HeroState, hurtHero, runDirection, skipToRecovery, spikeHero, standAgain, standFor, swingSoundDue, webHero, type Attack, type Move, type XSpace } from '../entities/heroLogic';
@@ -52,7 +53,7 @@ const HITBOXES = hitboxes as unknown as HitboxData;
 const { storm } = SUPER_D;
 const { beam } = SUPER_A;
 /** 彈丸；kind＝誰射的，決定圖與判定框 */
-type Bullet = { p: Projectile; kind: 'gunner' | 'poison_slime' | 'mine_spider'; sprite: Phaser.GameObjects.Sprite };
+type Bullet = { p: Projectile; kind: Shooter; sprite: Phaser.GameObjects.Sprite };
 
 /** 命中時播斬擊那一組音效的招式（裂空刃、旋風刀的斬擊照舊播 hit） */
 const SLASH_HIT_MOVES: readonly Move[] = ['x1', 'x2', 'x3', 'a_slash'];
@@ -866,7 +867,7 @@ export class Stage extends Phaser.Scene {
   private touchCrystals() {
     const { hero } = this;
     if (!this.map.cave) return;
-    for (const e of this.enemies) if (e.logic.hp > 0 && !isPillar(e.logic) && !isBoss(e.logic.kind) && this.crystals.some((c) => overlaps(c, toWorld(hitboxes.enemies[e.logic.kind].body, e.x, e.y, 1)))) this.impale(e);
+    for (const e of this.enemies) if (e.logic.hp > 0 && FOES[e.logic.kind].mob && this.crystals.some((c) => overlaps(c, toWorld(hitboxes.enemies[e.logic.kind].body, e.x, e.y, 1)))) this.impale(e);
     if (hero.logic.state === HeroState.Dead) return;
     if (hero.body.blocked.down && safeAt(this.map.cave.safe, hero)) this.safe = { x: hero.x, y: hero.y };
     if (!this.crystals.some((c) => overlaps(c, this.heroHurtbox()))) return;
@@ -1543,16 +1544,12 @@ export class Stage extends Phaser.Scene {
     this.wavesSpawned++;
   }
 
-  /** 砲手的彈丸從腳底前方、上方出來，朝面向的方向水平飛；毒液史萊姆的酸液球走拋物線 */
   private spawnBullet(e: Enemy) {
-    const { muzzleX, muzzleY, bulletSpeed, bulletDamage } = ENEMIES.gunner;
-    const dir = e.logic.facing;
-    const kind = e.logic.kind as Bullet['kind'];
-    const p: Projectile = kind === 'poison_slime' ? spitBall(e.logic, this.hero.x)
-      : kind === 'mine_spider' ? webBall(e.logic, this.hero)
-      : { x: e.x + dir * muzzleX, y: e.y - muzzleY, vx: (dir * bulletSpeed) / TICK_HZ, damage: bulletDamage };
+    const kind = e.logic.kind as Shooter;
+    const { fire, sfx } = SHOTS[kind];
+    const p = fire(e.logic, this.hero);
     this.bullets.push({ p, kind, sprite: this.add.sprite(p.x, p.y, 'foes').play(`enemies/${kind}/bullet`) });
-    if (kind === 'gunner') this.sounds.sfx('gunner_shot');
+    if (sfx) this.sounds.sfx(sfx);
   }
 
   /**
@@ -1580,7 +1577,7 @@ export class Stage extends Phaser.Scene {
         this.sounds.sfx('reflect');
       }
       const hit = p.attack ? this.targets().find((e) => e.hurtboxes().some((box) => overlaps(this.bulletBox(b), box))) : undefined;
-      const web = b.kind === 'mine_spider';
+      const { web, splash } = SHOTS[b.kind];
       const caught = web && !!hit?.catchWeb();
       if (hit && !web) this.strikeEnemy(p.attack!, hit, Math.sign(p.vx), 'hero_hurt');
       const gone = hit || result === 'wall' || result === 'cut' || (result === 'hero' && (web ? !this.ko && webHero(this.hero.logic) : this.hurt(p.damage, Math.sign(p.vx))));
@@ -1591,7 +1588,7 @@ export class Stage extends Phaser.Scene {
       if (p.attack) p.attack.ended = true;
       sprite.destroy();
       if (caught || (web && result === 'hero')) this.sounds.sfx('slime_land');
-      else if (b.kind !== 'gunner' && (result === 'wall' || (web && hit))) this.splash(p, b.kind);
+      else if (splash && (result === 'wall' || (web && hit))) this.splash(p, b.kind);
       return false;
     });
   }
@@ -1655,12 +1652,9 @@ export class Stage extends Phaser.Scene {
     return { width: width / this.zoom, top: height - height / this.zoom };
   }
 
-  /**
-   * 腳下有陰影的：主角、居民、敵人。地面記最後站過的高度，跳起來時陰影留在那裡變淡。
-   * 史萊姆王與深淵巨蛛沒有：牠們地上的影子是落點的預告，混在一起會看錯
-   */
+  /** 腳下有陰影的：主角、居民、敵人。地面記最後站過的高度，跳起來時陰影留在那裡變淡 */
   private standing(): Standing[] {
-    const bodies = [this.hero, ...this.enemies.filter((e) => e.visible && e.hittable && e.logic.kind !== 'slime_king')];
+    const bodies = [this.hero, ...this.enemies.filter((e) => e.hittable && FOES[e.logic.kind].shadow)];
     for (const o of bodies) if (o.body.blocked.down) this.stoodAt.set(o, o.y);
     return [
       ...this.npcs.map((n) => ({ x: n.x, ground: n.y, width: n.displayWidth + 50, height: 0, alpha: 1 })),
