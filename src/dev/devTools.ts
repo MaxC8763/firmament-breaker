@@ -111,8 +111,8 @@ export interface GameState {
   drops: { x: number; y: number }[];
   /** 這張地圖的光影：每一種圖看得到幾張、腳下有幾個陰影；behind＝全部畫在門與所有角色後面 */
   mood: { counts: Record<string, number>; shadows: number; behind: boolean };
-  /** 裂空刃的殘影：分身看得到幾個、有沒有劍光 */
-  afterimage: { ghosts: number; streak: boolean };
+  /** 裂空刃的殘影：分身看得到幾個、劍光的高度（沒有劍光是 null） */
+  afterimage: { ghosts: number; streak: { y: number } | null };
   /** 重擊落地的揚塵；behindHero＝畫在主角後面 */
   dust: { x: number; width: number; t: number; behindHero: boolean }[];
   /** 地圖上還沒被吃掉的道具 */

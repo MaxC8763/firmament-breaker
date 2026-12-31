@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DOOR, HIGH, LOW, MAPS } from '../src/data/maps';
-import { ARMOR_FX, DASH, ENEMIES, ITEM, ticks } from '../src/data/tuning';
+import { ARMOR_FX, DASH, ENEMIES, GROUND_Y, ITEM, ticks } from '../src/data/tuning';
 import { shotPath } from './env';
 import { game, pressOnce, ready, rec, resumeGame, retry, shoot, shootFailure, state, until, untilRec, walkRightUntil, watch } from './helpers';
 
@@ -130,6 +130,40 @@ test('裂空刃：突刺時留下一串分身和一條劍光，做完就全部�
   await untilRec(page, 'r.ghosts >= 3 && r.streak');
   await until(page, "s.hero.state === 'Idle' && s.afterimage.ghosts === 0 && !s.afterimage.streak");
 });
+
+/** 突刺時劍光離腳底多高，照顯示中的圖分開記；shot 是截圖的檔名 */
+async function streakHeights(page: Page, x: number, y: number, shot: string) {
+  await pressOnce(page, '4', 's.enemies.length === 0');
+  await pressOnce(page, '1', 's.hero.mp >= 100');
+  await pressOnce(page, 'Backquote', '!s.devShown');
+  await page.evaluate(() => void (window as any).__game.oneTickPerFrame(true));
+  // 突刺到 350 px 左右停住，拍得到整條劍光
+  await watch(page, `
+    if (s.afterimage.streak && s.hero.frame.includes('c_dash') && s.hero.vx) {
+      (r.up ??= {})[s.hero.frame] = Math.round(s.hero.y - s.afterimage.streak.y);
+      if (!r.shot && s.hero.x > ${x} + 350) { r.shot = true; window.__game.pause(); }
+    }`);
+  await game(page, `placeHero(${x}, ${y})`);
+  await page.keyboard.press('c');
+  await untilRec(page, 'r.shot');
+  await shoot(page, { path: shotPath(shot) });
+  await resumeGame(page);
+  await until(page, "s.hero.state === 'Idle'");
+  return (await rec(page)).up;
+}
+
+// 空中的圖劍比較高，劍光也要跟著高；從平台衝出去的途中會換成空中的圖
+const EDGE = MAPS[0].platforms[1];
+const GROUND_STREAK = { 'hero/c_dash/c_dash_01': 92 };
+const AIR_STREAK = { 'hero/c_dash_air/c_dash_air_01': 120 };
+for (const [where, x, y, shot, up] of [
+  ['地面', 600, GROUND_Y, 'dash-ground', GROUND_STREAK],
+  ['空中', 600, GROUND_Y - 400, 'dash-air', AIR_STREAK],
+  ['從平台衝出去', EDGE.x + EDGE.w - 160, EDGE.top, 'dash-edge', { ...GROUND_STREAK, ...AIR_STREAK }],
+] as const)
+  test(`裂空刃的劍光對著劍身：${where}`, async ({ page }) => {
+    expect(await streakHeights(page, x, y, shot)).toEqual(up);
+  });
 
 test('裂空刃：和敵人疊在一起時出招也打得中，不會跳過', async ({ page }) => {
   await pressOnce(page, '3', 's.hero.invincible');

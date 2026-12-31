@@ -23,8 +23,12 @@ export function drawAfterimage(scene: Phaser.Scene, hero: Hero) {
     const dashing = attack?.move === 'c_dash' && phaseOf(hero.logic) === 'active';
     if (dashing) {
       const tip = hero.x + facing * STREAK.tip;
-      if (last === null) streak = { from: hero.x, to: tip, y: hero.y - STREAK.up, dir: facing, end: null };
-      if (streak) streak.to = tip;
+      if (last === null) streak = { from: hero.x, to: tip, y: 0, dir: facing, end: null };
+      if (streak) {
+        streak.to = tip;
+        // 每幀照顯示中的圖對高度：從平台衝出去的途中會換成空中的圖
+        streak.y = hero.y - (hero.frame.name.startsWith('hero/c_dash_air/') ? STREAK.upAir : STREAK.up);
+      }
       for (let x: number = last === null ? hero.x : last + facing * GHOST.everyPx; last === null || (hero.x - x) * facing >= 0; x += facing * GHOST.everyPx) {
         last = x;
         const image = scene.add.image(x, hero.y, hero.texture.key, hero.frame.name).setOrigin(hero.originX, hero.originY).setFlipX(hero.flipX).setTint(GHOST.tint);
@@ -60,5 +64,5 @@ export function drawAfterimage(scene: Phaser.Scene, hero: Hero) {
       light.fillStyle(color, alpha * left).fillTriangle(tail, y, wide, y - h, wide, y + h).fillTriangle(to, y, wide, y - h, wide, y + h);
     }
   };
-  return { show, view: () => ({ ghosts: ghosts.length, streak: streak !== null }) };
+  return { show, view: () => ({ ghosts: ghosts.length, streak: streak && { y: streak.y } }) };
 }
